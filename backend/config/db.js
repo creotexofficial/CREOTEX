@@ -2,19 +2,49 @@ import mongoose from 'mongoose';
 import dns from 'node:dns';
 
 /**
+ * Strip surrounding single/double quotes and normalize whitespace
+ */
+const stripOuterQuotes = (val) => {
+  const trimmed = String(val || '').trim();
+  if ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'"))) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+};
+
+/**
+ * Normalize MONGO_URI value (strips whitespace, accidental quotes, or KEY= prefix pasted in hosting UIs)
+ */
+const sanitizeMongoUri = (rawValue) => {
+  let uri = stripOuterQuotes(rawValue);
+  if (/^MONGO_URI\s*=/i.test(uri)) {
+    uri = stripOuterQuotes(uri.replace(/^MONGO_URI\s*=/i, ''));
+  }
+  return uri;
+};
+
+/**
  * Connect to MongoDB with Mongoose
  * Handles graceful connection, connection state logging, and error handling
  */
 const connectDB = async () => {
-  const mongoURI = process.env.MONGO_URI;
+  const mongoURI = sanitizeMongoUri(process.env.MONGO_URI);
 
-  if (!mongoURI || mongoURI.trim() === '') {
+  if (!mongoURI) {
     console.log('\x1b[33m%s\x1b[0m', '---------------------------------------------------------');
-    console.log('\x1b[33m%s\x1b[0m', '⚠️  MONGO_URI is not set in backend/.env');
+    console.log('\x1b[33m%s\x1b[0m', '⚠️  MONGO_URI is not set in environment');
     console.log('\x1b[33m%s\x1b[0m', '👉 Server is running in Standby Mode.');
-    console.log('\x1b[33m%s\x1b[0m', '👉 Paste your MongoDB connection string in backend/.env:');
+    console.log('\x1b[33m%s\x1b[0m', '👉 Set MONGO_URI in backend/.env or Render Environment Variables:');
     console.log('\x1b[36m%s\x1b[0m', '   MONGO_URI=mongodb+srv://<username>:<password>@...');
     console.log('\x1b[33m%s\x1b[0m', '---------------------------------------------------------');
+    return false;
+  }
+
+  if (!mongoURI.startsWith('mongodb://') && !mongoURI.startsWith('mongodb+srv://')) {
+    console.error('\x1b[31m%s\x1b[0m', '---------------------------------------------------------');
+    console.error('\x1b[31m%s\x1b[0m', '❌ Invalid MONGO_URI format: must start with "mongodb://" or "mongodb+srv://".');
+    console.error('\x1b[33m%s\x1b[0m', '👉 Check Render Environment Variables: remove quotes or placeholder text and paste your real Atlas connection string.');
+    console.error('\x1b[31m%s\x1b[0m', '---------------------------------------------------------');
     return false;
   }
 
