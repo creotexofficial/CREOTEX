@@ -3,7 +3,7 @@ export const seedRobotBuilderPresets = {
     id: "robo-race",
     name: "Hyper-Speed Robo Race Bot",
     subtitle: "High Speed & Grip",
-    icon: "🏎️",
+    icon: "race",
     desc: "Engineered for tight cornering, zero-slip high traction, and explosive acceleration.",
     active: true,
     defaults: {
@@ -19,7 +19,7 @@ export const seedRobotBuilderPresets = {
     id: "line-follower",
     name: "Championship High-Speed LFR",
     subtitle: "PID Sensor Precision",
-    icon: "⚡",
+    icon: "zap",
     desc: "Sub-millimeter line detection with high-RPM micro motors and PID responsiveness.",
     active: true,
     defaults: {
@@ -35,7 +35,7 @@ export const seedRobotBuilderPresets = {
     id: "soccer-robot",
     name: "RoboCup 3-Wheel Omni Soccer Striker",
     subtitle: "Holonomic & Kicker",
-    icon: "⚽",
+    icon: "soccer",
     desc: "360-degree omni mobility with high-torque gearboxes and solenoid kicker.",
     active: true,
     defaults: {
@@ -51,7 +51,7 @@ export const seedRobotBuilderPresets = {
     id: "combat-robot",
     name: "Titanium Heavy Antweight Combat Bot",
     subtitle: "Kinetic Spinner & Armor",
-    icon: "⚔️",
+    icon: "combat",
     desc: "High-RPM brushless kinetic weapon spinner with hardened aluminum chassis and impact resistance.",
     active: true,
     defaults: {

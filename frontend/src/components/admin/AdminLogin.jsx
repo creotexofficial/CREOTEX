@@ -18,9 +18,9 @@ import {
 export const AdminLogin = () => {
   const { login, navigateToStorefront, theme, toggleTheme } = useCart();
   
-  // State
-  const [email, setEmail] = useState('admin@creotex.in');
-  const [password, setPassword] = useState('Admin@123');
+  // State (never prefill credentials in production UI)
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -150,9 +150,9 @@ export const AdminLogin = () => {
         }
 
         localStorage.setItem('creotex_auth_token', authResponse.data.token);
-        const res = login(email, password, authResponse.data);
-        if (!res.success) {
-          throw new Error(res.message || 'Invalid root credentials.');
+        const res = await login(email, password, authResponse.data);
+        if (!res?.success) {
+          throw new Error(res?.message || 'Invalid root credentials.');
         }
       } catch (error) {
         localStorage.removeItem('creotex_auth_token');
@@ -173,8 +173,8 @@ export const AdminLogin = () => {
   const getPasswordStrength = () => {
     if (!password) return { score: 0, text: 'Empty', color: '#71717A' };
     if (password.length < 6) return { score: 1, text: 'Low Security', color: '#EF4444' };
-    if (password === 'admin123') return { score: 4, text: 'Super Admin Root Key', color: '#22C55E' };
-    if (password.length >= 8) return { score: 3, text: 'Military Grade', color: '#38BDF8' };
+    if (password.length >= 12) return { score: 4, text: 'Strong Root Key', color: '#22C55E' };
+    if (password.length >= 8) return { score: 3, text: 'Strong', color: '#38BDF8' };
     return { score: 2, text: 'Adequate', color: '#F59E0B' };
   };
 

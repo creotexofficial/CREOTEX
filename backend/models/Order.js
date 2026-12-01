@@ -10,8 +10,12 @@ const orderItemSchema = new mongoose.Schema({
   price: { type: Number, required: true },
   quantity: { type: Number, required: true, default: 1 },
   sku: { type: String, default: '' },
-  image: { type: String, default: '' }
-});
+  image: { type: String, default: '' },
+  customConfig: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null
+  }
+}, { _id: false });
 
 const customerInfoSchema = new mongoose.Schema({
   name: { type: String, required: true },

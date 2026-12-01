@@ -36,7 +36,7 @@ const storeSettingsSchema = new mongoose.Schema(
     },
     announcementBanner: {
       type: String,
-      default: '⚡ Free Express Shipping on all Robotics Orders over ₹999 across India!'
+      default: 'Free Express Shipping on all 3D Filament Spools & Print Orders over ₹999 across India!'
     },
     bannerActive: {
       type: Boolean,

@@ -50,7 +50,7 @@ const ShieldCheckIcon = () => (
 );
 
 export const Footer = () => {
-  const { setCurrentCategory, showToast } = useCart();
+  const { setCurrentCategory, showToast, navigateToCustom3DPrint } = useCart();
   const [email, setEmail] = useState("");
 
   const handleNewsletterSubmit = (e) => {
@@ -115,31 +115,31 @@ export const Footer = () => {
               <li>
                 <a href="#filament-hub-section">
                   <ChevronRightIcon />
-                  🧵 3D Filament Spool (PLA/PETG/ABS)
+                  3D Filament Spools (PLA / PETG / ABS)
                 </a>
               </li>
               <li>
                 <a href="#section-3d-print-products" onClick={(e) => handleCategoryNav('3d-products', e)}>
                   <ChevronRightIcon />
-                  📦 3D Print Product (Articulated &amp; Desk)
+                  3D Print Products (Articulated &amp; Desk)
                 </a>
               </li>
               <li>
-                <a href="#custom-3d-print">
+                <a href="#custom-3d-print" onClick={(e) => { e.preventDefault(); navigateToCustom3DPrint(); }}>
                   <ChevronRightIcon />
-                  🖨️ Custom 3D Print (Instant CAD Quote)
+                  Custom 3D Printing (Instant CAD Quote)
                 </a>
               </li>
               <li>
                 <a href="#filament-hub-section">
                   <ChevronRightIcon />
-                  🔥 Carbon Fiber PETG-CF Spools
+                  Carbon Fiber PETG-CF &amp; Engineering Spools
                 </a>
               </li>
               <li>
                 <a href="#section-3d-print-products" onClick={(e) => handleCategoryNav('3d-products', e)}>
                   <ChevronRightIcon />
-                  ⚙️ Planetary Mechanics &amp; Models
+                  Planetary Mechanics &amp; Functional Models
                 </a>
               </li>
             </ul>
@@ -150,7 +150,7 @@ export const Footer = () => {
             <h5>Studio &amp; Support</h5>
             <ul className="footer-links-list">
               <li>
-                <a href="#custom-3d-print">
+                <a href="#custom-3d-print" onClick={(e) => { e.preventDefault(); navigateToCustom3DPrint(); }}>
                   <ChevronRightIcon />
                   Online CAD STL/STEP Uploader
                 </a>
@@ -216,17 +216,10 @@ export const Footer = () => {
 
         {/* Bottom bar */}
         <div className="footer-bottom">
-          <div className="footer-copyright">
+          <div className="footer-copyright" style={{textAlign: "center"}}>
             © 2026 Creotex Shop
           </div>
-          <div className="payment-badges">
-            <span className="payment-chip">UPI (GPay/PhonePe)</span>
-            <span className="payment-chip">RuPay</span>
-            <span className="payment-chip">Visa</span>
-            <span className="payment-chip">Mastercard</span>
-            <span className="payment-chip">NetBanking</span>
-            <span className="payment-chip">Cash on Delivery</span>
-          </div>
+
         </div>
       </div>
     </footer>

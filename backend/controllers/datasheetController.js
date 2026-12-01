@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import asyncHandler from '../utils/asyncHandler.js';
 import Datasheet from '../models/Datasheet.js';
+import { escapeRegex } from '../utils/escapeRegex.js';
 
 // @desc    Get all technical datasheets & CAD files
 // @route   GET /api/datasheets
@@ -14,11 +15,11 @@ export const getAllDatasheets = asyncHandler(async (req, res) => {
   }
 
   if (search && search.trim() !== '') {
-    const s = search.trim();
+    const safeRegex = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [
-      { title: new RegExp(s, 'i') },
-      { sku: new RegExp(s, 'i') },
-      { category: new RegExp(s, 'i') }
+      { title: safeRegex },
+      { sku: safeRegex },
+      { category: safeRegex }
     ];
   }
 

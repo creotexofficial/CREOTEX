@@ -1,4 +1,5 @@
 import React from 'react';
+import { Zap } from 'lucide-react';
 
 export class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -17,8 +18,12 @@ export class ErrorBoundary extends React.Component {
   handleReload = () => {
     try {
       sessionStorage.clear();
+      // Clear any problematic temporary view/tab state
+      localStorage.removeItem('creotex_current_view');
+      localStorage.removeItem('creotex_admin_active_tab');
     } catch {}
-    window.location.reload();
+    this.setState({ hasError: false, error: null });
+    window.location.href = '/';
   };
 
   render() {
@@ -45,7 +50,20 @@ export class ErrorBoundary extends React.Component {
             width: '100%',
             boxShadow: '0 20px 40px rgba(0,0,0,0.5)'
           }}>
-            <div style={{ fontSize: '48px', marginBottom: '16px' }}>⚡</div>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '16px' }}>
+              <div style={{
+                width: '64px',
+                height: '64px',
+                borderRadius: '50%',
+                background: 'rgba(249, 115, 22, 0.12)',
+                border: '1px solid rgba(249, 115, 22, 0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}>
+                <Zap size={32} color="#F97316" />
+              </div>
+            </div>
             <h2 style={{ fontSize: '20px', fontWeight: '800', marginBottom: '8px', color: '#F97316' }}>
               Creotex 3D System Notice
             </h2>

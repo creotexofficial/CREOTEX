@@ -10,12 +10,13 @@ import {
   deleteUser
 } from '../controllers/authController.js';
 import { protect, adminOnly, superAdminOnly } from '../middleware/authMiddleware.js';
+import { authLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
-// Public routes
-router.post('/register', registerUser);
-router.post('/login', loginUser);
+// Public routes (rate-limited against brute-force attacks)
+router.post('/register', authLimiter, registerUser);
+router.post('/login', authLimiter, loginUser);
 
 // User profile routes
 router

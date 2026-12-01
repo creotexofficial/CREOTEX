@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { PRODUCTS_DATA, COUPON_CODES, FILAMENT_SUBCATEGORIES, DEFAULT_FILAMENT_COLORS } from '../data/productsData';
+import { resolveImageUrl } from '../data/productImages';
 import {
   INITIAL_ORDERS,
   INITIAL_CUSTOMERS,
@@ -9,9 +10,9 @@ import {
 import { api } from '../services/api';
 
 export const DEFAULT_NAVBAR_CATEGORIES = [
-  { id: 'filaments', name: '3D Filament Spool', icon: '🧵', badge: '1KG SPOOLS', badgeType: 'hot', targetType: 'link', targetUrl: '#filament-hub-section', active: true, order: 1 },
-  { id: '3d-products', name: '3D Print Product', icon: '📦', badge: 'FINISHED PRINTS', badgeType: 'pro', targetType: 'link', targetUrl: '#section-3d-print-products', active: true, order: 2 },
-  { id: 'custom-3d-print', name: 'Custom 3D Print', icon: '🖨️', badge: 'INSTANT QUOTE', badgeType: 'new', targetType: 'link', targetUrl: '#custom-3d-print', active: true, order: 3 }
+  { id: 'filaments', name: '3D Filament Spool', icon: 'disc', badge: '1KG SPOOLS', badgeType: 'hot', targetType: 'link', targetUrl: '#filament-hub-section', active: true, order: 1 },
+  { id: '3d-products', name: '3D Print Product', icon: 'package', badge: 'FINISHED PRINTS', badgeType: 'pro', targetType: 'link', targetUrl: '#section-3d-print-products', active: true, order: 2 },
+  { id: 'custom-3d-print', name: 'Custom 3D Print', icon: 'printer', badge: 'INSTANT QUOTE', badgeType: 'new', targetType: 'link', targetUrl: '#custom-3d-print', active: true, order: 3 }
 ];
 
 export const DEFAULT_NAVBAR_SETTINGS = {
@@ -19,7 +20,7 @@ export const DEFAULT_NAVBAR_SETTINGS = {
   showToolsLink: true,
   toolsLinkLabel: 'Custom 3D Print Quote',
   toolsLinkUrl: '#custom-3d-print',
-  toolsLinkIcon: '🖨️'
+  toolsLinkIcon: ''
 };
 
 export const DEFAULT_HERO_SLIDES = [
@@ -33,7 +34,7 @@ export const DEFAULT_HERO_SLIDES = [
     primaryBtnText: 'Explore Filament Spools →',
     primaryBtnAction: 'link',
     primaryBtnTarget: '#filament-hub-section',
-    secondaryBtnText: '🖨️ Custom 3D Print',
+    secondaryBtnText: 'Custom 3D Print',
     secondaryBtnAction: 'link',
     secondaryBtnTarget: '#custom-3d-print',
     imageType: 'filament',
@@ -79,7 +80,7 @@ export const DEFAULT_HERO_SLIDES = [
 export const DEFAULT_HERO_SIDE_BANNERS = [
   {
     id: 'side-1',
-    badge: '🧵 Spool Highlights',
+    badge: 'Spool Highlights',
     badgeColor: '#EA580C',
     title: 'Hyper PLA & PETG-CF Spools',
     description: 'Up to 600mm/s high-flow printing. 30+ vibrant color shades in stock.',
@@ -92,7 +93,7 @@ export const DEFAULT_HERO_SIDE_BANNERS = [
   },
   {
     id: 'side-2',
-    badge: '🖨️ On-Demand Studio',
+    badge: 'On-Demand Studio',
     badgeColor: '#6366F1',
     title: 'Custom 3D Print Quote',
     description: 'Upload CAD files & get instant pricing from ₹3.5/gram with 24H dispatch.',
@@ -116,13 +117,13 @@ export const DEFAULT_FILAMENT_SECTION_SETTINGS = {
   enabled: true,
   title: '3D Printer Filament Spool Zone',
   subtitle: 'Precision 1.75mm engineering filaments for rapid prototyping, combat robots & heat-resistant parts',
-  icon: '🧵',
+  icon: 'disc',
   badgeText: '',
   buttonText: 'Explore All 3D Filaments',
   buttonLink: '#filaments-hub',
   showSubcategoriesGrid: true,
   showShelf: true,
-  shelfTitle: '⭐ Popular In-Stock 1KG Spools',
+  shelfTitle: 'Popular In-Stock 1KG Spools',
   shelfSubtitle: 'Bambu Lab RFID & Standard 1KG spools vacuum-sealed with desiccant',
   shelfButtonText: 'View All Filaments',
   maxShelfProducts: 4,
@@ -145,6 +146,7 @@ export const VALID_ADMIN_TABS = [
   'products',
   'filaments',
   'hero-banners',
+  'media-library',
   'categories',
   'orders',
   'coupons',
@@ -225,6 +227,7 @@ export const CartProvider = ({ children }) => {
   const heroSettingsKey = "creotex_hero_settings";
   const filamentSubcategoriesKey = "creotex_filament_subcategories";
   const filamentSectionSettingsKey = "creotex_filament_section_settings";
+  const deletedMediaKey = "creotex_deleted_media_urls_v1";
 
   // Load helper
   const load = (key, fallback) => {
@@ -258,8 +261,15 @@ export const CartProvider = ({ children }) => {
   });
 
   // Auth & User State
-  const [users, setUsers] = useState(() => load(usersKey, INITIAL_USERS));
-  const [currentUser, setCurrentUser] = useState(() => load(authKey, null));
+  const [users, setUsers] = useState([]);
+  const [currentUser, setCurrentUser] = useState(() => {
+    const savedUser = load(authKey, null);
+    const savedToken = typeof window !== 'undefined' ? localStorage.getItem('creotex_auth_token') : null;
+    if (savedUser && !savedToken) {
+      return null;
+    }
+    return savedUser;
+  });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState("login");
 
@@ -288,36 +298,101 @@ export const CartProvider = ({ children }) => {
   const [currentView, setCurrentView] = useState(() => getViewFromLocation());
   const [adminActiveTab, setAdminActiveTabState] = useState(() => getInitialAdminTab());
 
+  // Filament URL Slug helpers
+  const slugifyFilament = (key) =>
+    String(key || '')
+      .toLowerCase()
+      .replace(/\+/g, '-plus')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+  const getFilamentKeyFromPath = (subList) => {
+    if (typeof window === 'undefined') return 'all';
+    try {
+      const p = window.location.pathname.toLowerCase();
+      const match = p.match(/\/filaments\/([^/?#]+)/);
+      if (match && match[1]) {
+        const slug = match[1].toLowerCase();
+        const found = (subList || []).find(
+          (s) =>
+            slugifyFilament(s.subCategoryKey) === slug ||
+            slugifyFilament(s.displayName) === slug ||
+            String(s.subCategoryKey || '').toLowerCase() === slug
+        );
+        return found ? found.subCategoryKey : 'all';
+      }
+    } catch {}
+    return 'all';
+  };
+
   // Dynamic Store Data with LocalStorage Sync
   const [products, setProducts] = useState(() => load(productsKey, PRODUCTS_DATA));
   const [filamentSubcategories, setFilamentSubcategories] = useState(
     () => load(filamentSubcategoriesKey, FILAMENT_SUBCATEGORIES)
   );
-  const [activeFilamentSubcategory, setActiveFilamentSubcategory] = useState("all");
-  const [orders, setOrders] = useState(() => load(ordersKey, INITIAL_ORDERS));
+  const [activeFilamentSubcategory, setActiveFilamentSubcategory] = useState(() =>
+    getFilamentKeyFromPath(load(filamentSubcategoriesKey, FILAMENT_SUBCATEGORIES))
+  );
+  const [orders, setOrders] = useState(() => {
+    try {
+      const loaded = load(ordersKey, INITIAL_ORDERS);
+      if (Array.isArray(loaded)) {
+        // Ensure that if localStorage had old orders without custom 3D prints, we include the custom 3D demo orders
+        const hasCustomOrders = loaded.some(o => o && Array.isArray(o.items) && o.items.some(i => Boolean(i?.customConfig)));
+        if (!hasCustomOrders && Array.isArray(INITIAL_ORDERS)) {
+          const customDemos = INITIAL_ORDERS.filter(o => o && Array.isArray(o.items) && o.items.some(i => Boolean(i?.customConfig)));
+          if (customDemos.length > 0) {
+            return [...customDemos, ...loaded];
+          }
+        }
+        return loaded;
+      }
+      return Array.isArray(INITIAL_ORDERS) ? INITIAL_ORDERS : [];
+    } catch {
+      return Array.isArray(INITIAL_ORDERS) ? INITIAL_ORDERS : [];
+    }
+  });
   const [coupons, setCoupons] = useState(() => load(couponsKey, COUPON_CODES));
   const [customers, setCustomers] = useState(() => load(customersKey, INITIAL_CUSTOMERS));
-  const [storeSettings, setStoreSettings] = useState(() => load(settingsKey, INITIAL_SETTINGS));
+  const [storeSettings, setStoreSettings] = useState(() => {
+    const s = load(settingsKey, INITIAL_SETTINGS);
+    if (s && s.announcementBanner) {
+      s.announcementBanner = s.announcementBanner.replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1FA70}-\u{1FAFF}]/gu, '').trim();
+    }
+    return s;
+  });
 
   // Storefront Navbar Categories & Navigation Data State
   const [navbarCategories, setNavbarCategories] = useState(() => {
-    const loaded = load(navbarCategoriesKey, DEFAULT_NAVBAR_CATEGORIES);
-    if (Array.isArray(loaded) && !loaded.some(c => c.id === 'custom-3d-print')) {
-      const copy = [...loaded];
-      copy.splice(1, 0, {
-        id: 'custom-3d-print',
-        name: 'Custom 3D Print',
-        icon: '🖨️',
-        badge: 'NEW',
-        badgeType: 'new',
-        targetType: 'link',
-        targetUrl: '#custom-3d-print',
-        active: true,
-        order: 2
+    let loaded = load(navbarCategoriesKey, DEFAULT_NAVBAR_CATEGORIES);
+    if (Array.isArray(loaded)) {
+      loaded = loaded.map(c => {
+        let cleanIcon = c.icon;
+        if (cleanIcon === '🧵' || cleanIcon === 'disc') cleanIcon = 'disc';
+        else if (cleanIcon === '📦' || cleanIcon === 'package') cleanIcon = 'package';
+        else if (cleanIcon === '🧊' || cleanIcon === '🖨️' || cleanIcon === 'printer') cleanIcon = 'printer';
+        else if (cleanIcon === '⚡' || cleanIcon === 'zap') cleanIcon = 'zap';
+        const cleanName = String(c.name || '').replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1FA70}-\u{1FAFF}]/gu, '').trim();
+        return { ...c, name: cleanName || c.name, icon: cleanIcon };
       });
-      return copy;
+      if (!loaded.some(c => c.id === 'custom-3d-print')) {
+        const copy = [...loaded];
+        copy.splice(1, 0, {
+          id: 'custom-3d-print',
+          name: 'Custom 3D Print',
+          icon: 'printer',
+          badge: 'NEW',
+          badgeType: 'new',
+          targetType: 'link',
+          targetUrl: '#custom-3d-print',
+          active: true,
+          order: 2
+        });
+        return copy;
+      }
+      return loaded;
     }
-    return loaded;
+    return DEFAULT_NAVBAR_CATEGORIES;
   });
   const [navbarSettings, setNavbarSettings] = useState(() => load(navbarSettingsKey, DEFAULT_NAVBAR_SETTINGS));
 
@@ -330,6 +405,7 @@ export const CartProvider = ({ children }) => {
   const [filamentSectionSettings, setFilamentSectionSettings] = useState(
     () => load(filamentSectionSettingsKey, DEFAULT_FILAMENT_SECTION_SETTINGS)
   );
+  const [deletedMediaUrls, setDeletedMediaUrls] = useState(() => load(deletedMediaKey, []));
 
   // Modals & Drawers state
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -343,6 +419,9 @@ export const CartProvider = ({ children }) => {
   const [maxPrice, setMaxPrice] = useState(5000);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("featured");
+
+  // Silent Toast Notification handler (defined early so all effects & helpers can reference it)
+  const showToast = useCallback(() => {}, []);
 
   // Persist State to LocalStorage (Safely protected against QuotaExceededError)
   useEffect(() => {
@@ -409,24 +488,67 @@ export const CartProvider = ({ children }) => {
     safeSave(filamentSectionSettingsKey, filamentSectionSettings);
   }, [filamentSectionSettings]);
 
-  useEffect(() => {
-    safeSave(usersKey, users);
-  }, [users]);
+  // Users list is managed on the server and never persisted to localStorage
 
   useEffect(() => {
     if (currentUser) {
       safeSave(authKey, currentUser);
       if (currentUser.role === 'super_admin') {
         try {
-          if (!localStorage.getItem('creotex_auth_token')) {
-            localStorage.setItem('creotex_auth_token', currentUser.token || 'creotex_root_admin_session_token');
+          if (currentUser.token) {
+            localStorage.setItem('creotex_auth_token', currentUser.token);
+          }
+          if (!localStorage.getItem('creotex_admin_session_start')) {
+            localStorage.setItem('creotex_admin_session_start', Date.now().toString());
           }
         } catch {}
       }
     } else {
-      try { localStorage.removeItem(authKey); } catch {}
+      try {
+        localStorage.removeItem(authKey);
+        localStorage.removeItem('creotex_admin_session_start');
+      } catch {}
     }
   }, [currentUser]);
+
+  // Super Admin 1-Hour Session Auto-Expiration Watcher
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'super_admin') return;
+
+    const checkAdminSession = () => {
+      const sessionStart = parseInt(localStorage.getItem('creotex_admin_session_start') || '0', 10);
+      const ONE_HOUR_MS = 60 * 60 * 1000;
+
+      if (sessionStart && (Date.now() - sessionStart >= ONE_HOUR_MS)) {
+        console.warn('Super Admin session expired after 1 hour.');
+        setCurrentUser(null);
+        localStorage.removeItem(authKey);
+        localStorage.removeItem('creotex_auth_token');
+        localStorage.removeItem('creotex_admin_session_start');
+        setCurrentView('admin');
+        showToast('Super Admin session expired (1 hour limit reached). Please sign in again.', 'warning');
+      }
+    };
+
+    checkAdminSession();
+    const interval = setInterval(checkAdminSession, 30000);
+
+    const handleSessionExpiredEvent = () => {
+      setCurrentUser(null);
+      localStorage.removeItem(authKey);
+      localStorage.removeItem('creotex_auth_token');
+      localStorage.removeItem('creotex_admin_session_start');
+      setCurrentView('admin');
+      showToast('Super Admin session expired. Please sign in again.', 'warning');
+    };
+
+    window.addEventListener('creotex:session-expired', handleSessionExpiredEvent);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('creotex:session-expired', handleSessionExpiredEvent);
+    };
+  }, [currentUser, authKey, showToast]);
 
   useEffect(() => {
     safeSave(viewKey, currentView);
@@ -480,12 +602,23 @@ export const CartProvider = ({ children }) => {
   useEffect(() => {
     let isMounted = true;
 
+    const setIfChanged = (setter, nextVal) => {
+      setter(prev => {
+        try {
+          if (JSON.stringify(prev) === JSON.stringify(nextVal)) return prev;
+        } catch {
+          // fallback to update
+        }
+        return nextVal;
+      });
+    };
+
     // 1. Fetch live products from backend
     api.products.getAll({ limit: 150 })
       .then(res => {
         if (!isMounted) return;
         if (res && res.data && Array.isArray(res.data)) {
-          setProducts(res.data);
+          setIfChanged(setProducts, res.data);
         }
       })
       .catch(err => {
@@ -497,49 +630,82 @@ export const CartProvider = ({ children }) => {
       .then(res => {
         if (!isMounted) return;
         if (res && res.data) {
-          setStoreSettings(prev => ({ ...prev, ...res.data }));
+          setStoreSettings(prev => {
+            const merged = { ...prev, ...res.data };
+            try {
+              if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
+            } catch {}
+            return merged;
+          });
           if (res.data.navbarCategories && Array.isArray(res.data.navbarCategories) && res.data.navbarCategories.length > 0) {
-            setNavbarCategories(res.data.navbarCategories);
+            setIfChanged(setNavbarCategories, res.data.navbarCategories);
           }
           if (res.data.heroSlides && Array.isArray(res.data.heroSlides) && res.data.heroSlides.length > 0) {
-            setHeroSlides(res.data.heroSlides);
+            setIfChanged(setHeroSlides, res.data.heroSlides);
           }
           if (res.data.filamentSubcategories && Array.isArray(res.data.filamentSubcategories) && res.data.filamentSubcategories.length > 0) {
-            setFilamentSubcategories(res.data.filamentSubcategories);
+            setIfChanged(setFilamentSubcategories, res.data.filamentSubcategories);
           }
         }
       })
       .catch(() => {});
 
-    // 3. If admin token exists, fetch live orders & customers
+    // 3. Verify JWT token via /api/auth/profile; load admin data only for verified admin/super_admin
     const token = localStorage.getItem('creotex_auth_token');
     if (token) {
-      api.orders.getAll()
-        .then(res => {
-          if (!isMounted) return;
-          if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
-            setOrders(res.data);
-          }
-        })
-        .catch(() => {});
+      api.auth.getProfile()
+        .then(profileRes => {
+          if (!isMounted || !profileRes?.data) return;
+          const serverUser = { ...profileRes.data, token };
+          setCurrentUser(serverUser);
 
-      api.customers.getAll()
-        .then(res => {
-          if (!isMounted) return;
-          if (res && res.data && Array.isArray(res.data) && res.data.length > 0) {
-            setCustomers(res.data);
+          if (serverUser.role === 'super_admin' || serverUser.role === 'admin') {
+            api.orders.getAll()
+              .then(res => {
+                if (!isMounted) return;
+                if (res?.data && Array.isArray(res.data)) {
+                  setOrders(res.data);
+                }
+              })
+              .catch(() => {});
+
+            api.customers.getAll()
+              .then(res => {
+                if (!isMounted) return;
+                if (res?.data && Array.isArray(res.data)) {
+                  setCustomers(res.data);
+                }
+              })
+              .catch(() => {});
+
+            api.auth.getAllUsers()
+              .then(res => {
+                if (!isMounted) return;
+                if (res?.data && Array.isArray(res.data)) {
+                  setUsers(res.data);
+                }
+              })
+              .catch(() => {});
           }
         })
-        .catch(() => {});
+        .catch(err => {
+          if (!isMounted) return;
+          if (err?.status === 401 || err?.status === 403) {
+            setCurrentUser(null);
+            localStorage.removeItem(authKey);
+            localStorage.removeItem('creotex_auth_token');
+            localStorage.removeItem('creotex_admin_session_start');
+          }
+        });
+    } else {
+      localStorage.removeItem(usersKey);
+      localStorage.removeItem(authKey);
     }
 
     return () => {
       isMounted = false;
     };
   }, []);
-
-  // Silent Toast Notification handler
-  const showToast = useCallback(() => {}, []);
 
   const persistDelete = async (request, updateLocalState, itemLabel) => {
     try {
@@ -606,7 +772,9 @@ export const CartProvider = ({ children }) => {
     setCurrentCategory("all");
     setCurrentView("storefront");
     try {
-      if (window.location.hash.includes('custom-3d') || window.location.hash.includes('filaments')) {
+      const p = window.location.pathname.toLowerCase();
+      const h = window.location.hash.toLowerCase();
+      if (p !== '/' || h.includes('custom-3d') || h.includes('filaments')) {
         window.history.pushState({ view: 'storefront' }, '', '/');
       }
     } catch {}
@@ -617,6 +785,13 @@ export const CartProvider = ({ children }) => {
     setActiveFilamentSubcategory(subCat);
     setCurrentCategory("filaments");
     setCurrentView("filaments");
+    try {
+      const slug = subCat && subCat !== 'all' ? slugifyFilament(subCat) : '';
+      const nextUrl = slug ? `/filaments/${slug}` : '/filaments';
+      if (window.location.pathname !== nextUrl) {
+        window.history.pushState({ view: 'filaments', subCat }, '', nextUrl);
+      }
+    } catch {}
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -644,6 +819,9 @@ export const CartProvider = ({ children }) => {
     const handleLocationChange = () => {
       const detected = getViewFromLocation();
       setCurrentView(detected);
+      if (detected === 'filaments') {
+        setActiveFilamentSubcategory(getFilamentKeyFromPath(filamentSubcategories));
+      }
     };
 
     window.addEventListener('popstate', handleLocationChange);
@@ -652,7 +830,7 @@ export const CartProvider = ({ children }) => {
       window.removeEventListener('popstate', handleLocationChange);
       window.removeEventListener('hashchange', handleLocationChange);
     };
-  }, []);
+  }, [filamentSubcategories]);
 
   // 3D Filament Subcategory & Color Variant CRUD
   const updateFilamentSubcategory = useCallback((subCategoryKey, updatedMeta) => {
@@ -688,6 +866,7 @@ export const CartProvider = ({ children }) => {
           badge: updatedMeta.badge !== undefined ? updatedMeta.badge : prod.badge,
           shortDesc: updatedMeta.desc !== undefined ? updatedMeta.desc : prod.shortDesc,
           stock: updatedMeta.stock !== undefined ? parseInt(updatedMeta.stock, 10) : prod.stock,
+          image: updatedMeta.image !== undefined ? updatedMeta.image : prod.image,
           colors: updatedColors,
           spoolTypes: updatedMeta.spoolTypes || prod.spoolTypes || ['Filament with Spool', 'Refill'],
           weights: updatedMeta.weights || prod.weights || ['1 kg', '3 kg'],
@@ -832,63 +1011,64 @@ export const CartProvider = ({ children }) => {
     setIsAuthModalOpen(false);
   }, []);
 
-  const login = useCallback(async (email, password) => {
+  const login = useCallback(async (email, password, directUserData = null) => {
+    if (directUserData) {
+      if (directUserData.token) {
+        localStorage.setItem('creotex_auth_token', directUserData.token);
+      }
+      setCurrentUser(directUserData);
+      closeAuthModal();
+      return { success: true };
+    }
+
     try {
       const response = await api.auth.login({ email, password });
       if (response && response.data) {
         const u = response.data;
+        if (u.token) {
+          localStorage.setItem('creotex_auth_token', u.token);
+        }
         setCurrentUser(u);
         closeAuthModal();
         return { success: true };
       }
-    } catch {}
-
-    const found = users.find(u => u.email.toLowerCase() === email.toLowerCase());
-    if (!found) {
-      return { success: false, message: "Account not found." };
+      return { success: false, message: 'Authentication failed.' };
+    } catch (apiErr) {
+      return { success: false, message: apiErr.message || 'Invalid email address or password.' };
     }
-    if (found.password && found.password !== password) {
-      return { success: false, message: "Invalid password!" };
-    }
-
-    setCurrentUser(found);
-    closeAuthModal();
-    return { success: true };
-  }, [users, closeAuthModal]);
+  }, [closeAuthModal]);
 
   const signup = useCallback(async (formData) => {
-    const exists = users.some(u => u.email.toLowerCase() === formData.email.toLowerCase());
-    if (exists) {
-      return { success: false, message: "Email already registered." };
+    try {
+      const response = await api.auth.register({
+        name: formData.name,
+        email: formData.email,
+        password: formData.password,
+        phone: formData.phone || '',
+        city: formData.city || 'India'
+      });
+
+      if (response && (response.data || response.success)) {
+        const u = response.data || response;
+        if (u.token) {
+          localStorage.setItem('creotex_auth_token', u.token);
+        }
+        setCurrentUser(u);
+        setUsers(prev => [u, ...prev.filter(x => x.email !== u.email)]);
+        closeAuthModal();
+        return { success: true, message: 'Account registered successfully!' };
+      }
+      return { success: false, message: 'Registration failed.' };
+    } catch (apiErr) {
+      return { success: false, message: apiErr.message || 'Unable to register account right now.' };
     }
-
-    const newUser = {
-      id: `USR-${Date.now().toString().slice(-4)}`,
-      name: formData.name,
-      email: formData.email,
-      password: formData.password,
-      role: 'customer',
-      tier: 'Maker Pro',
-      phone: formData.phone || '',
-      city: formData.city || 'Bengaluru',
-      state: formData.state || 'Karnataka',
-      address: formData.address || '',
-      pincode: formData.pincode || '',
-      status: 'Active',
-      joinedDate: new Date().toISOString().slice(0, 10),
-      lastLogin: 'Just now'
-    };
-
-    setUsers(prev => [newUser, ...prev]);
-    setCurrentUser(newUser);
-    closeAuthModal();
-    return { success: true };
-  }, [users, closeAuthModal]);
+  }, [closeAuthModal]);
 
   const logout = useCallback(() => {
     setCurrentUser(null);
     localStorage.removeItem(authKey);
     localStorage.removeItem('creotex_auth_token');
+    localStorage.removeItem('creotex_admin_session_start');
     setCurrentView('storefront');
   }, [authKey]);
 
@@ -1176,42 +1356,19 @@ export const CartProvider = ({ children }) => {
 
   // Order CRUD
   const createOrder = useCallback(async (orderData) => {
-    try {
-      const response = await api.orders.create(orderData);
-      if (response && response.data) {
-        const o = response.data;
-        const normalized = {
-          ...o,
-          id: o.orderId || o.id || `ORD-${Date.now().toString().slice(-4)}`
-        };
-        setOrders(prev => [normalized, ...prev]);
-        clearCart();
-        return normalized;
-      }
-    } catch {}
-
-    const randomId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newOrder = {
-      id: randomId,
-      date: new Date().toISOString().replace('T', ' ').slice(0, 16),
-      orderStatus: "Processing",
-      paymentStatus: "Paid",
-      trackingNumber: `CTX-EXPRESS-${Date.now().toString().slice(-6)}`,
-      ...orderData
-    };
-
-    setOrders(prev => [newOrder, ...prev]);
-
-    // Deduct stock locally
-    if (orderData.items) {
-      orderData.items.forEach(item => {
-        updateStock(item.id, (products.find(p => p.id === item.id)?.stock || 10) - item.quantity);
-      });
+    const response = await api.orders.create(orderData);
+    if (response && response.data) {
+      const o = response.data;
+      const normalized = {
+        ...o,
+        id: o.orderId || o.id || `ORD-${Date.now().toString().slice(-4)}`
+      };
+      setOrders(prev => [normalized, ...prev]);
+      clearCart();
+      return normalized;
     }
-
-    clearCart();
-    return newOrder;
-  }, [clearCart, products, updateStock]);
+    throw new Error('Failed to create order on server');
+  }, [clearCart]);
 
   const updateOrderStatus = useCallback(async (orderId, newStatus) => {
     setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, orderStatus: newStatus } : o)));
@@ -1375,61 +1532,95 @@ export const CartProvider = ({ children }) => {
     setNavbarSettings(DEFAULT_NAVBAR_SETTINGS);
   }, [navbarCategoriesKey, navbarSettingsKey]);
 
-  // Hero Slides & Banners CRUD
+  // Hero Slides & Banners CRUD (syncs to localStorage + MongoDB StoreSettings)
   const addHeroSlide = useCallback((newSlide) => {
-    const id = newSlide.id || `slide-${Date.now().toString(36)}`;
-    const order = newSlide.order || (heroSlides.length + 1);
-    const slideToAdd = {
-      ...newSlide,
-      id,
-      order: Number(order),
-      active: newSlide.active !== undefined ? newSlide.active : true
-    };
-    setHeroSlides(prev => [...prev, slideToAdd]);
-  }, [heroSlides.length]);
+    setHeroSlides(prev => {
+      const id = newSlide.id || `slide-${Date.now().toString(36)}`;
+      const order = newSlide.order || (prev.length + 1);
+      const slideToAdd = {
+        ...newSlide,
+        id,
+        order: Number(order),
+        active: newSlide.active !== undefined ? newSlide.active : true
+      };
+      const next = [...prev, slideToAdd];
+      api.settings.update({ heroSlides: next }).catch(err => console.warn('[CartContext] Could not sync added hero slide:', err.message));
+      return next;
+    });
+  }, []);
 
   const updateHeroSlide = useCallback((id, updatedData) => {
-    setHeroSlides(prev => prev.map(s => (s.id === id ? { ...s, ...updatedData } : s)));
+    setHeroSlides(prev => {
+      const next = prev.map(s => (s.id === id ? { ...s, ...updatedData } : s));
+      api.settings.update({ heroSlides: next }).catch(err => console.warn('[CartContext] Could not sync updated hero slide:', err.message));
+      return next;
+    });
   }, []);
 
   const deleteHeroSlide = useCallback((id) => {
-    setHeroSlides(prev => prev.filter(s => s.id !== id));
+    setHeroSlides(prev => {
+      const next = prev.filter(s => s.id !== id);
+      api.settings.update({ heroSlides: next }).catch(err => console.warn('[CartContext] Could not sync deleted hero slide:', err.message));
+      return next;
+    });
   }, []);
 
   const toggleHeroSlideActive = useCallback((id) => {
-    setHeroSlides(prev => prev.map(s => (s.id === id ? { ...s, active: !s.active } : s)));
+    setHeroSlides(prev => {
+      const next = prev.map(s => (s.id === id ? { ...s, active: !s.active } : s));
+      api.settings.update({ heroSlides: next }).catch(err => console.warn('[CartContext] Could not sync hero slide toggle:', err.message));
+      return next;
+    });
   }, []);
 
   const reorderHeroSlides = useCallback((reorderedSlides) => {
     setHeroSlides(reorderedSlides);
+    api.settings.update({ heroSlides: reorderedSlides }).catch(err => console.warn('[CartContext] Could not sync reordered hero slides:', err.message));
   }, []);
 
   const addHeroSideBanner = useCallback((newBanner) => {
-    const id = newBanner.id || `side-${Date.now().toString(36)}`;
-    const order = newBanner.order || (heroSideBanners.length + 1);
-    const bannerToAdd = {
-      ...newBanner,
-      id,
-      order: Number(order),
-      active: newBanner.active !== undefined ? newBanner.active : true
-    };
-    setHeroSideBanners(prev => [...prev, bannerToAdd]);
-  }, [heroSideBanners.length]);
+    setHeroSideBanners(prev => {
+      const id = newBanner.id || `side-${Date.now().toString(36)}`;
+      const order = newBanner.order || (prev.length + 1);
+      const bannerToAdd = {
+        ...newBanner,
+        id,
+        order: Number(order),
+        active: newBanner.active !== undefined ? newBanner.active : true
+      };
+      const next = [...prev, bannerToAdd];
+      api.settings.update({ heroSideBanners: next }).catch(err => console.warn('[CartContext] Could not sync added side banner:', err.message));
+      return next;
+    });
+  }, []);
 
   const updateHeroSideBanner = useCallback((id, updatedData) => {
-    setHeroSideBanners(prev => prev.map(b => (b.id === id ? { ...b, ...updatedData } : b)));
+    setHeroSideBanners(prev => {
+      const next = prev.map(b => (b.id === id ? { ...b, ...updatedData } : b));
+      api.settings.update({ heroSideBanners: next }).catch(err => console.warn('[CartContext] Could not sync updated side banner:', err.message));
+      return next;
+    });
   }, []);
 
   const deleteHeroSideBanner = useCallback((id) => {
-    setHeroSideBanners(prev => prev.filter(b => b.id !== id));
+    setHeroSideBanners(prev => {
+      const next = prev.filter(b => b.id !== id);
+      api.settings.update({ heroSideBanners: next }).catch(err => console.warn('[CartContext] Could not sync deleted side banner:', err.message));
+      return next;
+    });
   }, []);
 
   const toggleHeroSideBannerActive = useCallback((id) => {
-    setHeroSideBanners(prev => prev.map(b => (b.id === id ? { ...b, active: !b.active } : b)));
+    setHeroSideBanners(prev => {
+      const next = prev.map(b => (b.id === id ? { ...b, active: !b.active } : b));
+      api.settings.update({ heroSideBanners: next }).catch(err => console.warn('[CartContext] Could not sync side banner toggle:', err.message));
+      return next;
+    });
   }, []);
 
   const reorderHeroSideBanners = useCallback((reorderedBanners) => {
     setHeroSideBanners(reorderedBanners);
+    api.settings.update({ heroSideBanners: reorderedBanners }).catch(err => console.warn('[CartContext] Could not sync reordered side banners:', err.message));
   }, []);
 
   const updateHeroSettings = useCallback((newSettings) => {
@@ -1443,6 +1634,10 @@ export const CartProvider = ({ children }) => {
     setHeroSlides(DEFAULT_HERO_SLIDES);
     setHeroSideBanners(DEFAULT_HERO_SIDE_BANNERS);
     setHeroSettings(DEFAULT_HERO_SETTINGS);
+    api.settings.update({
+      heroSlides: DEFAULT_HERO_SLIDES,
+      heroSideBanners: DEFAULT_HERO_SIDE_BANNERS
+    }).catch(err => console.warn('[CartContext] Could not reset hero banners in MongoDB:', err.message));
   }, [heroSlidesKey, heroSideBannersKey, heroSettingsKey]);
 
   // Filament Section Settings
@@ -1454,6 +1649,178 @@ export const CartProvider = ({ children }) => {
     localStorage.removeItem(filamentSectionSettingsKey);
     setFilamentSectionSettings(DEFAULT_FILAMENT_SECTION_SETTINGS);
   }, [filamentSectionSettingsKey]);
+
+  // Global Website Media Management (called from Admin Image Library)
+  const deleteImageAcrossSite = useCallback((rawUrl) => {
+    if (!rawUrl) return;
+    const resolvedTarget = resolveImageUrl(rawUrl) || rawUrl;
+    const matchesTarget = (candidate) => {
+      if (!candidate) return false;
+      return candidate === rawUrl || resolveImageUrl(candidate) === resolvedTarget;
+    };
+
+    // Track deleted URL so static assets stay removed from the library view
+    setDeletedMediaUrls((prev) => {
+      const next = Array.from(new Set([...prev, rawUrl, resolvedTarget]));
+      safeSave(deletedMediaKey, next);
+      return next;
+    });
+
+    // 1. Clean Hero Slides
+    setHeroSlides((prev) => {
+      let changed = false;
+      const next = prev.map((s) => {
+        if (matchesTarget(s.imageUrl)) {
+          changed = true;
+          return { ...s, imageUrl: '' };
+        }
+        return s;
+      });
+      if (changed) {
+        api.settings.update({ heroSlides: next }).catch(() => {});
+      }
+      return changed ? next : prev;
+    });
+
+    // 2. Clean Filament Subcategories & Color Variants
+    setFilamentSubcategories((prev) => {
+      let changed = false;
+      const next = prev.map((sub) => {
+        let subChanged = false;
+        let nextSubImg = sub.image;
+        if (matchesTarget(sub.image)) {
+          nextSubImg = '';
+          subChanged = true;
+        }
+        const nextColors = (sub.colors || []).map((col) => {
+          let colChanged = false;
+          let nextColImg = col.image;
+          if (matchesTarget(col.image)) {
+            nextColImg = '';
+            colChanged = true;
+          }
+          const origImgs = Array.isArray(col.images) ? col.images : [];
+          const nextImgs = origImgs.filter((u) => !matchesTarget(u));
+          if (nextImgs.length !== origImgs.length) colChanged = true;
+          if (colChanged) {
+            subChanged = true;
+            if (!nextColImg && nextImgs.length > 0) nextColImg = nextImgs[0];
+            return { ...col, image: nextColImg, images: nextImgs };
+          }
+          return col;
+        });
+        if (subChanged) {
+          changed = true;
+          return { ...sub, image: nextSubImg, colors: nextColors };
+        }
+        return sub;
+      });
+      if (changed) {
+        api.settings.update({ filamentSubcategories: next }).catch(() => {});
+      }
+      return changed ? next : prev;
+    });
+
+    // 3. Clean Products using this image
+    setProducts((prev) => {
+      const affectedIds = [];
+      const next = prev.map((p) => {
+        if (matchesTarget(p.image)) {
+          affectedIds.push(p.id);
+          return { ...p, image: '' };
+        }
+        return p;
+      });
+      affectedIds.forEach((pid) => {
+        api.products.update(pid, { image: '' }).catch(() => {});
+      });
+      return affectedIds.length > 0 ? next : prev;
+    });
+  }, [deletedMediaKey]);
+
+  const replaceImageAcrossSite = useCallback((oldRawUrl, newUrl) => {
+    if (!oldRawUrl || !newUrl) return;
+    const resolvedOld = resolveImageUrl(oldRawUrl) || oldRawUrl;
+    const matchesOld = (candidate) => {
+      if (!candidate) return false;
+      return candidate === oldRawUrl || resolveImageUrl(candidate) === resolvedOld;
+    };
+
+    // 1. Update Hero Slides
+    setHeroSlides((prev) => {
+      let changed = false;
+      const next = prev.map((s) => {
+        if (matchesOld(s.imageUrl)) {
+          changed = true;
+          return { ...s, imageUrl: newUrl };
+        }
+        return s;
+      });
+      if (changed) {
+        api.settings.update({ heroSlides: next }).catch(() => {});
+      }
+      return changed ? next : prev;
+    });
+
+    // 2. Update Filament Subcategories & Colors
+    setFilamentSubcategories((prev) => {
+      let changed = false;
+      const next = prev.map((sub) => {
+        let subChanged = false;
+        let nextSubImg = sub.image;
+        if (matchesOld(sub.image)) {
+          nextSubImg = newUrl;
+          subChanged = true;
+        }
+        const nextColors = (sub.colors || []).map((col) => {
+          let colChanged = false;
+          let nextColImg = col.image;
+          if (matchesOld(col.image)) {
+            nextColImg = newUrl;
+            colChanged = true;
+          }
+          const origImgs = Array.isArray(col.images) ? col.images : [];
+          const nextImgs = origImgs.map((u) => {
+            if (matchesOld(u)) {
+              colChanged = true;
+              return newUrl;
+            }
+            return u;
+          });
+          if (colChanged) {
+            subChanged = true;
+            return { ...col, image: nextColImg, images: nextImgs };
+          }
+          return col;
+        });
+        if (subChanged) {
+          changed = true;
+          return { ...sub, image: nextSubImg, colors: nextColors };
+        }
+        return sub;
+      });
+      if (changed) {
+        api.settings.update({ filamentSubcategories: next }).catch(() => {});
+      }
+      return changed ? next : prev;
+    });
+
+    // 3. Update Products using this image
+    setProducts((prev) => {
+      const affectedIds = [];
+      const next = prev.map((p) => {
+        if (matchesOld(p.image)) {
+          affectedIds.push(p.id);
+          return { ...p, image: newUrl };
+        }
+        return p;
+      });
+      affectedIds.forEach((pid) => {
+        api.products.update(pid, { image: newUrl }).catch(() => {});
+      });
+      return affectedIds.length > 0 ? next : prev;
+    });
+  }, []);
 
   // Master Memoized Context Value
   const contextValue = useMemo(() => ({
@@ -1598,7 +1965,10 @@ export const CartProvider = ({ children }) => {
     // Storefront Filament Section Settings
     filamentSectionSettings,
     updateFilamentSectionSettings,
-    resetFilamentSectionDefaults
+    resetFilamentSectionDefaults,
+    deletedMediaUrls,
+    deleteImageAcrossSite,
+    replaceImageAcrossSite
   }), [
     currentUser,
     users,
@@ -1705,7 +2075,10 @@ export const CartProvider = ({ children }) => {
     resetFilamentSubcategoriesDefaults,
     filamentSectionSettings,
     updateFilamentSectionSettings,
-    resetFilamentSectionDefaults
+    resetFilamentSectionDefaults,
+    deletedMediaUrls,
+    deleteImageAcrossSite,
+    replaceImageAcrossSite
   ]);
 
   return (

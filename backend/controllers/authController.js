@@ -6,7 +6,7 @@ import User from '../models/User.js';
 // @route   POST /api/auth/register
 // @access  Public
 export const registerUser = asyncHandler(async (req, res) => {
-  const { name, email, password, phone, role, tier, city } = req.body;
+  const { name, email, password, phone, city } = req.body;
 
   if (!name || !email || !password) {
     res.status(400);
@@ -20,14 +20,14 @@ export const registerUser = asyncHandler(async (req, res) => {
     throw new Error('A user with this email address already exists');
   }
 
-  // Create user (default role is customer unless created by super admin)
+  // Always enforce 'customer' role on public registration to prevent privilege escalation
   const user = await User.create({
     name,
     email: email.toLowerCase(),
     password,
     phone: phone || '',
-    role: role || 'customer',
-    tier: tier || 'Hobbyist',
+    role: 'customer',
+    tier: 'Hobbyist',
     city: city || ''
   });
 
@@ -65,12 +65,21 @@ export const loginUser = asyncHandler(async (req, res) => {
     throw new Error('Please provide email and password');
   }
 
-  // Find user and explicitly select password
-  const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+  // Find user including password, loginAttempts, and lockUntil
+  const user = await User.findOne({ email: email.toLowerCase() }).select('+password +loginAttempts +lockUntil');
 
   if (!user) {
     res.status(401);
     throw new Error('Invalid email address or password');
+  }
+
+  const isAdmin = user.role === 'super_admin' || user.role === 'admin';
+
+  // 1. Check Admin Panel Lockout (Applies strictly to Admin accounts only)
+  if (isAdmin && user.lockUntil && user.lockUntil > Date.now()) {
+    const remainingMins = Math.ceil((user.lockUntil.getTime() - Date.now()) / (60 * 1000));
+    res.status(429);
+    throw new Error(`Admin Panel Lockout: Access is locked due to 10 consecutive failed attempts. Please retry in ${remainingMins} minute(s).`);
   }
 
   if (user.status === 'Suspended') {
@@ -81,11 +90,34 @@ export const loginUser = asyncHandler(async (req, res) => {
   const isMatch = await user.matchPassword(password);
 
   if (!isMatch) {
+    // If it's an admin account, enforce 10-attempt 1-hour lockout
+    if (isAdmin) {
+      const attempts = (user.loginAttempts || 0) + 1;
+      if (attempts >= 10) {
+        user.lockUntil = new Date(Date.now() + 60 * 60 * 1000); // 1 hour lockout
+        user.loginAttempts = 0;
+        await user.save({ validateBeforeSave: false });
+        res.status(429);
+        throw new Error('Admin Panel Lockout: 10 failed login attempts reached. Admin panel access is locked for 1 hour.');
+      } else {
+        user.loginAttempts = attempts;
+        await user.save({ validateBeforeSave: false });
+        const remaining = 10 - attempts;
+        res.status(401);
+        throw new Error(`Invalid admin credentials. (${remaining} attempts remaining before 1-hour admin panel lockout)`);
+      }
+    }
+
+    // Normal customer login failed - no lockouts, just standard error
     res.status(401);
     throw new Error('Invalid email address or password');
   }
 
-  // Update last login time
+  // Login successful: reset admin attempts if admin
+  if (isAdmin) {
+    user.loginAttempts = 0;
+    user.lockUntil = null;
+  }
   user.lastLogin = Date.now();
   await user.save({ validateBeforeSave: false });
 
@@ -226,9 +258,31 @@ export const updateUser = asyncHandler(async (req, res) => {
     throw new Error('User not found');
   }
 
+  // Prevent non-super_admin users from modifying a super_admin account
+  if (user.role === 'super_admin' && req.user.role !== 'super_admin') {
+    res.status(403);
+    throw new Error('Only a Super Admin can modify a Super Admin account');
+  }
+
+  if (req.body.role !== undefined && req.body.role !== user.role) {
+    const allowedRoles = ['super_admin', 'admin', 'staff', 'customer'];
+    if (req.user.role !== 'super_admin') {
+      res.status(403);
+      throw new Error('Only a Super Admin can change user roles');
+    }
+    if (!allowedRoles.includes(req.body.role)) {
+      res.status(400);
+      throw new Error('Invalid user role');
+    }
+    if (user._id.toString() === req.user._id.toString()) {
+      res.status(400);
+      throw new Error('You cannot downgrade your own Super Admin role');
+    }
+    user.role = req.body.role;
+  }
+
   user.name = req.body.name || user.name;
-  user.email = req.body.email || user.email;
-  user.role = req.body.role || user.role;
+  user.email = req.body.email ? String(req.body.email).toLowerCase() : user.email;
   user.tier = req.body.tier || user.tier;
   user.phone = req.body.phone !== undefined ? req.body.phone : user.phone;
   user.city = req.body.city !== undefined ? req.body.city : user.city;

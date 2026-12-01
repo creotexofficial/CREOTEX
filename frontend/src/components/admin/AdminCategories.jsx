@@ -15,14 +15,49 @@ import {
   Sparkles,
   CheckCircle2,
   CircleDot,
-  Check
+  Disc,
+  Package,
+  Printer,
+  Zap,
+  Box,
+  Cpu,
+  Shield,
+  Star,
+  Wrench,
+  Tag,
+  LayoutGrid
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
-const PRESET_EMOJIS = [
-  '⚡', '🔩', '🧵', '⚙️', '🔌', '🔲', '🏁', '🏎️', '⚽', '🔧',
-  '🔋', '🤖', '🛰️', '📡', '💡', '🧪', '🔥', '🎯', '🚀', '💎'
+export const PRESET_ICONS = [
+  { id: 'disc', label: 'Spool', icon: Disc },
+  { id: 'package', label: 'Product', icon: Package },
+  { id: 'printer', label: '3D Print', icon: Printer },
+  { id: 'zap', label: 'Speed', icon: Zap },
+  { id: 'box', label: 'Box', icon: Box },
+  { id: 'cpu', label: 'Engineering', icon: Cpu },
+  { id: 'layers', label: 'Layers', icon: Layers },
+  { id: 'shield', label: 'Tough', icon: Shield },
+  { id: 'star', label: 'Featured', icon: Star },
+  { id: 'sparkles', label: 'Specialty', icon: Sparkles },
+  { id: 'wrench', label: 'Tools', icon: Wrench },
+  { id: 'tag', label: 'Offer', icon: Tag },
+  { id: 'grid', label: 'Catalog', icon: LayoutGrid }
 ];
+
+export const renderCategoryIcon = (iconKey, size = 16) => {
+  const normalized = String(iconKey || '').toLowerCase();
+  const matched = PRESET_ICONS.find(p => p.id === normalized);
+  if (matched) {
+    const IconComp = matched.icon;
+    return <IconComp size={size} color="var(--primary)" />;
+  }
+  if (iconKey === '🧵' || normalized === 'spool') return <Disc size={size} color="var(--primary)" />;
+  if (iconKey === '📦' || normalized === 'product') return <Package size={size} color="var(--primary)" />;
+  if (iconKey === '🧊' || iconKey === '🖨️' || normalized === 'custom' || normalized === '3d-print') return <Printer size={size} color="var(--primary)" />;
+  if (iconKey === '⚡' || normalized === 'speed') return <Zap size={size} color="var(--primary)" />;
+  return <Layers size={size} color="var(--primary)" />;
+};
 
 export const AdminCategories = () => {
   const {
@@ -45,7 +80,7 @@ export const AdminCategories = () => {
   const [categoryForm, setCategoryForm] = useState({
     id: '',
     name: '',
-    icon: '⚡',
+    icon: 'disc',
     badge: '',
     badgeType: 'hot',
     targetType: 'category',
@@ -78,7 +113,7 @@ export const AdminCategories = () => {
     setCategoryForm({
       id: '',
       name: '',
-      icon: '⚡',
+      icon: 'disc',
       badge: '',
       badgeType: 'hot',
       targetType: 'category',
@@ -95,7 +130,7 @@ export const AdminCategories = () => {
     setCategoryForm({
       id: cat.id,
       name: cat.name || '',
-      icon: cat.icon || '⚡',
+      icon: cat.icon || 'disc',
       badge: cat.badge || '',
       badgeType: cat.badgeType || 'hot',
       targetType: cat.targetType || 'category',
@@ -379,7 +414,10 @@ export const AdminCategories = () => {
                   borderRadius: '6px 6px 0 0'
                 }}
               >
-                <span>{cat.icon} {cat.name}</span>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  {renderCategoryIcon(cat.icon, 14)}
+                  <span>{String(cat.name || '').replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1FA70}-\u{1FAFF}]/gu, '').trim()}</span>
+                </span>
                 {cat.badge && (
                   <span className={`nav-badge-${cat.badgeType || 'hot'}`}>
                     {cat.badge}
@@ -399,7 +437,7 @@ export const AdminCategories = () => {
               Configured Category Items ({categoriesList.length})
             </h3>
             <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-              Reorder positions, edit emojis/titles, configure badges, and toggle visibility
+              Reorder positions, customize vector icons & titles, configure badges, and toggle visibility
             </span>
           </div>
 
@@ -500,15 +538,17 @@ export const AdminCategories = () => {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <span
                           style={{
-                            fontSize: '18px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
                             background: 'var(--bg-secondary)',
-                            padding: '4px 8px',
+                            padding: '6px',
                             borderRadius: '6px',
                             border: '1px solid var(--border-color)',
                             lineHeight: 1
                           }}
                         >
-                          {cat.icon || '⚡'}
+                          {renderCategoryIcon(cat.icon)}
                         </span>
                         <div>
                           <strong style={{ color: 'var(--text-primary)', fontSize: '13px', display: 'block' }}>
@@ -661,7 +701,7 @@ export const AdminCategories = () => {
                 </div>
 
                 {/* Category Slug / ID */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div className="admin-responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div className="admin-form-group">
                     <label className="admin-form-label">Category Slug / ID *</label>
                     <input
@@ -688,48 +728,60 @@ export const AdminCategories = () => {
                   </div>
                 </div>
 
-                {/* Emoji / Icon Selection */}
+                {/* Professional Icon Selection */}
                 <div className="admin-form-group">
-                  <label className="admin-form-label">Category Storefront Icon *</label>
-                  <div style={{ display: 'flex', gap: '8px', marginBottom: '8px' }}>
-                    <input
-                      type="text"
-                      className="admin-form-input"
-                      style={{ fontSize: '1.2rem', width: '80px', textAlign: 'center' }}
-                      value={categoryForm.icon}
-                      onChange={e => setCategoryForm({ ...categoryForm, icon: e.target.value })}
-                      placeholder="⚡"
-                      required
-                    />
-                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)', alignSelf: 'center' }}>
-                      Select an icon or emoji for this category on the storefront
+                  <label className="admin-form-label">Category Storefront Vector Icon *</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                    <div style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '8px',
+                      background: 'var(--bg-secondary)',
+                      border: '1.5px solid var(--primary)'
+                    }}>
+                      {renderCategoryIcon(categoryForm.icon, 20)}
+                    </div>
+                    <span style={{ fontSize: '13px', color: 'var(--text-primary)', fontWeight: '600' }}>
+                      Selected: <code style={{ color: 'var(--primary)' }}>{categoryForm.icon || 'disc'}</code>
                     </span>
                   </div>
 
-                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                    {PRESET_EMOJIS.map(emoji => (
-                      <button
-                        key={emoji}
-                        type="button"
-                        onClick={() => setCategoryForm({ ...categoryForm, icon: emoji })}
-                        style={{
-                          background: categoryForm.icon === emoji ? 'var(--primary)' : 'var(--bg-secondary)',
-                          color: categoryForm.icon === emoji ? '#fff' : 'inherit',
-                          border: `1px solid ${categoryForm.icon === emoji ? 'var(--primary)' : 'var(--border-color)'}`,
-                          borderRadius: '6px',
-                          padding: '5px 8px',
-                          fontSize: '15px',
-                          cursor: 'pointer'
-                        }}
-                      >
-                        {emoji}
-                      </button>
-                    ))}
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {PRESET_ICONS.map(item => {
+                      const IconComp = item.icon;
+                      const isSelected = String(categoryForm.icon).toLowerCase() === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setCategoryForm({ ...categoryForm, icon: item.id })}
+                          style={{
+                            background: isSelected ? 'var(--primary)' : 'var(--bg-secondary)',
+                            color: isSelected ? '#fff' : 'var(--text-primary)',
+                            border: `1px solid ${isSelected ? 'var(--primary)' : 'var(--border-color)'}`,
+                            borderRadius: '6px',
+                            padding: '6px 10px',
+                            fontSize: '12px',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            fontWeight: isSelected ? '700' : '500'
+                          }}
+                        >
+                          <IconComp size={14} color={isSelected ? '#fff' : 'var(--primary)'} />
+                          <span>{item.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
                 {/* Badge Pill & Style */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div className="admin-responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div className="admin-form-group">
                     <label className="admin-form-label">Badge Text (Optional)</label>
                     <input
@@ -757,7 +809,7 @@ export const AdminCategories = () => {
                 </div>
 
                 {/* Target Type & Target URL */}
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                <div className="admin-responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                   <div className="admin-form-group">
                     <label className="admin-form-label">Action Target Type</label>
                     <select

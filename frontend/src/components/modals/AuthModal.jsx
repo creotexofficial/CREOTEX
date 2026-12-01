@@ -1,18 +1,17 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
 export const AuthModal = () => {
   const {
     isAuthModalOpen,
     authModalMode,
-    openAuthModal,
     closeAuthModal,
     currentUser,
     login,
     signup,
     logout,
     updateProfile,
-    navigateToAdmin,
     theme
   } = useCart();
 
@@ -22,6 +21,7 @@ export const AuthModal = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [isShaking, setIsShaking] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
   // Form states
@@ -35,7 +35,7 @@ export const AuthModal = () => {
     name: '',
     phone: '',
     city: '',
-    tier: 'Student Maker'
+    tier: 'Maker Pro'
   });
 
   const canvasRef = useRef(null);
@@ -57,7 +57,6 @@ export const AuthModal = () => {
     resize();
     window.addEventListener('resize', resize);
 
-    // Particles
     const particleCount = Math.min(50, Math.floor(window.innerWidth / 30));
     const particles = Array.from({ length: particleCount }, () => ({
       x: Math.random() * canvas.width,
@@ -81,7 +80,6 @@ export const AuthModal = () => {
         if (p1.x < 0 || p1.x > canvas.width) p1.vx *= -1;
         if (p1.y < 0 || p1.y > canvas.height) p1.vy *= -1;
 
-        // Mouse attraction
         const dxMouse = mousePos.current.x - p1.x;
         const dyMouse = mousePos.current.y - p1.y;
         const distMouse = Math.sqrt(dxMouse * dxMouse + dyMouse * dyMouse);
@@ -90,7 +88,6 @@ export const AuthModal = () => {
           p1.y += (dyMouse / distMouse) * 0.45;
         }
 
-        // Draw particle
         ctx.beginPath();
         ctx.arc(p1.x, p1.y, p1.radius, 0, Math.PI * 2);
         ctx.fillStyle = p1.color + (isDark ? '0.8)' : '0.6)');
@@ -99,7 +96,6 @@ export const AuthModal = () => {
         ctx.fill();
         ctx.shadowBlur = 0;
 
-        // Connections
         for (let j = i + 1; j < particles.length; j++) {
           const p2 = particles[j];
           const dx = p1.x - p2.x;
@@ -142,11 +138,12 @@ export const AuthModal = () => {
         name: currentUser.name || '',
         phone: currentUser.phone || '',
         city: currentUser.city || '',
-        tier: currentUser.tier || 'Student Maker'
+        tier: currentUser.tier || 'Maker Pro'
       });
     } else {
       setActiveTab(authModalMode === 'login' ? 'login' : 'signup');
       setErrorMessage('');
+      setSuccessMessage('');
     }
   }, [currentUser, authModalMode, isAuthModalOpen]);
 
@@ -157,24 +154,30 @@ export const AuthModal = () => {
     setTimeout(() => setIsShaking(false), 500);
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
+    setSuccessMessage('');
     setIsLoading(true);
 
-    setTimeout(() => {
-      const res = login(email, password);
+    try {
+      const res = await login(email.trim(), password);
       setIsLoading(false);
-      if (!res.success) {
-        setErrorMessage(res.message || 'Invalid email or password.');
+      if (!res?.success) {
+        setErrorMessage(res?.message || 'Invalid email or password.');
         triggerShake();
       }
-    }, 400);
+    } catch (err) {
+      setIsLoading(false);
+      setErrorMessage(err.message || 'Login failed. Please try again.');
+      triggerShake();
+    }
   };
 
-  const handleSignupSubmit = (e) => {
+  const handleSignupSubmit = async (e) => {
     e.preventDefault();
     setErrorMessage('');
+    setSuccessMessage('');
 
     if (password.length < 6) {
       setErrorMessage("Password must be at least 6 characters.");
@@ -183,26 +186,32 @@ export const AuthModal = () => {
     }
 
     setIsLoading(true);
-    setTimeout(() => {
-      const res = signup({
+    try {
+      const res = await signup({
         name: fullName.trim(),
         email: email.trim(),
         password: password,
-        phone: phone.trim() || '+91 98765 00000',
+        phone: phone.trim() || '',
         city: 'India',
-        tier: 'Student Maker'
+        tier: 'Maker Pro'
       });
       setIsLoading(false);
-      if (!res.success) {
-        setErrorMessage(res.message || 'Registration failed.');
+      if (!res?.success) {
+        setErrorMessage(res?.message || 'Registration failed.');
         triggerShake();
       }
-    }, 400);
+    } catch (err) {
+      setIsLoading(false);
+      setErrorMessage(err.message || 'Registration failed.');
+      triggerShake();
+    }
   };
 
   const handleProfileSave = (e) => {
     e.preventDefault();
     updateProfile(profileData);
+    setSuccessMessage('Profile details saved successfully!');
+    setTimeout(() => setSuccessMessage(''), 3000);
   };
 
   return (
@@ -219,7 +228,7 @@ export const AuthModal = () => {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '20px 16px',
+        padding: '24px 16px',
         position: 'fixed',
         inset: 0,
         overflow: 'hidden',
@@ -255,13 +264,13 @@ export const AuthModal = () => {
         position: 'absolute',
         top: '12%',
         left: '22%',
-        width: '380px',
-        height: '380px',
+        width: '420px',
+        height: '420px',
         borderRadius: '50%',
         background: isDark
           ? 'radial-gradient(circle, rgba(249, 115, 22, 0.18) 0%, transparent 70%)'
           : 'radial-gradient(circle, rgba(249, 115, 22, 0.12) 0%, transparent 70%)',
-        filter: 'blur(55px)',
+        filter: 'blur(60px)',
         pointerEvents: 'none',
         zIndex: 2,
         animation: 'pulseGlowOrange 6s infinite ease-in-out'
@@ -271,33 +280,35 @@ export const AuthModal = () => {
         position: 'absolute',
         bottom: '12%',
         right: '22%',
-        width: '400px',
-        height: '400px',
+        width: '440px',
+        height: '440px',
         borderRadius: '50%',
         background: isDark
           ? 'radial-gradient(circle, rgba(56, 189, 248, 0.12) 0%, transparent 70%)'
           : 'radial-gradient(circle, rgba(2, 132, 199, 0.08) 0%, transparent 70%)',
-        filter: 'blur(60px)',
+        filter: 'blur(65px)',
         pointerEvents: 'none',
         zIndex: 2
       }} />
 
-      {/* Main Card (Auto adapts to Dark & Light mode) */}
+      {/* Main Responsive Modal Card */}
       <div
         className={`auth-card-modal ${isShaking ? 'admin-login-card-shake' : ''}`}
         style={{
-          width: '100%',
-          maxWidth: '380px',
-          borderRadius: '28px',
-          background: isDark ? 'rgba(22, 22, 28, 0.95)' : 'rgba(255, 255, 255, 0.98)',
-          border: isDark ? '1px solid rgba(249, 115, 22, 0.28)' : '1px solid rgba(249, 115, 22, 0.35)',
+          width: 'min(520px, 94vw)',
+          maxWidth: '520px',
+          maxHeight: 'min(92vh, 840px)',
+          overflowY: 'auto',
+          borderRadius: '24px',
+          background: isDark ? 'rgba(20, 20, 26, 0.96)' : 'rgba(255, 255, 255, 0.98)',
+          border: isDark ? '1px solid rgba(249, 115, 22, 0.32)' : '1px solid rgba(249, 115, 22, 0.35)',
           boxShadow: isDark
-            ? '0 25px 70px rgba(0, 0, 0, 0.9), 0 0 35px rgba(249, 115, 22, 0.18)'
-            : '0 20px 50px rgba(0, 0, 0, 0.12), 0 0 30px rgba(249, 115, 22, 0.12)',
-          padding: '36px 28px 30px',
+            ? '0 30px 80px rgba(0, 0, 0, 0.9), 0 0 40px rgba(249, 115, 22, 0.22)'
+            : '0 25px 60px rgba(0, 0, 0, 0.14), 0 0 35px rgba(249, 115, 22, 0.15)',
+          padding: 'clamp(28px, 5vw, 40px) clamp(20px, 4vw, 36px) clamp(24px, 4vw, 32px)',
           position: 'relative',
           boxSizing: 'border-box',
-          backdropFilter: 'blur(20px)',
+          backdropFilter: 'blur(25px)',
           fontFamily: "'Inter', sans-serif",
           zIndex: 5,
           transition: 'all 0.3s ease'
@@ -306,46 +317,50 @@ export const AuthModal = () => {
         {/* Top Right Close Button */}
         <button
           onClick={closeAuthModal}
+          aria-label="Close authentication modal"
           style={{
             position: 'absolute',
             top: '18px',
             right: '18px',
-            background: isDark ? 'rgba(255, 255, 255, 0.05)' : 'rgba(0, 0, 0, 0.05)',
-            border: isDark ? '1px solid rgba(255, 255, 255, 0.1)' : '1px solid rgba(0, 0, 0, 0.1)',
+            background: isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.06)',
+            border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid rgba(0, 0, 0, 0.12)',
             color: isDark ? '#A1A1AA' : '#71717A',
-            width: '30px',
-            height: '30px',
+            width: '34px',
+            height: '34px',
             borderRadius: '50%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             cursor: 'pointer',
-            fontSize: '0.85rem',
+            fontSize: '0.95rem',
+            fontWeight: '600',
             transition: 'all 0.2s',
             zIndex: 10
           }}
           onMouseEnter={(e) => {
             e.currentTarget.style.color = '#F97316';
             e.currentTarget.style.borderColor = '#F97316';
+            e.currentTarget.style.transform = 'scale(1.08)';
           }}
           onMouseLeave={(e) => {
             e.currentTarget.style.color = isDark ? '#A1A1AA' : '#71717A';
-            e.currentTarget.style.borderColor = isDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(0, 0, 0, 0.1)';
+            e.currentTarget.style.borderColor = isDark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(0, 0, 0, 0.12)';
+            e.currentTarget.style.transform = 'scale(1)';
           }}
         >
-          ✕
+          <X size={18} />
         </button>
 
         {/* 1. SIGN UP & LOGIN VIEWS */}
         {!currentUser && (
           <div>
-            {/* Top Centered Circular Logo Badge */}
-            <div style={{ textAlign: 'center', marginBottom: '22px' }}>
+            {/* Top Centered Brand Logo Badge */}
+            <div style={{ textAlign: 'center', marginBottom: '20px' }}>
               <div style={{
                 position: 'relative',
                 width: '68px',
                 height: '68px',
-                margin: '0 auto 16px',
+                margin: '0 auto 14px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center'
@@ -357,7 +372,7 @@ export const AuthModal = () => {
                     inset: 0,
                     width: '100%',
                     height: '100%',
-                    animation: 'spinClockwise 10s linear infinite'
+                    animation: 'spinClockwise 12s linear infinite'
                   }}
                   viewBox="0 0 100 100"
                 >
@@ -397,7 +412,7 @@ export const AuthModal = () => {
               {/* Title */}
               <h2 style={{
                 margin: '0 0 6px',
-                fontSize: '1.55rem',
+                fontSize: '1.65rem',
                 fontWeight: '800',
                 letterSpacing: '-0.02em',
                 color: isDark ? '#FFFFFF' : '#18181B'
@@ -407,41 +422,80 @@ export const AuthModal = () => {
 
               {/* Subtitle */}
               <p style={{
-                margin: '0 0 14px',
-                fontSize: '0.84rem',
+                margin: '0 0 16px',
+                fontSize: '0.88rem',
                 color: isDark ? '#A1A1AA' : '#52525B',
                 lineHeight: '1.4'
               }}>
                 {activeTab === 'signup'
-                  ? 'Create an account to enjoy your maker kit'
-                  : 'Welcome back! Sign in to your maker account'}
+                  ? 'Signup to create your maker account'
+                  : 'Welcome back! Login to your account'}
               </p>
+            </div>
 
-              {/* Decorative Line Accent */}
-              <div style={{
-                width: '44px',
-                height: '2px',
-                background: 'rgba(249, 115, 22, 0.6)',
-                margin: '0 auto',
-                borderRadius: '2px'
-              }} />
+            {/* Segmented Pill Tabs Switcher (Login vs Signup) */}
+            <div style={{
+              display: 'flex',
+              background: isDark ? 'rgba(12, 12, 16, 0.95)' : '#F1F5F9',
+              borderRadius: '14px',
+              padding: '4px',
+              marginBottom: '22px',
+              border: isDark ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid #E2E8F0'
+            }}>
+              <button
+                type="button"
+                onClick={() => { setActiveTab('login'); setErrorMessage(''); }}
+                style={{
+                  flex: 1,
+                  padding: '11px 16px',
+                  borderRadius: '10px',
+                  fontSize: '0.92rem',
+                  fontWeight: activeTab === 'login' ? '700' : '600',
+                  color: activeTab === 'login' ? '#FFFFFF' : (isDark ? '#A1A1AA' : '#64748B'),
+                  background: activeTab === 'login' ? 'linear-gradient(135deg, #F97316, #EA580C)' : 'transparent',
+                  boxShadow: activeTab === 'login' ? '0 4px 14px rgba(249, 115, 22, 0.35)' : 'none',
+                  transition: 'all 0.22s ease',
+                  cursor: 'pointer'
+                }}
+              >
+                Login
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTab('signup'); setErrorMessage(''); }}
+                style={{
+                  flex: 1,
+                  padding: '11px 16px',
+                  borderRadius: '10px',
+                  fontSize: '0.92rem',
+                  fontWeight: activeTab === 'signup' ? '700' : '600',
+                  color: activeTab === 'signup' ? '#FFFFFF' : (isDark ? '#A1A1AA' : '#64748B'),
+                  background: activeTab === 'signup' ? 'linear-gradient(135deg, #F97316, #EA580C)' : 'transparent',
+                  boxShadow: activeTab === 'signup' ? '0 4px 14px rgba(249, 115, 22, 0.35)' : 'none',
+                  transition: 'all 0.22s ease',
+                  cursor: 'pointer'
+                }}
+              >
+                Signup
+              </button>
             </div>
 
             {/* Error Message if any */}
             {errorMessage && (
               <div style={{
-                background: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2',
-                border: '1px solid rgba(239, 68, 68, 0.4)',
+                background: isDark ? 'rgba(239, 68, 68, 0.14)' : '#FEF2F2',
+                border: '1px solid rgba(239, 68, 68, 0.45)',
                 color: isDark ? '#FCA5A5' : '#DC2626',
-                padding: '9px 12px',
-                borderRadius: '10px',
-                fontSize: '0.78rem',
-                marginBottom: '16px',
+                padding: '11px 14px',
+                borderRadius: '12px',
+                fontSize: '0.84rem',
+                fontWeight: '500',
+                marginBottom: '18px',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '8px'
+                gap: '10px'
               }}>
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2.2">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#EF4444" strokeWidth="2.2" style={{ flexShrink: 0 }}>
                   <circle cx="12" cy="12" r="10" />
                   <line x1="12" y1="8" x2="12" y2="12" />
                   <line x1="12" y1="16" x2="12.01" y2="16" />
@@ -457,7 +511,7 @@ export const AuthModal = () => {
                 <div style={{ marginBottom: '16px' }}>
                   <label style={{
                     display: 'block',
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     fontWeight: '600',
                     color: isDark ? '#E4E4E7' : '#27272A',
                     marginBottom: '7px'
@@ -478,7 +532,7 @@ export const AuthModal = () => {
                         border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
                         borderRadius: '12px',
                         color: isDark ? '#FFFFFF' : '#18181B',
-                        fontSize: '0.9rem',
+                        fontSize: '0.94rem',
                         outline: 'none',
                         boxSizing: 'border-box',
                         transition: 'border-color 0.2s, box-shadow 0.2s'
@@ -513,7 +567,7 @@ export const AuthModal = () => {
                 <div style={{ marginBottom: '16px' }}>
                   <label style={{
                     display: 'block',
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     fontWeight: '600',
                     color: isDark ? '#E4E4E7' : '#27272A',
                     marginBottom: '7px'
@@ -534,7 +588,7 @@ export const AuthModal = () => {
                         border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
                         borderRadius: '12px',
                         color: isDark ? '#FFFFFF' : '#18181B',
-                        fontSize: '0.9rem',
+                        fontSize: '0.94rem',
                         outline: 'none',
                         boxSizing: 'border-box',
                         transition: 'border-color 0.2s, box-shadow 0.2s'
@@ -569,12 +623,12 @@ export const AuthModal = () => {
                 <div style={{ marginBottom: '16px' }}>
                   <label style={{
                     display: 'block',
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     fontWeight: '600',
                     color: isDark ? '#E4E4E7' : '#27272A',
                     marginBottom: '7px'
                   }}>
-                    Phone / Mobile Number
+                    Phone / Mobile Number <span style={{ fontSize: '0.78rem', color: isDark ? '#71717A' : '#94A3B8' }}>(Optional)</span>
                   </label>
                   <div style={{ position: 'relative' }}>
                     <input
@@ -589,7 +643,7 @@ export const AuthModal = () => {
                         border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
                         borderRadius: '12px',
                         color: isDark ? '#FFFFFF' : '#18181B',
-                        fontSize: '0.9rem',
+                        fontSize: '0.94rem',
                         outline: 'none',
                         boxSizing: 'border-box',
                         transition: 'border-color 0.2s, box-shadow 0.2s'
@@ -623,12 +677,12 @@ export const AuthModal = () => {
                 <div style={{ marginBottom: '24px' }}>
                   <label style={{
                     display: 'block',
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     fontWeight: '600',
                     color: isDark ? '#E4E4E7' : '#27272A',
                     marginBottom: '7px'
                   }}>
-                    Password
+                    Password <span style={{ fontSize: '0.78rem', color: isDark ? '#71717A' : '#94A3B8' }}>(Min. 6 chars)</span>
                   </label>
                   <div style={{ position: 'relative' }}>
                     <input
@@ -644,7 +698,7 @@ export const AuthModal = () => {
                         border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
                         borderRadius: '12px',
                         color: isDark ? '#FFFFFF' : '#18181B',
-                        fontSize: '0.9rem',
+                        fontSize: '0.94rem',
                         outline: 'none',
                         boxSizing: 'border-box',
                         transition: 'border-color 0.2s, box-shadow 0.2s'
@@ -673,7 +727,7 @@ export const AuthModal = () => {
                         <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                       </svg>
                     </div>
-                    {/* Right Eye Button (Aankh) */}
+                    {/* Right Eye Toggle Button */}
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
@@ -688,7 +742,7 @@ export const AuthModal = () => {
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        padding: '4px'
+                        padding: '6px'
                       }}
                       title={showPassword ? 'Hide password' : 'Show password'}
                     >
@@ -707,39 +761,39 @@ export const AuthModal = () => {
                   </div>
                 </div>
 
-                {/* Sign Up Button */}
+                {/* Sign Up Submit Button */}
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="cyber-auth-btn"
                   style={{
                     width: '100%',
-                    padding: '13px',
+                    padding: '14px',
                     border: 'none',
                     borderRadius: '12px',
                     color: '#FFFFFF',
-                    fontSize: '0.94rem',
+                    fontSize: '1rem',
                     fontWeight: '700',
                     cursor: isLoading ? 'not-allowed' : 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: '8px',
-                    boxShadow: '0 6px 20px rgba(249, 115, 22, 0.45)',
-                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)'
+                    gap: '10px',
+                    boxShadow: '0 6px 22px rgba(249, 115, 22, 0.45)',
+                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
+                    transition: 'all 0.25s ease'
                   }}
                 >
                   {isLoading ? (
-                    <span>Creating Account...</span>
+                    <span>Signing Up...</span>
                   ) : (
                     <>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                         <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                         <circle cx="8.5" cy="7" r="4" />
                         <line x1="20" y1="8" x2="20" y2="14" />
                         <line x1="23" y1="11" x2="17" y2="11" />
                       </svg>
-                      <span>Sign Up</span>
+                      <span>Signup</span>
                     </>
                   )}
                 </button>
@@ -747,8 +801,8 @@ export const AuthModal = () => {
                 {/* Bottom Switcher */}
                 <div style={{
                   textAlign: 'center',
-                  marginTop: '20px',
-                  fontSize: '0.84rem',
+                  marginTop: '22px',
+                  fontSize: '0.86rem',
                   color: isDark ? '#A1A1AA' : '#71717A'
                 }}>
                   Already have an account?{' '}
@@ -775,10 +829,10 @@ export const AuthModal = () => {
             {activeTab === 'login' && (
               <form onSubmit={handleLoginSubmit}>
                 {/* Email Address */}
-                <div style={{ marginBottom: '16px' }}>
+                <div style={{ marginBottom: '18px' }}>
                   <label style={{
                     display: 'block',
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     fontWeight: '600',
                     color: isDark ? '#E4E4E7' : '#27272A',
                     marginBottom: '7px'
@@ -799,7 +853,7 @@ export const AuthModal = () => {
                         border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
                         borderRadius: '12px',
                         color: isDark ? '#FFFFFF' : '#18181B',
-                        fontSize: '0.9rem',
+                        fontSize: '0.94rem',
                         outline: 'none',
                         boxSizing: 'border-box',
                         transition: 'border-color 0.2s, box-shadow 0.2s'
@@ -834,7 +888,7 @@ export const AuthModal = () => {
                 <div style={{ marginBottom: '24px' }}>
                   <label style={{
                     display: 'block',
-                    fontSize: '0.82rem',
+                    fontSize: '0.84rem',
                     fontWeight: '600',
                     color: isDark ? '#E4E4E7' : '#27272A',
                     marginBottom: '7px'
@@ -855,7 +909,7 @@ export const AuthModal = () => {
                         border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
                         borderRadius: '12px',
                         color: isDark ? '#FFFFFF' : '#18181B',
-                        fontSize: '0.9rem',
+                        fontSize: '0.94rem',
                         outline: 'none',
                         boxSizing: 'border-box',
                         transition: 'border-color 0.2s, box-shadow 0.2s'
@@ -884,7 +938,7 @@ export const AuthModal = () => {
                         <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                       </svg>
                     </div>
-                    {/* Right Eye Button (Aankh) */}
+                    {/* Right Eye Button */}
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
@@ -899,7 +953,7 @@ export const AuthModal = () => {
                         cursor: 'pointer',
                         display: 'flex',
                         alignItems: 'center',
-                        padding: '4px'
+                        padding: '6px'
                       }}
                       title={showPassword ? 'Hide password' : 'Show password'}
                     >
@@ -918,33 +972,33 @@ export const AuthModal = () => {
                   </div>
                 </div>
 
-                {/* Login Button */}
+                {/* Login Submit Button */}
                 <button
                   type="submit"
                   disabled={isLoading}
-                  className="cyber-auth-btn"
                   style={{
                     width: '100%',
-                    padding: '13px',
+                    padding: '14px',
                     border: 'none',
                     borderRadius: '12px',
                     color: '#FFFFFF',
-                    fontSize: '0.94rem',
+                    fontSize: '1rem',
                     fontWeight: '700',
                     cursor: isLoading ? 'not-allowed' : 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: '8px',
-                    boxShadow: '0 6px 20px rgba(249, 115, 22, 0.45)',
-                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)'
+                    gap: '10px',
+                    boxShadow: '0 6px 22px rgba(249, 115, 22, 0.45)',
+                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
+                    transition: 'all 0.25s ease'
                   }}
                 >
                   {isLoading ? (
                     <span>Logging In...</span>
                   ) : (
                     <>
-                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
                         <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
                         <polyline points="10 17 15 12 10 7" />
                         <line x1="15" y1="12" x2="3" y2="12" />
@@ -957,8 +1011,8 @@ export const AuthModal = () => {
                 {/* Bottom Switcher */}
                 <div style={{
                   textAlign: 'center',
-                  marginTop: '20px',
-                  fontSize: '0.84rem',
+                  marginTop: '22px',
+                  fontSize: '0.86rem',
                   color: isDark ? '#A1A1AA' : '#71717A'
                 }}>
                   Don't have an account?{' '}
@@ -975,7 +1029,7 @@ export const AuthModal = () => {
                       setErrorMessage('');
                     }}
                   >
-                    Sign Up
+                    Signup
                   </span>
                 </div>
               </form>
@@ -986,71 +1040,66 @@ export const AuthModal = () => {
         {/* 2. PROFILE VIEW (WHEN LOGGED IN) */}
         {currentUser && (
           <div>
-            {/* Top Avatar */}
-            <div style={{ textAlign: 'center', marginBottom: '18px' }}>
+            {/* Top User Header */}
+            <div style={{ textAlign: 'center', marginBottom: '22px' }}>
               <div style={{
-                width: '60px',
-                height: '60px',
+                width: '68px',
+                height: '68px',
                 borderRadius: '50%',
-                background: currentUser.role === 'super_admin'
-                  ? 'linear-gradient(135deg, #F97316, #EA580C)'
-                  : 'linear-gradient(135deg, #6366F1, #8B5CF6)',
+                background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
                 color: '#FFFFFF',
-                fontSize: '1.3rem',
+                fontSize: '1.45rem',
                 fontWeight: '800',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                margin: '0 auto 10px',
-                boxShadow: '0 0 20px rgba(249, 115, 22, 0.4)'
+                margin: '0 auto 12px',
+                boxShadow: '0 0 24px rgba(99, 102, 241, 0.45)'
               }}>
                 {currentUser.name ? currentUser.name.substring(0, 2).toUpperCase() : 'U'}
               </div>
-              <h3 style={{ margin: '0 0 4px', fontSize: '1.2rem', fontWeight: '800', color: isDark ? '#FFFFFF' : '#18181B' }}>
+              <h3 style={{ margin: '0 0 4px', fontSize: '1.35rem', fontWeight: '800', color: isDark ? '#FFFFFF' : '#18181B' }}>
                 {currentUser.name}
               </h3>
-              <p style={{ margin: 0, fontSize: '0.8rem', color: isDark ? '#A1A1AA' : '#71717A' }}>
+              <p style={{ margin: '0 0 8px', fontSize: '0.88rem', color: isDark ? '#A1A1AA' : '#71717A' }}>
                 {currentUser.email}
               </p>
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: isDark ? 'rgba(249, 115, 22, 0.12)' : '#FFF7ED',
+                border: '1px solid rgba(249, 115, 22, 0.3)',
+                padding: '4px 12px',
+                borderRadius: '20px',
+                fontSize: '0.78rem',
+                fontWeight: '700',
+                color: '#F97316'
+              }}>
+                ⭐ {currentUser.tier || 'Maker Pro'}
+              </div>
             </div>
 
-            {/* Super Admin Shortcut if Admin */}
-            {currentUser.role === 'super_admin' && (
+            {/* Success Message if any */}
+            {successMessage && (
               <div style={{
-                background: isDark ? 'rgba(249, 115, 22, 0.12)' : '#FFF7ED',
-                border: '1px solid rgba(249, 115, 22, 0.35)',
-                borderRadius: '12px',
-                padding: '12px 14px',
-                marginBottom: '18px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between'
+                background: isDark ? 'rgba(34, 197, 94, 0.14)' : '#F0FDF4',
+                border: '1px solid rgba(34, 197, 94, 0.4)',
+                color: isDark ? '#86EFAC' : '#16A34A',
+                padding: '10px 14px',
+                borderRadius: '10px',
+                fontSize: '0.82rem',
+                marginBottom: '16px',
+                textAlign: 'center'
               }}>
-                <div>
-                  <div style={{ fontWeight: '700', color: '#F97316', fontSize: '0.86rem' }}>
-                    Super Admin Access
-                  </div>
-                  <div style={{ fontSize: '0.72rem', color: isDark ? '#A1A1AA' : '#71717A' }}>
-                    Manage store catalog &amp; orders
-                  </div>
-                </div>
-                <button
-                  className="cyber-auth-btn"
-                  style={{ padding: '6px 12px', fontSize: '0.76rem', borderRadius: '8px', border: 'none', color: '#FFFFFF', cursor: 'pointer' }}
-                  onClick={() => {
-                    closeAuthModal();
-                    navigateToAdmin('dashboard');
-                  }}
-                >
-                  Open Suite →
-                </button>
+                {successMessage}
               </div>
             )}
 
-            {/* Profile Form */}
+            {/* Profile Edit Form */}
             <form onSubmit={handleProfileSave}>
-              <div style={{ marginBottom: '14px' }}>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: '600', color: isDark ? '#D4D4D8' : '#374151', marginBottom: '5px' }}>
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '600', color: isDark ? '#D4D4D8' : '#374151', marginBottom: '6px' }}>
                   Full Name
                 </label>
                 <input
@@ -1059,20 +1108,20 @@ export const AuthModal = () => {
                   onChange={e => setProfileData({ ...profileData, name: e.target.value })}
                   style={{
                     width: '100%',
-                    padding: '11px 14px',
+                    padding: '12px 14px',
                     background: isDark ? 'rgba(10, 10, 14, 0.85)' : '#F4F4F5',
                     border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
-                    borderRadius: '10px',
+                    borderRadius: '12px',
                     color: isDark ? '#FFFFFF' : '#18181B',
-                    fontSize: '0.88rem',
+                    fontSize: '0.92rem',
                     outline: 'none',
                     boxSizing: 'border-box'
                   }}
                 />
               </div>
 
-              <div style={{ marginBottom: '18px' }}>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: '600', color: isDark ? '#D4D4D8' : '#374151', marginBottom: '5px' }}>
+              <div style={{ marginBottom: '22px' }}>
+                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '600', color: isDark ? '#D4D4D8' : '#374151', marginBottom: '6px' }}>
                   Phone Number
                 </label>
                 <input
@@ -1081,25 +1130,35 @@ export const AuthModal = () => {
                   onChange={e => setProfileData({ ...profileData, phone: e.target.value })}
                   style={{
                     width: '100%',
-                    padding: '11px 14px',
+                    padding: '12px 14px',
                     background: isDark ? 'rgba(10, 10, 14, 0.85)' : '#F4F4F5',
                     border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
-                    borderRadius: '10px',
+                    borderRadius: '12px',
                     color: isDark ? '#FFFFFF' : '#18181B',
-                    fontSize: '0.88rem',
+                    fontSize: '0.92rem',
                     outline: 'none',
                     boxSizing: 'border-box'
                   }}
                 />
               </div>
 
-              <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
+              <div style={{ display: 'flex', gap: '12px', marginTop: '18px' }}>
                 <button
                   type="submit"
-                  className="cyber-auth-btn"
-                  style={{ flex: 1, padding: '11px', border: 'none', borderRadius: '10px', color: '#FFFFFF', fontSize: '0.88rem', fontWeight: '700', cursor: 'pointer' }}
+                  style={{
+                    flex: 1,
+                    padding: '13px',
+                    border: 'none',
+                    borderRadius: '12px',
+                    color: '#FFFFFF',
+                    fontSize: '0.94rem',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
+                    boxShadow: '0 4px 14px rgba(249, 115, 22, 0.35)'
+                  }}
                 >
-                  Save Changes
+                  Save Profile
                 </button>
 
                 <button
@@ -1108,16 +1167,16 @@ export const AuthModal = () => {
                     background: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2',
                     border: '1px solid rgba(239, 68, 68, 0.4)',
                     color: '#EF4444',
-                    padding: '11px 16px',
-                    borderRadius: '10px',
-                    fontSize: '0.88rem',
+                    padding: '13px 20px',
+                    borderRadius: '12px',
+                    fontSize: '0.94rem',
                     fontWeight: '700',
                     cursor: 'pointer',
                     transition: 'all 0.2s'
                   }}
                   onClick={logout}
                 >
-                  Log Out
+                  Sign Out
                 </button>
               </div>
             </form>

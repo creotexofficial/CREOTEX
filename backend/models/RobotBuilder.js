@@ -20,7 +20,7 @@ const builderPresetSchema = new mongoose.Schema({
   id: { type: String, required: true },
   name: { type: String, required: true },
   subtitle: { type: String, default: '' },
-  icon: { type: String, default: '🤖' },
+  icon: { type: String, default: 'bot' },
   desc: { type: String, default: '' },
   active: { type: Boolean, default: true },
   defaults: {

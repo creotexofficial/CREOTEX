@@ -7,18 +7,12 @@ import {
   Database,
   AlertTriangle,
   Plus,
-  Flame,
   Layers,
-  Bot,
   Image as ImageIcon,
   BarChart3,
   ArrowRight,
   Clock,
   CheckCircle2,
-  RefreshCw,
-  Sparkles,
-  Check,
-  ShieldCheck,
   Users
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
@@ -31,7 +25,6 @@ export const AdminDashboard = () => {
     customers,
     users,
     coupons,
-    storeSettings,
     updateStock,
     setAdminActiveTab
   } = useCart();
@@ -411,7 +404,7 @@ export const AdminDashboard = () => {
       </div>
 
       {/* Analytics & Inventory Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(400px, 1fr))', gap: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 340px), 1fr))', gap: '24px' }}>
         {/* Weekly Revenue Velocity Chart */}
         <div className="admin-card">
           <div className="admin-card-header">

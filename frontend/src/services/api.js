@@ -3,11 +3,20 @@
  * Configured to communicate with the Node.js Express backend (Render / Production / Local)
  */
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ||
-  import.meta.env.VITE_API_URL ||
-  'https://creotex-backend.onrender.com/api'
-).replace(/\/+$/, '');
+// CreotexShop API Client Service
+let currentBaseUrl = (() => {
+  if (typeof window !== 'undefined') {
+    const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    if (isLocalhost) {
+      return import.meta?.env?.VITE_API_LOCAL_URL || 'http://localhost:5000/api';
+    }
+  }
+  return (
+    import.meta?.env?.VITE_API_BASE_URL ||
+    import.meta?.env?.VITE_API_URL ||
+    'https://creotex-backend.onrender.com/api'
+  ).replace(/\/+$/, '');
+})();
 
 /**
  * Custom fetch wrapper with automatic JWT Authorization header and JSON response parsing
@@ -15,8 +24,11 @@ const API_BASE_URL = (
 const request = async (endpoint, options = {}) => {
   const token = localStorage.getItem('creotex_auth_token');
 
+  // If uploading FormData (files), do not set Content-Type header so browser sets multipart boundary
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+
   const defaultHeaders = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {})
   };
 
@@ -28,13 +40,48 @@ const request = async (endpoint, options = {}) => {
     }
   };
 
+  const fetchWithTimeout = async (url, reqConfig, timeoutMs) => {
+    if (reqConfig.signal || typeof AbortController === 'undefined') {
+      return fetch(url, reqConfig);
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...reqConfig, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   try {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+    let response;
+    const isLocalhost = currentBaseUrl.includes('localhost:5000');
+    const isGet = !config.method || config.method.toUpperCase() === 'GET';
+    const initialTimeout = isLocalhost && isGet ? 2500 : 10000;
+    try {
+      response = await fetchWithTimeout(`${currentBaseUrl}${endpoint}`, config, initialTimeout);
+    } catch (fetchErr) {
+      // If local server unreachable on localhost, fallback to live Render backend
+      if (isLocalhost && !endpoint.includes('health')) {
+        console.warn('Local API unreachable, failing over to Render cloud backend...');
+        currentBaseUrl = 'https://creotex-backend.onrender.com/api';
+        response = await fetchWithTimeout(`${currentBaseUrl}${endpoint}`, config, 10000);
+      } else {
+        throw fetchErr;
+      }
+    }
+
     const data = await response.json();
 
     if (!response.ok) {
+      if (response.status === 401 && data.message && (data.message.includes('expired') || data.message.includes('TokenExpiredError'))) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('creotex:session-expired'));
+        }
+      }
       const error = new Error(data.message || `Request failed with status ${response.status}`);
       error.status = response.status;
+      error.data = data;
       throw error;
     }
 
@@ -215,6 +262,30 @@ export const api = {
       })
   },
 
+  // Admin Image Library (On-demand only, zero storefront load)
+  media: {
+    getAll: () => request('/media'),
+    uploadBatch: (items) =>
+      request('/media', {
+        method: 'POST',
+        body: JSON.stringify({ items })
+      }),
+    update: (id, data) =>
+      request(`/media/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify(data)
+      }),
+    delete: (id) =>
+      request(`/media/${id}`, {
+        method: 'DELETE'
+      }),
+    deleteByUrl: (url) =>
+      request('/media/delete-by-url', {
+        method: 'POST',
+        body: JSON.stringify({ url })
+      })
+  },
+
   // Competition Robot Builder
   robotBuilder: {
     get: () => request('/robot-builder'),
@@ -238,6 +309,59 @@ export const api = {
   // Analytics & Stats (Dashboard)
   stats: {
     getDashboard: () => request('/stats/dashboard')
+  },
+
+  // 3D CAD & File Uploads (Storage & Download)
+  uploads: {
+    uploadCad: (file) => {
+      const formData = new FormData();
+      formData.append('cadFile', file);
+      return request('/uploads/cad', {
+        method: 'POST',
+        body: formData
+      });
+    },
+    getBaseUrl: () => currentBaseUrl.replace(/\/api\/?$/, ''),
+    getDownloadUrl: (filenameOrUrl) => {
+      if (!filenameOrUrl) return '';
+      if (typeof filenameOrUrl !== 'string') return '';
+      if (
+        filenameOrUrl.startsWith('data:') ||
+        filenameOrUrl.startsWith('blob:') ||
+        filenameOrUrl.startsWith('http://') ||
+        filenameOrUrl.startsWith('https://')
+      ) {
+        return filenameOrUrl;
+      }
+      const base = currentBaseUrl.replace(/\/api\/?$/, '');
+      const rawName = filenameOrUrl.replace(/^\/uploads\/cad\//, '').replace(/^\/api\/uploads\/download\//, '');
+      return `${base}/api/uploads/download/${encodeURIComponent(rawName)}`;
+    },
+    downloadCad: async (filenameOrUrl, downloadName = 'custom-3d-model.stl') => {
+      const url = api.uploads.getDownloadUrl(filenameOrUrl);
+      if (!url) throw new Error('Invalid CAD file reference');
+      const token = localStorage.getItem('creotex_auth_token');
+      const res = await fetch(url, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (!res.ok) {
+        let msg = `Download failed (${res.status})`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.message) msg = errJson.message;
+        } catch {}
+        throw new Error(msg);
+      }
+      const blob = await res.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = downloadName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    }
   }
 };
 

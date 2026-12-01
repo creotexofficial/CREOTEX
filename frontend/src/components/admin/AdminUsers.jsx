@@ -175,7 +175,7 @@ export const AdminUsers = () => {
 
           <div className="admin-table-controls" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
             {/* Search Input */}
-            <div className="admin-search-wrapper" style={{ minWidth: '260px' }}>
+            <div className="admin-search-wrapper" style={{ minWidth: 'min(100%, 220px)', flex: '1 1 220px' }}>
               <Search size={15} strokeWidth={2} />
               <input
                 type="text"

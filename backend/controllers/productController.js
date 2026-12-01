@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import asyncHandler from '../utils/asyncHandler.js';
 import Product from '../models/Product.js';
+import { escapeRegex } from '../utils/escapeRegex.js';
 
 // @desc    Fetch all products with filtering, search & sorting
 // @route   GET /api/products
@@ -48,7 +49,7 @@ export const getProducts = asyncHandler(async (req, res) => {
 
   // Search keyword (matches name, shortDesc, sku, or tags)
   if (search && search.trim() !== '') {
-    const searchRegex = new RegExp(search.trim(), 'i');
+    const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
     query.$or = [
       { name: searchRegex },
       { shortDesc: searchRegex },
@@ -294,7 +295,7 @@ export const deleteProduct = asyncHandler(async (req, res) => {
 export const deleteProductsBySubcategory = asyncHandler(async (req, res) => {
   const result = await Product.deleteMany({
     subCategory: {
-      $regex: `^${req.params.subCategory.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
+      $regex: `^${escapeRegex(req.params.subCategory)}$`,
       $options: 'i'
     }
   });

@@ -1,27 +1,23 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import {
   LayoutDashboard,
   Users,
   Boxes,
-  Flame,
   CircleDot,
   Image as ImageIcon,
+  FolderOpen,
   Layers,
   Bot,
   ShoppingBag,
   TicketPercent,
   GraduationCap,
-  FileText,
   Settings,
   Sun,
   Moon,
   ExternalLink,
   LogOut,
   Menu,
-  X,
-  Sparkles,
-  ShieldCheck,
-  ChevronRight
+  X
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { AdminDashboard } from './AdminDashboard';
@@ -34,6 +30,9 @@ import { AdminSettings } from './AdminSettings';
 import { AdminCategories } from './AdminCategories';
 import { AdminHeroBanners } from './AdminHeroBanners';
 import { AdminFilamentHub } from './AdminFilamentHub';
+
+// Lazy-loaded so Image Library adds zero bundle/runtime overhead until opened
+const AdminMediaLibrary = lazy(() => import('./AdminMediaLibrary'));
 
 export const AdminLayout = () => {
   const {
@@ -60,6 +59,7 @@ export const AdminLayout = () => {
     { id: 'products', label: '3D Catalog & Inventory', icon: Boxes, badge: lowStockCount > 0 ? `${lowStockCount} Low` : null },
     { id: 'filaments', label: '3D Filaments & Spool Hub', icon: CircleDot, badge: 'Materials Hub' },
     { id: 'hero-banners', label: 'Hero Banners & Slider', icon: ImageIcon, badge: 'Hero Section' },
+    { id: 'media-library', label: 'Database Image Library', icon: FolderOpen, badge: 'Edit & Upload' },
     { id: 'categories', label: 'Navbar 3D Categories', icon: Layers, badge: '3 Sections' },
     { id: 'orders', label: 'Orders & Fulfillment', icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount : null },
     { id: 'coupons', label: 'Promotions & Coupons', icon: TicketPercent, badge: null },
@@ -74,6 +74,12 @@ export const AdminLayout = () => {
       case 'products': return <AdminProducts />;
       case 'filaments': return <AdminFilamentHub />;
       case 'hero-banners': return <AdminHeroBanners />;
+      case 'media-library':
+        return (
+          <Suspense fallback={<div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>Loading Image Library...</div>}>
+            <AdminMediaLibrary />
+          </Suspense>
+        );
       case 'categories': return <AdminCategories />;
       case 'orders': return <AdminOrders />;
       case 'coupons': return <AdminCoupons />;

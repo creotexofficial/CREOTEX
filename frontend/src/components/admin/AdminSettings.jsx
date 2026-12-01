@@ -6,8 +6,7 @@ import {
   Download,
   RotateCcw,
   Database,
-  Store,
-  ShieldAlert
+  Store
 } from 'lucide-react';
 
 export const AdminSettings = () => {

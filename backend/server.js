@@ -17,6 +17,8 @@ import datasheetRoutes from './routes/datasheetRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import robotBuilderRoutes from './routes/robotBuilderRoutes.js';
 import statsRoutes from './routes/statsRoutes.js';
+import uploadRoutes from './routes/uploadRoutes.js';
+import mediaRoutes from './routes/mediaRoutes.js';
 
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -26,14 +28,21 @@ const __dirname = path.dirname(__filename);
 
 // Middleware Imports
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
+import { apiLimiter } from './middleware/rateLimiter.js';
+import { protect, adminOnly } from './middleware/authMiddleware.js';
+import { getJwtSecret } from './utils/jwtSecret.js';
 
 // Initialize environment variables (check both current dir and backend dir)
 dotenv.config();
 dotenv.config({ path: path.join(__dirname, '.env') });
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
+// Validate JWT secret early (fails fast in production if unset/weak)
+getJwtSecret();
+
 // Initialize Express App
 const app = express();
+app.set('trust proxy', 1);
 
 // Security and Performance Middlewares
 app.use(helmet({
@@ -41,25 +50,63 @@ app.use(helmet({
 }));
 app.use(compression());
 
-// CORS Configuration
-const allowedOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+// Strict CORS Configuration
+const configuredOrigins = [
+  ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : []),
+  ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : []),
+  'http://localhost:5173',
+  'http://127.0.0.1:5173'
+]
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+const isProd = process.env.NODE_ENV === 'production';
+
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, curl, postman) or matching origin
-    if (!origin || origin === allowedOrigin || origin.startsWith('http://localhost:')) {
-      callback(null, true);
-    } else {
-      callback(null, true); // Permissive in dev mode
+    if (!origin) {
+      return callback(null, true);
     }
+    const cleanOrigin = origin.replace(/\/+$/, '');
+    const isLocalOrigin = !isProd && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
+    if (configuredOrigins.includes(cleanOrigin) || isLocalOrigin) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS policy blocked origin: ${origin}`), false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// Body Parsing Middleware
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+// Global API Rate Limiter
+app.use('/api', apiLimiter);
+
+// Authenticated high-limit JSON parsers ONLY on admin-protected media & settings routes
+app.use('/api/media', protect, adminOnly, express.json({ limit: '25mb' }), mediaRoutes);
+app.use(
+  '/api/settings',
+  (req, res, next) => {
+    if (req.method === 'PUT' || req.method === 'POST') {
+      return protect(req, res, (err) => {
+        if (err) return next(err);
+        return adminOnly(req, res, (adminErr) => {
+          if (adminErr) return next(adminErr);
+          return express.json({ limit: '10mb' })(req, res, next);
+        });
+      });
+    }
+    return next();
+  },
+  settingsRoutes
+);
+
+// Standard Global Body Parsing Middleware (bounded to 2MB to prevent large-payload DoS)
+app.use(express.json({ limit: '2mb' }));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+
+// Customer CAD uploads are strictly protected (admin only)
+app.use('/uploads/cad', protect, adminOnly, express.static(path.join(__dirname, 'uploads', 'cad')));
 
 // Logging Middleware
 if (process.env.NODE_ENV !== 'production') {
@@ -85,7 +132,8 @@ app.get('/', (req, res) => {
       datasheets: '/api/datasheets',
       settings: '/api/settings',
       robotBuilder: '/api/robot-builder',
-      stats: '/api/stats/dashboard'
+      stats: '/api/stats/dashboard',
+      uploads: '/api/uploads/cad'
     }
   });
 });
@@ -107,9 +155,9 @@ app.use('/api/orders', orderRoutes);
 app.use('/api/coupons', couponRoutes);
 app.use('/api/customers', customerRoutes);
 app.use('/api/datasheets', datasheetRoutes);
-app.use('/api/settings', settingsRoutes);
 app.use('/api/robot-builder', robotBuilderRoutes);
 app.use('/api/stats', statsRoutes);
+app.use('/api/uploads', uploadRoutes);
 
 // Error Handling Middlewares
 app.use(notFound);

@@ -1,5 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from '../../context/CartContext';
+
+const SLIDE_STUDIO_IMAGES = {
+  filament: '/filaments/spool_petg_orange.jpg',
+  product: '/filaments/dragon_model_black.jpg',
+  custom: '/filaments/spool_petg_cf.jpg'
+};
 
 export const HeroSlider = () => {
   const {
@@ -8,25 +14,23 @@ export const HeroSlider = () => {
     heroSettings,
     setCurrentCategory,
     openQuickView,
-    products
+    products,
+    navigateToCustom3DPrint
   } = useCart();
 
-  // If master publish toggle is off, do not render on storefront home page
-  if (heroSettings?.enabled === false) {
-    return null;
-  }
-
-  const activeSlides = (heroSlides || [])
-    .filter(s => s.active !== false)
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
-
-  const activeSideBanners = (heroSideBanners || [])
-    .filter(b => b.active !== false)
-    .sort((a, b) => (a.order || 0) - (b.order || 0));
-
-  const showSideBanners = heroSettings?.showSideBanners !== false && activeSideBanners.length > 0;
-
   const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
+  const [isPaused, setIsPaused] = useState(false);
+  const touchStartX = useRef(null);
+
+  const activeSlides = React.useMemo(
+    () => (heroSlides || []).filter(s => s.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)),
+    [heroSlides]
+  );
+
+  const activeSideBanners = React.useMemo(
+    () => (heroSideBanners || []).filter(b => b.active !== false).sort((a, b) => (a.order || 0) - (b.order || 0)),
+    [heroSideBanners]
+  );
 
   // Keep index within bounds if active slides count changes
   useEffect(() => {
@@ -35,9 +39,9 @@ export const HeroSlider = () => {
     }
   }, [activeSlides.length, currentSlideIndex]);
 
-  // Autoplay
+  // Autoplay with hover pause
   useEffect(() => {
-    if (heroSettings?.autoplay === false || activeSlides.length <= 1) return;
+    if (isPaused || heroSettings?.autoplay === false || activeSlides.length <= 1) return;
 
     const interval = heroSettings?.autoplayInterval || 5000;
     const timer = setInterval(() => {
@@ -45,11 +49,37 @@ export const HeroSlider = () => {
     }, interval);
 
     return () => clearInterval(timer);
-  }, [heroSettings?.autoplay, heroSettings?.autoplayInterval, activeSlides.length]);
+  }, [isPaused, heroSettings?.autoplay, heroSettings?.autoplayInterval, activeSlides.length]);
+
+  const showSideBanners = heroSettings?.showSideBanners !== false && activeSideBanners.length > 0;
+
+  if (heroSettings?.enabled === false) {
+    return null;
+  }
 
   if (activeSlides.length === 0 && !showSideBanners) {
     return null;
   }
+
+  const goPrev = () => setCurrentSlideIndex((prev) => (prev - 1 + activeSlides.length) % activeSlides.length);
+  const goNext = () => setCurrentSlideIndex((prev) => (prev + 1) % activeSlides.length);
+
+  // Mobile swipe support
+  const handleTouchStart = (e) => {
+    touchStartX.current = e.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartX.current == null || activeSlides.length <= 1) return;
+    const endX = e.changedTouches?.[0]?.clientX ?? null;
+    if (endX == null) return;
+    const delta = touchStartX.current - endX;
+    if (Math.abs(delta) > 42) {
+      if (delta > 0) goNext();
+      else goPrev();
+    }
+    touchStartX.current = null;
+  };
 
   // Action Dispatcher for CTAs
   const handleActionClick = (e, actionType, targetValue) => {
@@ -77,6 +107,10 @@ export const HeroSlider = () => {
     } else if (actionType === 'link') {
       if (targetValue && targetValue.startsWith('#')) {
         e.preventDefault();
+        if (targetValue === '#custom-3d-print' || targetValue.includes('custom-3d')) {
+          navigateToCustom3DPrint();
+          return;
+        }
         const targetEl = document.querySelector(targetValue);
         if (targetEl) {
           targetEl.scrollIntoView({ behavior: 'smooth' });
@@ -85,76 +119,60 @@ export const HeroSlider = () => {
     }
   };
 
-  const renderVisualGraphic = (slide) => {
+  const getVisualMeta = (slide) => {
+    const titleStr = `${slide.title || ''} ${slide.titleHighlight || ''}`.toLowerCase();
+    const rawType = slide.imageType || 'filament';
+    const inferredType = (rawType === 'product' || titleStr.includes('printed product') || titleStr.includes('finished print'))
+      ? 'product'
+      : (rawType === 'custom' || titleStr.includes('custom 3d'))
+        ? 'custom'
+        : 'filament';
+
     if (slide.imageUrl) {
-      return (
-        <div style={{ width: '240px', height: '240px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <img
-            src={slide.imageUrl}
-            alt={slide.title}
-            style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', filter: 'drop-shadow(0 10px 20px rgba(0,0,0,0.3))' }}
-          />
-        </div>
-      );
+      return {
+        src: slide.imageUrl,
+        specTag: inferredType === 'custom' ? 'STL / STEP Quote' : inferredType === 'product' ? '0.12mm Layer' : '1.75mm ±0.02mm'
+      };
     }
 
-    const type = slide.imageType || 'robot';
-
-    if (type === 'filament') {
-      return (
-        <div style={{ width: '240px', height: '240px', background: 'radial-gradient(circle, rgba(245,158,11,0.22) 0%, transparent 70%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <svg width="220" height="220" viewBox="0 0 300 240" fill="none">
-            <ellipse cx="150" cy="115" rx="85" ry="60" fill="#1E293B" stroke="#F59E0B" strokeWidth="4" />
-            <ellipse cx="150" cy="115" rx="72" ry="48" fill="#F59E0B" fillOpacity="0.85" />
-            <ellipse cx="150" cy="115" rx="30" ry="20" fill="#0F172A" />
-            <path d="M150 55 L210 30 L225 45" stroke="#EA580C" strokeWidth="4" strokeLinecap="round" />
-          </svg>
-        </div>
-      );
+    if (inferredType === 'product') {
+      return {
+        src: SLIDE_STUDIO_IMAGES.product,
+        specTag: 'Ready to Ship'
+      };
     }
 
-    if (type === 'product') {
-      return (
-        <div style={{ width: '240px', height: '240px', background: 'radial-gradient(circle, rgba(16,185,129,0.22) 0%, transparent 70%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <svg width="220" height="220" viewBox="0 0 300 240" fill="none">
-            {/* 3D Printed Geometric Crystal / Polygon Model */}
-            <polygon points="150,20 220,70 200,160 100,160 80,70" fill="#064E3B" stroke="#10B981" strokeWidth="3" />
-            <polygon points="150,20 200,160 150,210 100,160" fill="#047857" stroke="#34D399" strokeWidth="2" />
-            <polygon points="150,20 150,210 80,70" fill="#065F46" fillOpacity="0.8" />
-            <polygon points="150,20 220,70 150,210" fill="#10B981" fillOpacity="0.3" />
-            <circle cx="150" cy="115" r="8" fill="#6EE7B7" />
-          </svg>
-        </div>
-      );
+    if (inferredType === 'custom') {
+      return {
+        src: SLIDE_STUDIO_IMAGES.custom,
+        specTag: 'STL / STEP · 24H Print'
+      };
     }
 
-    if (type === 'custom') {
-      return (
-        <div style={{ width: '240px', height: '240px', background: 'radial-gradient(circle, rgba(99,102,241,0.22) 0%, transparent 70%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <svg width="220" height="220" viewBox="0 0 300 240" fill="none">
-            {/* 3D Printer Heated Bed & Hotend Extruder */}
-            <rect x="40" y="170" width="220" height="24" rx="4" fill="#1E293B" stroke="#6366F1" strokeWidth="3" />
-            <line x1="40" y1="182" x2="260" y2="182" stroke="#4F46E5" strokeWidth="2" strokeDasharray="6 4" />
-            {/* Printed Layer Box */}
-            <rect x="100" y="115" width="100" height="55" rx="6" fill="#312E81" stroke="#818CF8" strokeWidth="2" />
-            {/* Extruder Nozzle Assembly */}
-            <rect x="130" y="40" width="40" height="50" rx="4" fill="#0F172A" stroke="#A5B4FC" strokeWidth="3" />
-            <polygon points="135,90 165,90 150,110" fill="#F59E0B" stroke="#D97706" strokeWidth="2" />
-            <circle cx="150" cy="112" r="3" fill="#FBBF24" />
-          </svg>
-        </div>
-      );
-    }
+    return {
+      src: SLIDE_STUDIO_IMAGES.filament,
+      specTag: '1.75mm · ±0.02mm'
+    };
+  };
 
-    // Default Filament Graphic
+  const renderVisualGraphic = (slide) => {
+    const { src, specTag } = getVisualMeta(slide);
+    const accent = slide.badgeColor || '#EA580C';
+
     return (
-      <div style={{ width: '240px', height: '240px', background: 'radial-gradient(circle, rgba(245,158,11,0.22) 0%, transparent 70%)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <svg width="220" height="220" viewBox="0 0 300 240" fill="none">
-          <ellipse cx="150" cy="115" rx="85" ry="60" fill="#1E293B" stroke="#F59E0B" strokeWidth="4" />
-          <ellipse cx="150" cy="115" rx="72" ry="48" fill="#F59E0B" fillOpacity="0.85" />
-          <ellipse cx="150" cy="115" rx="30" ry="20" fill="#0F172A" />
-          <path d="M150 55 L210 30 L225 45" stroke="#EA580C" strokeWidth="4" strokeLinecap="round" />
-        </svg>
+      <div className="hero-visual-stage" style={{ '--stage-accent': accent }}>
+        <div className="hero-visual-halo" />
+        <div className="hero-visual-frame">
+          <img
+            src={src}
+            alt={slide.title || 'Creotex 3D Product Showcase'}
+            className="hero-visual-photo"
+            onError={(e) => {
+              e.currentTarget.src = '/filaments/spool_pla_blue.jpg';
+            }}
+          />
+          <span className="hero-visual-chip mono">{specTag}</span>
+        </div>
       </div>
     );
   };
@@ -165,7 +183,13 @@ export const HeroSlider = () => {
         <div className={`hero-grid ${!showSideBanners ? 'hero-grid-full' : ''}`} style={!showSideBanners ? { gridTemplateColumns: '1fr' } : {}}>
           {/* Main Slider */}
           {activeSlides.length > 0 && (
-            <div className="hero-slider-box">
+            <div
+              className="hero-slider-box"
+              onMouseEnter={() => setIsPaused(true)}
+              onMouseLeave={() => setIsPaused(false)}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+            >
               {activeSlides.map((slide, idx) => {
                 const isActive = idx === currentSlideIndex;
                 const badgeColor = slide.badgeColor || '#EA580C';
@@ -174,6 +198,7 @@ export const HeroSlider = () => {
                   <div
                     key={slide.id || idx}
                     className={`hero-slide ${isActive ? 'active' : ''}`}
+                    aria-hidden={!isActive}
                   >
                     <div className="hero-slide-content">
                       {slide.badge && (
@@ -182,7 +207,7 @@ export const HeroSlider = () => {
                           style={{
                             borderColor: badgeColor,
                             color: badgeColor,
-                            background: `${badgeColor}1a`
+                            background: `${badgeColor}18`
                           }}
                         >
                           {slide.badge}
@@ -223,6 +248,26 @@ export const HeroSlider = () => {
                           </a>
                         )}
                       </div>
+
+                      {/* Trust Badge Strip */}
+                      <div className="hero-trust-strip">
+                        <span className="hero-trust-pill">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                          Free Ship ₹999+
+                        </span>
+                        <span className="hero-trust-pill">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                          24H Dispatch
+                        </span>
+                        <span className="hero-trust-pill">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                          ±0.02mm Precision
+                        </span>
+                        <span className="hero-trust-pill">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+                          COD Available
+                        </span>
+                      </div>
                     </div>
 
                     <div className="hero-visual-box">
@@ -234,16 +279,30 @@ export const HeroSlider = () => {
 
               {/* Slider Dots */}
               {activeSlides.length > 1 && (
-                <div className="hero-slider-dots">
+                <div className="hero-slider-dots" role="tablist" aria-label="Hero slides">
                   {activeSlides.map((slide, idx) => (
-                    <span
+                    <button
                       key={slide.id || idx}
+                      type="button"
                       className={`slider-dot ${idx === currentSlideIndex ? 'active' : ''}`}
                       onClick={() => setCurrentSlideIndex(idx)}
-                      title={`Go to slide ${idx + 1}`}
-                    ></span>
+                      aria-label={`Go to slide ${idx + 1}`}
+                      aria-selected={idx === currentSlideIndex}
+                    />
                   ))}
                 </div>
+              )}
+
+              {/* Prev / Next Arrow Buttons */}
+              {activeSlides.length > 1 && (
+                <>
+                  <button type="button" className="hero-arrow-btn hero-arrow-prev" onClick={goPrev} aria-label="Previous slide">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+                  </button>
+                  <button type="button" className="hero-arrow-btn hero-arrow-next" onClick={goNext} aria-label="Next slide">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+                  </button>
+                </>
               )}
             </div>
           )}
@@ -257,7 +316,7 @@ export const HeroSlider = () => {
 
                 return (
                   <div key={banner.id || idx} className={`promo-card ${accentClass}`}>
-                    <div>
+                    <div className="promo-card-body">
                       {banner.badge && (
                         <span
                           className="promo-card-tag"

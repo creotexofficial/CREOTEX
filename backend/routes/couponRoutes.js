@@ -7,14 +7,15 @@ import {
   deleteCoupon
 } from '../controllers/couponController.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { couponLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
-router.post('/validate', validateCoupon);
+router.post('/validate', couponLimiter, validateCoupon);
 
 router
   .route('/')
-  .get(getAllCoupons)
+  .get(protect, adminOnly, getAllCoupons)
   .post(protect, adminOnly, createCoupon);
 
 router

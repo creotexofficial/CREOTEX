@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { X, Star } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { ProductImage } from '../../data/productImages';
 
@@ -15,12 +16,12 @@ export const QuickViewModal = () => {
     if (pin.length === 6 && /^\d+$/.test(pin)) {
       setPincodeResult({
         success: true,
-        text: `✓ Delivery available to ${pin} in 2-3 business days. (Free Delivery above ₹999)`
+        text: `Delivery available to ${pin} in 2-3 business days. (Free Delivery above ₹999)`
       });
     } else {
       setPincodeResult({
         success: false,
-        text: `✗ Please enter a valid 6-digit Indian PIN code.`
+        text: `Please enter a valid 6-digit Indian PIN code.`
       });
     }
   };
@@ -43,8 +44,12 @@ export const QuickViewModal = () => {
       }}
     >
       <div className="modal-card">
-        <button className="modal-close-btn" onClick={closeQuickView}>
-          ✕
+        <button
+          className="modal-close-btn"
+          onClick={closeQuickView}
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+        >
+          <X size={18} />
         </button>
         <div id="quickview-modal-content">
           <div className="quickview-layout">
@@ -64,7 +69,11 @@ export const QuickViewModal = () => {
               <h2 className="quickview-title">{quickViewProduct.name}</h2>
 
               <div className="product-card-rating">
-                <span className="stars-row">★★★★★</span>
+                <span className="stars-row" style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
+                  {[...Array(5)].map((_, i) => (
+                    <Star key={i} size={13} fill="#F59E0B" color="#F59E0B" />
+                  ))}
+                </span>
                 <span className="review-count">
                   ({quickViewProduct.rating} / 5.0 • Verified Maker Reviews)
                 </span>

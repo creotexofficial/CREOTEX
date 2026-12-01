@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import asyncHandler from '../utils/asyncHandler.js';
 import User from '../models/User.js';
+import { getJwtSecret } from '../utils/jwtSecret.js';
 
 /**
  * Protect routes: Verify JWT token in Authorization header
@@ -15,27 +16,8 @@ export const protect = asyncHandler(async (req, res, next) => {
     try {
       token = req.headers.authorization.split(' ')[1];
 
-      // Support Super Admin root session token
-      if (token === 'creotex_root_admin_session_token' || token.startsWith('creotex_root_')) {
-        let adminUser = await User.findOne({ role: 'super_admin' });
-        if (!adminUser) {
-          adminUser = {
-            _id: '000000000000000000000001',
-            name: 'Creotex Super Admin',
-            role: 'super_admin',
-            email: 'admin@creotex.in',
-            status: 'Active'
-          };
-        }
-        req.user = adminUser;
-        return next();
-      }
-
-      // Verify token
-      const decoded = jwt.verify(
-        token,
-        process.env.JWT_SECRET || 'creotex_super_secret_jwt_key_994812_2026'
-      );
+      // Verify cryptographically signed token
+      const decoded = jwt.verify(token, getJwtSecret());
 
       // Fetch user from DB (excluding password)
       req.user = await User.findById(decoded.id).select('-password');
@@ -53,6 +35,9 @@ export const protect = asyncHandler(async (req, res, next) => {
       next();
     } catch (error) {
       res.status(401);
+      if (error.name === 'TokenExpiredError') {
+        throw new Error('Session expired. Please login again.');
+      }
       throw new Error(error.message || 'Not authorized, token validation failed');
     }
   }
@@ -61,6 +46,31 @@ export const protect = asyncHandler(async (req, res, next) => {
     res.status(401);
     throw new Error('Not authorized, no bearer token provided');
   }
+});
+
+/**
+ * Optional auth middleware: attaches req.user when a valid Bearer token is present,
+ * while still permitting anonymous/guest requests when no valid token is supplied.
+ */
+export const optionalProtect = asyncHandler(async (req, res, next) => {
+  if (
+    req.headers.authorization &&
+    req.headers.authorization.startsWith('Bearer ')
+  ) {
+    const token = req.headers.authorization.split(' ')[1];
+    if (token) {
+      try {
+        const decoded = jwt.verify(token, getJwtSecret());
+        const user = await User.findById(decoded.id).select('-password');
+        if (user && user.status !== 'Suspended') {
+          req.user = user;
+        }
+      } catch {
+        req.user = null;
+      }
+    }
+  }
+  next();
 });
 
 /**

@@ -3,6 +3,9 @@ import asyncHandler from '../utils/asyncHandler.js';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import Customer from '../models/Customer.js';
+import Coupon from '../models/Coupon.js';
+import StoreSettings from '../models/StoreSettings.js';
+import { escapeRegex } from '../utils/escapeRegex.js';
 
 // @desc    Create a new order
 // @route   POST /api/orders
@@ -11,17 +14,11 @@ export const createOrder = asyncHandler(async (req, res) => {
   const {
     customer,
     items,
-    subtotal,
-    discount,
-    shipping,
-    tax,
-    totalAmount,
     couponApplied,
-    paymentMethod,
-    paymentStatus
+    paymentMethod
   } = req.body;
 
-  if (!items || items.length === 0) {
+  if (!Array.isArray(items) || items.length === 0) {
     res.status(400);
     throw new Error('Order must contain at least one item');
   }
@@ -31,56 +28,166 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw new Error('Customer information (name, email, phone, address, pincode) is required');
   }
 
+  // Recompute item unit prices & subtotal server-side to prevent price/total tampering
+  const verifiedItems = [];
+  let computedSubtotal = 0;
+  const stockUpdates = [];
+
+  for (const rawItem of items) {
+    const qty = parseInt(rawItem?.quantity, 10);
+    if (!Number.isFinite(qty) || qty < 1 || qty > 1000) {
+      res.status(400);
+      throw new Error('Invalid item quantity in order');
+    }
+
+    const lookupConditions = [];
+    if (rawItem.id) lookupConditions.push({ customId: String(rawItem.id) });
+    if (rawItem.sku) lookupConditions.push({ sku: String(rawItem.sku).toUpperCase() });
+    if (rawItem.product && mongoose.Types.ObjectId.isValid(rawItem.product)) {
+      lookupConditions.push({ _id: rawItem.product });
+    }
+
+    const dbProduct = lookupConditions.length > 0
+      ? await Product.findOne({ $or: lookupConditions }).lean()
+      : null;
+
+    let unitPrice = 0;
+    let resolvedName = rawItem.name || 'Item';
+    let resolvedSku = rawItem.sku || '';
+    let resolvedImage = rawItem.image || '';
+    let resolvedProductId = dbProduct?._id;
+
+    if (dbProduct) {
+      unitPrice = Number(dbProduct.price) || 0;
+      if (dbProduct.category === 'filaments' && rawItem.customConfig) {
+        if (rawItem.customConfig.type === 'Refill') {
+          unitPrice = Math.round(unitPrice * 0.9);
+        }
+        if (rawItem.customConfig.weight === '3 kg') {
+          unitPrice = Math.round(unitPrice * 2.7);
+        }
+      }
+      resolvedName = dbProduct.name || resolvedName;
+      resolvedSku = dbProduct.sku || resolvedSku;
+      resolvedImage = rawItem.image || dbProduct.image || resolvedImage;
+      stockUpdates.push({ productId: dbProduct._id, qty });
+    } else if (rawItem.customConfig && (String(rawItem.id || '').startsWith('custom-3d-') || rawItem.customConfig.fileName)) {
+      const customUnit = Number(rawItem.customConfig.customPrice ?? rawItem.price);
+      if (!Number.isFinite(customUnit) || customUnit < 49) {
+        res.status(400);
+        throw new Error('Invalid custom 3D print item pricing');
+      }
+      unitPrice = Math.round(customUnit);
+    } else {
+      res.status(400);
+      throw new Error(`Product not found in catalog: ${rawItem.name || rawItem.id || 'unknown'}`);
+    }
+
+    computedSubtotal += unitPrice * qty;
+    verifiedItems.push({
+      ...(resolvedProductId ? { product: resolvedProductId } : {}),
+      id: rawItem.id ? String(rawItem.id) : (dbProduct?.customId || ''),
+      name: resolvedName,
+      price: unitPrice,
+      quantity: qty,
+      sku: resolvedSku,
+      image: resolvedImage,
+      customConfig: rawItem.customConfig || null
+    });
+  }
+
+  // Recompute coupon discount server-side if coupon code supplied
+  let computedDiscount = 0;
+  let validatedCouponCode = null;
+  if (couponApplied && typeof couponApplied === 'string' && couponApplied.trim()) {
+    const coupon = await Coupon.findOne({
+      code: couponApplied.trim().toUpperCase(),
+      isActive: true
+    });
+
+    const notExpired = !coupon?.expiryDate || new Date(coupon.expiryDate) >= new Date();
+    const withinLimit = !coupon?.usageLimit || coupon.usedCount < coupon.usageLimit;
+    const meetsMin = !coupon?.minOrderValue || computedSubtotal >= coupon.minOrderValue;
+
+    if (coupon && notExpired && withinLimit && meetsMin) {
+      if (coupon.discountType === 'percentage') {
+        computedDiscount = Math.round((computedSubtotal * coupon.discountValue) / 100);
+        if (coupon.maxDiscount && computedDiscount > coupon.maxDiscount) {
+          computedDiscount = coupon.maxDiscount;
+        }
+      } else {
+        computedDiscount = coupon.discountValue;
+      }
+      computedDiscount = Math.min(Math.max(0, computedDiscount), computedSubtotal);
+      validatedCouponCode = coupon.code;
+      await Coupon.updateOne({ _id: coupon._id }, { $inc: { usedCount: 1 } });
+    }
+  }
+
+  // Recompute shipping, totalAmount, and GST breakdown from StoreSettings
+  const settings = await StoreSettings.findOne().lean();
+  const freeThreshold = settings?.freeShippingThreshold ?? 999;
+  const stdShipping = settings?.standardShippingCost ?? 79;
+  const gstRateVal = (settings?.gstRate ?? 18) / 100;
+
+  const computedShipping = (computedSubtotal === 0 || computedSubtotal >= freeThreshold) ? 0 : stdShipping;
+  const computedTotal = Math.max(0, computedSubtotal - computedDiscount + computedShipping);
+  const basePrice = Math.round(computedTotal / (1 + gstRateVal));
+  const computedTax = computedTotal - basePrice;
+
+  // Never trust client paymentStatus; all new unverified checkouts start as Pending
+  const pmLower = String(paymentMethod || '').toLowerCase();
+  const isCod = pmLower.includes('cash on delivery') || pmLower.includes('cod');
+  const safePaymentMethod = paymentMethod || (isCod ? 'Cash on Delivery' : 'UPI (Google Pay)');
+
   // Create Order in DB
   const order = new Order({
     user: req.user ? req.user._id : null,
     customer,
-    items,
-    subtotal: Number(subtotal) || 0,
-    discount: Number(discount) || 0,
-    shipping: Number(shipping) || 0,
-    tax: Number(tax) || 0,
-    totalAmount: Number(totalAmount) || 0,
-    couponApplied: couponApplied || null,
-    paymentMethod: paymentMethod || 'UPI (Google Pay)',
-    paymentStatus: paymentStatus || 'Paid',
+    items: verifiedItems,
+    subtotal: computedSubtotal,
+    discount: computedDiscount,
+    shipping: computedShipping,
+    tax: computedTax,
+    totalAmount: computedTotal,
+    couponApplied: validatedCouponCode,
+    paymentMethod: safePaymentMethod,
+    paymentStatus: 'Pending',
     orderStatus: 'Processing',
     timeline: [
       {
         status: 'Order Placed',
-        note: `Order received via ${paymentMethod || 'UPI'}`
+        note: `Order received via ${safePaymentMethod}`
       }
     ]
   });
 
   const createdOrder = await order.save();
 
-  // Deduct product stock & increment sales asynchronously
+  // Deduct product stock & increment sales asynchronously using verified items/totals
   try {
-    for (const item of items) {
-      if (item.id) {
-        await Product.findOneAndUpdate(
-          { $or: [{ customId: item.id }, { sku: item.sku }] },
-          { $inc: { stock: -Math.abs(item.quantity || 1) } }
-        );
-      }
+    for (const sUpdate of stockUpdates) {
+      await Product.findOneAndUpdate(
+        { _id: sUpdate.productId, stock: { $gte: sUpdate.qty } },
+        { $inc: { stock: -sUpdate.qty } }
+      );
     }
 
     // Update or create Customer CRM entry
     if (customer.email) {
       await Customer.findOneAndUpdate(
-        { email: customer.email.toLowerCase() },
+        { email: String(customer.email).toLowerCase() },
         {
           $set: {
             name: customer.name,
             phone: customer.phone,
-            city: customer.city,
+            city: customer.city || '',
             address: customer.address,
             pincode: customer.pincode
           },
           $inc: {
             totalOrders: 1,
-            totalSpent: Math.round(Number(totalAmount) || 0)
+            totalSpent: Math.round(computedTotal)
           }
         },
         { upsert: true, new: true }
@@ -132,12 +239,12 @@ export const getAllOrders = asyncHandler(async (req, res) => {
   }
 
   if (search && search.trim() !== '') {
-    const s = search.trim();
+    const safeRegex = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [
-      { orderId: new RegExp(s, 'i') },
-      { 'customer.name': new RegExp(s, 'i') },
-      { 'customer.email': new RegExp(s, 'i') },
-      { trackingNumber: new RegExp(s, 'i') }
+      { orderId: safeRegex },
+      { 'customer.name': safeRegex },
+      { 'customer.email': safeRegex },
+      { trackingNumber: safeRegex }
     ];
   }
 
@@ -157,7 +264,7 @@ export const getAllOrders = asyncHandler(async (req, res) => {
 
 // @desc    Get order by ID or orderId (e.g. 'ORD-9482')
 // @route   GET /api/orders/:id
-// @access  Public / Authenticated
+// @access  Private (Admin or Order Owner)
 export const getOrderById = asyncHandler(async (req, res) => {
   const { id } = req.params;
 
@@ -173,6 +280,18 @@ export const getOrderById = asyncHandler(async (req, res) => {
   if (!order) {
     res.status(404);
     throw new Error('Order not found');
+  }
+
+  const isPrivileged = ['super_admin', 'admin', 'staff'].includes(req.user?.role);
+  const ownsByUserId = order.user && req.user?._id && order.user.toString() === req.user._id.toString();
+  const ownsByEmail =
+    order.customer?.email &&
+    req.user?.email &&
+    order.customer.email.toLowerCase() === req.user.email.toLowerCase();
+
+  if (!isPrivileged && !ownsByUserId && !ownsByEmail) {
+    res.status(403);
+    throw new Error('Not authorized to access this order');
   }
 
   order.id = order.orderId || (order._id ? order._id.toString() : '');

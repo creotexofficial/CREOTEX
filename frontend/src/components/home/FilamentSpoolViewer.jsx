@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Disc, Package } from 'lucide-react';
 
 /**
  * FilamentSpoolViewer
@@ -13,6 +14,7 @@ export const FilamentSpoolViewer = ({
   materialName = "PLA+ Filament"
 }) => {
   const [activeThumb, setActiveThumb] = useState(0);
+  const touchStartXRef = React.useRef(null);
 
   // Extract all photos attached to the active color variant
   const colorImages = Array.isArray(activeColor?.images) && activeColor.images.length > 0
@@ -24,7 +26,7 @@ export const FilamentSpoolViewer = ({
     setActiveThumb(0);
   }, [activeColor?.name, activeColor?.image, colorImages.length]);
 
-  // Construct dynamic gallery thumbnails prioritizing all custom photos of active color
+  // Construct dynamic gallery thumbnails strictly from photos of active color that were actually added
   const thumbnails = [];
   if (colorImages.length > 0) {
     colorImages.forEach((imgUrl, idx) => {
@@ -48,35 +50,8 @@ export const FilamentSpoolViewer = ({
     });
   }
 
-  // Complementary secondary reference views if fewer than 5 images
-  if (thumbnails.length < 5) {
-    thumbnails.push({
-      id: thumbnails.length,
-      label: "3D Dragon Model",
-      getImage: () => "/filaments/dragon_model_black.jpg",
-      isDynamic: false,
-      isColorPhoto: false
-    });
-  }
-  if (thumbnails.length < 5) {
-    thumbnails.push({
-      id: thumbnails.length,
-      label: "Refill Roll Pack",
-      getImage: () => "/filaments/refill_spool_pack.jpg",
-      isDynamic: false,
-      isColorPhoto: false
-    });
-  }
-
   // Determine main image to display
   const getMainImage = () => {
-    if (selectedType === "Refill" && activeThumb === 0 && colorImages.length <= 1) {
-      return {
-        url: "/filaments/refill_spool_pack.jpg",
-        isTinted: false
-      };
-    }
-
     const currentThumb = thumbnails[activeThumb] || thumbnails[0];
     if (currentThumb) {
       return {
@@ -90,10 +65,41 @@ export const FilamentSpoolViewer = ({
 
   const currentMain = getMainImage();
 
+  const handleTouchStart = (e) => {
+    if (e.touches && e.touches.length > 0) {
+      touchStartXRef.current = e.touches[0].clientX;
+    }
+  };
+
+  const handleTouchEnd = (e) => {
+    if (touchStartXRef.current === null || thumbnails.length <= 1) return;
+    const endX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : touchStartXRef.current;
+    const diff = endX - touchStartXRef.current;
+    touchStartXRef.current = null;
+    if (Math.abs(diff) < 36) return;
+    if (diff < 0) {
+      setActiveThumb((prev) => (prev + 1) % thumbnails.length);
+    } else {
+      setActiveThumb((prev) => (prev - 1 + thumbnails.length) % thumbnails.length);
+    }
+  };
+
   return (
-    <div className="filament-spool-viewer" style={{ width: '100%' }}>
-      {/* 1. Main Viewport */}
+    <div className="filament-spool-viewer" style={{
+          maxWidth: '560px',
+          margin: '0 auto',
+          background: 'rgba(255,255,255,0.25)',
+          borderRadius: '12px',
+          backdropFilter: 'blur(12px)',
+          WebkitBackdropFilter: 'blur(12px)',
+          boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
+          padding: '16px',
+          width: '100%'
+        }}>
+      {/* 1. Main Viewport (Touch-Swipeable on Mobile) */}
       <div
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
         style={{
           position: 'relative',
           width: '100%',
@@ -106,11 +112,13 @@ export const FilamentSpoolViewer = ({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          transition: 'all 0.3s ease'
+          transition: 'all 0.3s ease',
+          touchAction: 'pan-y'
         }}
       >
         {/* Quality Badges */}
         <div
+          className="filament-spool-top-badges-left"
           style={{
             position: 'absolute',
             top: '16px',
@@ -130,10 +138,23 @@ export const FilamentSpoolViewer = ({
               borderRadius: '6px',
               fontSize: '11px',
               fontWeight: '700',
-              letterSpacing: '0.5px'
+              letterSpacing: '0.5px',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px'
             }}
           >
-            {selectedType === "Refill" ? "📦 REFILL PACK" : "🧵 1.75mm SPOOL"}
+            {selectedType === "Refill" ? (
+              <>
+                <Package size={13} color="#38BDF8" />
+                <span>REFILL PACK</span>
+              </>
+            ) : (
+              <>
+                <Disc size={13} color="#F97316" />
+                <span>1.75mm SPOOL</span>
+              </>
+            )}
           </span>
           <span
             style={{
@@ -151,6 +172,7 @@ export const FilamentSpoolViewer = ({
 
         {/* Color Badge */}
         <div
+          className="filament-spool-top-badges-right"
           style={{
             position: 'absolute',
             top: '16px',
@@ -183,6 +205,7 @@ export const FilamentSpoolViewer = ({
 
         {/* Image Container with Dynamic Color Tinting */}
         <div
+          className="filament-main-viewport-padding"
           style={{
             position: 'relative',
             width: '100%',
@@ -225,42 +248,63 @@ export const FilamentSpoolViewer = ({
         </div>
       </div>
 
-      {/* 2. Color Photos & Reference Thumbnails Gallery Row */}
-      <div
-        className="filament-thumbs-gallery"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: `repeat(${Math.max(3, Math.min(6, thumbnails.length))}, 1fr)`,
-          gap: '10px',
-          marginTop: '16px'
-        }}
-      >
-        {thumbnails.map((thumb) => {
-          const isSelected = activeThumb === thumb.id;
-          const thumbImg = thumb.getImage();
-
-          return (
+      {/* Mobile Swipe Dot Indicators */}
+      {thumbnails.length > 1 && (
+        <div className="filament-gallery-dots" aria-label="Gallery slide indicators">
+          {thumbnails.map((thumb) => (
             <button
-              key={thumb.id + (thumbImg || '')}
+              key={`dot-${thumb.id}`}
               type="button"
               onClick={() => setActiveThumb(thumb.id)}
-              style={{
-                background: '#FFFFFF',
-                border: isSelected ? '2.5px solid #0066CC' : '1.5px solid #E2E8F0',
-                borderRadius: '10px',
-                padding: '4px',
-                cursor: 'pointer',
-                aspectRatio: '1 / 1',
-                overflow: 'hidden',
-                position: 'relative',
-                boxShadow: isSelected ? '0 0 0 3px rgba(0, 102, 204, 0.25)' : 'none',
-                transition: 'all 0.2s ease',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-              title={thumb.label}
-            >
+              className={`filament-gallery-dot ${activeThumb === thumb.id ? 'active' : ''}`}
+              aria-label={`View photo ${thumb.id + 1}`}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* 2. Color Photos Gallery Row (Shows exactly as many thumbnails as images added for this color) */}
+      {thumbnails.length > 0 && (
+        <div
+          className="filament-thumbs-gallery"
+          style={{
+            display: 'flex',
+            gap: '10px',
+            marginTop: '16px',
+            overflowX: 'auto',
+            paddingBottom: '4px',
+            alignItems: 'center'
+          }}
+        >
+          {thumbnails.map((thumb) => {
+            const isSelected = activeThumb === thumb.id;
+            const thumbImg = thumb.getImage();
+
+            return (
+              <button
+                key={thumb.id + (thumbImg || '')}
+                type="button"
+                onClick={() => setActiveThumb(thumb.id)}
+                style={{
+                  width: '68px',
+                  height: '68px',
+                  flexShrink: 0,
+                  background: '#FFFFFF',
+                  border: isSelected ? '2.5px solid #0066CC' : '1.5px solid #E2E8F0',
+                  borderRadius: '10px',
+                  padding: '4px',
+                  cursor: 'pointer',
+                  aspectRatio: '1 / 1',
+                  overflow: 'hidden',
+                  position: 'relative',
+                  boxShadow: isSelected ? '0 0 0 3px rgba(0, 102, 204, 0.25)' : 'none',
+                  transition: 'all 0.2s ease',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center'
+                }}
+                title={thumb.label}
+              >
               <img
                 src={thumbImg}
                 alt={thumb.label}
@@ -269,33 +313,32 @@ export const FilamentSpoolViewer = ({
                   height: '100%',
                   objectFit: 'contain',
                   borderRadius: '6px',
-                  opacity: isSelected ? 1 : 0.75,
+                  opacity: isSelected ? 1 : 0.85,
                   transition: 'opacity 0.2s ease'
                 }}
               />
               {/* Photo position indicator tag (#1, #2, #3) */}
-              {thumb.isColorPhoto && (
-                <span
-                  style={{
-                    position: 'absolute',
-                    top: '2px',
-                    left: '2px',
-                    background: isSelected ? '#0066CC' : 'rgba(15, 23, 42, 0.75)',
-                    color: '#FFFFFF',
-                    fontSize: '9px',
-                    fontWeight: '800',
-                    padding: '1px 5px',
-                    borderRadius: '4px',
-                    lineHeight: '1.2'
-                  }}
-                >
-                  #{thumb.photoNum}
-                </span>
-              )}
+              <span
+                style={{
+                  position: 'absolute',
+                  top: '2px',
+                  left: '2px',
+                  background: isSelected ? '#0066CC' : 'rgba(15, 23, 42, 0.75)',
+                  color: '#FFFFFF',
+                  fontSize: '9px',
+                  fontWeight: '800',
+                  padding: '1px 5px',
+                  borderRadius: '4px',
+                  lineHeight: '1.2'
+                }}
+              >
+                #{thumb.photoNum || (thumb.id + 1)}
+              </span>
             </button>
           );
         })}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

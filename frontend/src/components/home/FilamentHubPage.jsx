@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Settings, Zap, Star, ShoppingCart, CheckCircle2 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { FILAMENT_SUBCATEGORIES, DEFAULT_FILAMENT_COLORS } from '../../data/productsData';
 import { FilamentSpoolViewer } from './FilamentSpoolViewer';
@@ -13,8 +14,6 @@ export const FilamentHubPage = () => {
     products,
     filamentSubcategories,
     activeFilamentSubcategory,
-    setActiveFilamentSubcategory,
-    navigateToHome,
     addItem,
     setCurrentView,
     setAdminActiveTab,
@@ -112,145 +111,39 @@ export const FilamentHubPage = () => {
         <Header />
         <MegaNav />
 
-        <main id="main-content" style={{ minHeight: '85vh', padding: '24px 0 70px' }}>
+        <main id="main-content" className="filament-hub-main" style={{ minHeight: '85vh', padding: '24px 0 70px' }}>
           <div className="container">
-            {/* 1. Breadcrumb & Back Button */}
-            <div
-              className="filament-hub-header-bar"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                flexWrap: 'wrap',
-                gap: '12px',
-                marginBottom: '20px'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-                <span
-                  onClick={navigateToHome}
-                  style={{ cursor: 'pointer', color: 'var(--text-secondary)' }}
-                >
-                  🏠 Home
-                </span>
-                <span>/</span>
-                <span
-                  onClick={() => setActiveFilamentSubcategory('all')}
-                  style={{ cursor: 'pointer', color: 'var(--primary)', fontWeight: '600' }}
-                >
-                  Filament Spool Zone
-                </span>
-                <span>/</span>
-                <span style={{ color: 'var(--text-primary)', fontWeight: '700' }}>
-                  {currentSubMeta.displayName}
-                </span>
-              </div>
-
-              <div className="filament-hub-actions-bar" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                {currentUser?.role === 'super_admin' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdminActiveTab('filaments');
-                      setCurrentView('admin');
-                    }}
-                    style={{
-                      background: 'rgba(0, 102, 204, 0.1)',
-                      border: '1.5px solid #0066CC',
-                      color: '#0066CC',
-                      borderRadius: '8px',
-                      padding: '7px 14px',
-                      fontSize: '13px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}
-                    title="Open Admin Panel to manage subcategory pricing, engineering specs, colors and images"
-                  >
-                    <span>⚙️ Admin: Edit Subcategory &amp; Colors</span>
-                  </button>
-                )}
-
+            {/* Super Admin Quick Edit Action (if logged in as super_admin) */}
+            {currentUser?.role === 'super_admin' && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '14px' }}>
                 <button
                   type="button"
-                  onClick={navigateToHome}
+                  onClick={() => {
+                    setAdminActiveTab('filaments');
+                    setCurrentView('admin');
+                  }}
                   style={{
-                    background: 'var(--bg-card)',
-                    border: '1px solid var(--border-color)',
-                    color: 'var(--text-primary)',
+                    background: 'rgba(0, 102, 204, 0.1)',
+                    border: '1.5px solid #0066CC',
+                    color: '#0066CC',
                     borderRadius: '8px',
-                    padding: '7px 16px',
+                    padding: '7px 14px',
                     fontSize: '13px',
                     fontWeight: '700',
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.05)'
+                    gap: '6px'
                   }}
+                  title="Open Admin Panel to manage subcategory pricing, engineering specs, colors and images"
                 >
-                  <span>← Back to Store</span>
+                  <Settings size={14} />
+                  <span>Admin: Edit Subcategory &amp; Colors</span>
                 </button>
               </div>
-            </div>
+            )}
 
-            {/* 2. Material Quick Switcher Strip (All 8 Subcategories) */}
-            <div
-              className="materials-strip"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                overflowX: 'auto',
-                paddingBottom: '12px',
-                marginBottom: '24px'
-              }}
-            >
-              <span style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.5px', whiteSpace: 'nowrap', marginRight: '6px' }}>
-                Select Material:
-              </span>
-              {subcategoriesList.map((sub) => {
-                const isCurrent = sub.subCategoryKey.toLowerCase() === currentSubMeta.subCategoryKey.toLowerCase();
-                return (
-                  <button
-                    key={sub.id}
-                    type="button"
-                    onClick={() => setActiveFilamentSubcategory(sub.subCategoryKey)}
-                    style={{
-                      background: isCurrent ? '#0066CC' : 'var(--bg-card)',
-                      color: isCurrent ? '#FFFFFF' : 'var(--text-primary)',
-                      border: `1.5px solid ${isCurrent ? '#0066CC' : 'var(--border-color)'}`,
-                      borderRadius: '30px',
-                      padding: '7px 16px',
-                      fontSize: '13px',
-                      fontWeight: '700',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      transition: 'all 0.2s ease',
-                      boxShadow: isCurrent ? '0 4px 12px rgba(0, 102, 204, 0.3)' : 'none'
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: '8px',
-                        height: '8px',
-                        borderRadius: '50%',
-                        background: isCurrent ? '#FFFFFF' : sub.accentColor,
-                        display: 'inline-block'
-                      }}
-                    />
-                    <span>{sub.displayName}</span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 3. NuMakers-Style 2-Column Customizer Layout */}
+            {/* NuMakers-Style 2-Column Customizer Layout */}
             <div
               className="filament-customizer-card"
               style={{
@@ -272,16 +165,19 @@ export const FilamentHubPage = () => {
                 }}
               >
                 {/* Left Column: Interactive Spool + Dragon Visualizer & 5 Thumbnails */}
-                <div>
-                  <FilamentSpoolViewer
-                    activeColor={selectedColor}
-                    selectedType={selectedType}
-                    selectedWeight={selectedWeight}
-                    materialName={currentSubMeta.displayName}
-                  />
+                <div className="filament-left-col">
+                  <div className="filament-spool-viewer-wrap">
+                    <FilamentSpoolViewer
+                      activeColor={selectedColor}
+                      selectedType={selectedType}
+                      selectedWeight={selectedWeight}
+                      materialName={currentSubMeta.displayName}
+                    />
+                  </div>
 
                   {/* Material Highlights Box */}
                   <div
+                    className="filament-specs-card"
                     style={{
                       marginTop: '20px',
                       background: 'var(--bg-surface)',
@@ -291,9 +187,10 @@ export const FilamentHubPage = () => {
                     }}
                   >
                     <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span>⚡ Print Engineering Profile:</span>
+                      <Zap size={14} color="#F97316" />
+                      <span>Print Engineering Profile:</span>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '12px' }}>
+                    <div className="filament-specs-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '12px' }}>
                       <div style={{ color: 'var(--text-secondary)' }}>
                         Nozzle: <strong style={{ color: 'var(--text-primary)' }}>{currentSubMeta.printTemp}</strong>
                       </div>
@@ -311,7 +208,7 @@ export const FilamentHubPage = () => {
                 </div>
 
                 {/* Right Column: Title, Wishlist, Description, Type, Weight, Swatches, Pricing & Checkout */}
-                <div>
+                <div className="filament-right-col">
                   {/* Title & Wishlist Star Button */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', marginBottom: '12px' }}>
                     <div>
@@ -359,12 +256,11 @@ export const FilamentHubPage = () => {
                         alignItems: 'center',
                         justifyContent: 'center',
                         cursor: 'pointer',
-                        fontSize: '20px',
                         transition: 'all 0.2s ease',
                         flexShrink: 0
                       }}
                     >
-                      {isWishlisted ? '★' : '☆'}
+                      <Star size={18} fill={isWishlisted ? '#D97706' : 'none'} color={isWishlisted ? '#D97706' : 'currentColor'} />
                     </button>
                   </div>
 
@@ -410,7 +306,7 @@ export const FilamentHubPage = () => {
                       Type: <span style={{ fontWeight: '500', color: 'var(--text-secondary)' }}>{selectedType}</span>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                    <div className="filament-type-pills" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         onClick={() => setSelectedType("Filament with Spool")}
@@ -533,6 +429,7 @@ export const FilamentHubPage = () => {
                           >
                             <button
                               type="button"
+                              className="filament-swatch-btn"
                               onClick={() => setSelectedColor(col)}
                               onMouseEnter={() => setHoveredColor(col)}
                               onMouseLeave={() => setHoveredColor(null)}
@@ -714,7 +611,8 @@ export const FilamentHubPage = () => {
                           transition: 'all 0.2s ease'
                         }}
                       >
-                        <span>🛒 Add to Cart</span>
+                        <ShoppingCart size={15} />
+                        <span>Add to Cart</span>
                       </button>
 
                       {/* Direct Buy Now */}
@@ -741,7 +639,8 @@ export const FilamentHubPage = () => {
                           transition: 'all 0.2s ease'
                         }}
                       >
-                        <span>⚡ Buy Now</span>
+                        <Zap size={15} />
+                        <span>Buy Now</span>
                       </button>
                     </div>
 
@@ -762,7 +661,7 @@ export const FilamentHubPage = () => {
                           gap: '8px'
                         }}
                       >
-                        <span>✓</span>
+                        <CheckCircle2 size={15} color="#15803D" />
                         <span>
                           Added {quantity}x <strong>{currentSubMeta.displayName}</strong> ({selectedColor.name}, {selectedWeight}, {selectedType}) to cart!
                         </span>
@@ -775,7 +674,7 @@ export const FilamentHubPage = () => {
 
             {/* 4. Related Engineering Filaments Shelf */}
             <div style={{ marginTop: '30px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
                 <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: 'var(--text-primary)' }}>
                   Explore Other High-Precision Filaments
                 </h3>
@@ -785,9 +684,10 @@ export const FilamentHubPage = () => {
               </div>
 
               <div
+                className="products-grid"
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
                   gap: '20px'
                 }}
               >
@@ -798,6 +698,31 @@ export const FilamentHubPage = () => {
             </div>
           </div>
         </main>
+
+        {/* Mobile Sticky Quick-Buy Footer Bar (Visible <= 768px only) */}
+        <div className="filament-mobile-sticky-bar">
+          <div className="filament-sticky-meta">
+            <div className="filament-sticky-title">
+              <span
+                className="filament-sticky-dot"
+                style={{ backgroundColor: selectedColor?.hex || '#111111' }}
+              />
+              <span>{currentSubMeta.displayName} · {selectedWeight}</span>
+            </div>
+            <div className="filament-sticky-price">
+              ₹{currentPrice.toLocaleString('en-IN')}{' '}
+              <span className="filament-sticky-color-name">({selectedColor?.name})</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="filament-sticky-cta"
+            onClick={handleAddToCart}
+          >
+            <ShoppingCart size={14} />
+            <span>Add to Cart</span>
+          </button>
+        </div>
 
         <Footer />
       </div>

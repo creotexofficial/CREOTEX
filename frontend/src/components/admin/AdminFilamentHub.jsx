@@ -14,15 +14,12 @@ import {
   Save,
   ExternalLink,
   RotateCcw,
-  Flame,
   ArrowLeft,
   Image as ImageIcon,
-  Eye,
   EyeOff,
   Palette,
   Sparkles,
   Info,
-  CheckCircle2,
   ArrowUp,
   ArrowDown,
   Star
@@ -144,7 +141,6 @@ export const AdminFilamentHub = () => {
     deleteFilamentSubcategory,
     resetFilamentSubcategoriesDefaults,
     navigateToFilaments,
-    setAdminActiveTab,
     showToast
   } = useCart();
 
@@ -230,7 +226,21 @@ export const AdminFilamentHub = () => {
   // Hidden file inputs for direct device upload
   const studioFileInputRef = useRef(null);
   const newColorFileInputRef = useRef(null);
+  const categoryCoverFileInputRef = useRef(null);
   const createSubFileInputRef = useRef(null);
+
+  const handleProcessCategoryCoverFile = (file) => {
+    if (!file || !file.type.startsWith('image/')) {
+      alert('Please select a valid image file (PNG, JPG, WEBP).');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      setSubForm(prev => ({ ...prev, image: e.target.result }));
+      showToast(`Showcase cover photo loaded! Click "Save All Changes" to publish to Home Page.`, 'success');
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Open the studio editor for a subcategory
   const handleOpenEditor = (sub) => {
@@ -407,6 +417,108 @@ export const AdminFilamentHub = () => {
     showToast(`"${subForm.displayName}" and ${finalizedColors.length} colors saved successfully!`, 'success');
     handleBackToList();
   };
+
+  // Dynamically extract all spool images that actually exist in the database (MongoDB / LocalStorage)
+  const databaseSpoolImages = useMemo(() => {
+    const map = new Map();
+
+    // 1. Gather all actual spool images from filaments products in database
+    (products || []).forEach(p => {
+      if (p.category === 'filaments') {
+        const pImg = p.image;
+        if (pImg && typeof pImg === 'string' && (pImg.startsWith('/') || pImg.startsWith('http') || pImg.startsWith('data:'))) {
+          if (!map.has(pImg)) {
+            map.set(pImg, {
+              url: pImg,
+              label: p.name ? p.name.replace(/Creotex\s*/i, '').split('1.75mm')[0].trim() || 'Filament Spool' : 'Filament Spool',
+              source: 'Database Product'
+            });
+          }
+        }
+        if (Array.isArray(p.images)) {
+          p.images.forEach((img, i) => {
+            if (img && typeof img === 'string' && (img.startsWith('/') || img.startsWith('http') || img.startsWith('data:')) && !map.has(img)) {
+              map.set(img, {
+                url: img,
+                label: `${p.name ? p.name.split('1.75mm')[0].trim() : 'Spool'} #${i + 1}`,
+                source: 'Database Gallery'
+              });
+            }
+          });
+        }
+        if (Array.isArray(p.colors)) {
+          p.colors.forEach(c => {
+            const cImg = c.image;
+            if (cImg && typeof cImg === 'string' && (cImg.startsWith('/') || cImg.startsWith('http') || cImg.startsWith('data:')) && !map.has(cImg)) {
+              map.set(cImg, {
+                url: cImg,
+                label: c.name || 'Color Spool',
+                hex: c.hex,
+                source: 'Database Color'
+              });
+            }
+            if (Array.isArray(c.images)) {
+              c.images.forEach((cImgItem, idx) => {
+                if (cImgItem && typeof cImgItem === 'string' && (cImgItem.startsWith('/') || cImgItem.startsWith('http') || cImgItem.startsWith('data:')) && !map.has(cImgItem)) {
+                  map.set(cImgItem, {
+                    url: cImgItem,
+                    label: `${c.name || 'Color'} #${idx + 1}`,
+                    hex: c.hex,
+                    source: 'Database Color Photo'
+                  });
+                }
+              });
+            }
+          });
+        }
+      }
+    });
+
+    // 2. Gather from filamentSubcategories in database
+    (filamentSubcategories || []).forEach(sub => {
+      const sImg = sub.image;
+      if (sImg && typeof sImg === 'string' && (sImg.startsWith('/') || sImg.startsWith('http') || sImg.startsWith('data:')) && !map.has(sImg)) {
+        map.set(sImg, {
+          url: sImg,
+          label: sub.displayName || sub.name || 'Category Spool',
+          hex: sub.colorHex,
+          source: 'Category Spool'
+        });
+      }
+      if (Array.isArray(sub.colors)) {
+        sub.colors.forEach(c => {
+          const scImg = c.image;
+          if (scImg && typeof scImg === 'string' && (scImg.startsWith('/') || scImg.startsWith('http') || scImg.startsWith('data:')) && !map.has(scImg)) {
+            map.set(scImg, {
+              url: scImg,
+              label: c.name || 'Category Color',
+              hex: c.hex,
+              source: 'Color Spool'
+            });
+          }
+          if (Array.isArray(c.images)) {
+            c.images.forEach((img, idx) => {
+              if (img && typeof img === 'string' && (img.startsWith('/') || img.startsWith('http') || img.startsWith('data:')) && !map.has(img)) {
+                map.set(img, {
+                  url: img,
+                  label: `${c.name || 'Color'} #${idx + 1}`,
+                  hex: c.hex,
+                  source: 'Color Photo'
+                });
+              }
+            });
+          }
+        });
+      }
+    });
+
+    // 3. Fallback to confirmed database spool files if database products are still loading
+    if (map.size === 0) {
+      PRESET_SPOOL_IMAGES.slice(0, 10).forEach(pr => map.set(pr.url, pr));
+    }
+
+    return Array.from(map.values());
+  }, [products, filamentSubcategories]);
 
   // Active color currently selected in the Live Studio
   const activeColor = subForm.colors[selectedColorIndex] || subForm.colors[0] || {
@@ -650,6 +762,19 @@ export const AdminFilamentHub = () => {
           }}
         />
 
+        {/* Hidden File Input for Home Page Category Showcase Image */}
+        <input
+          type="file"
+          ref={categoryCoverFileInputRef}
+          accept="image/*"
+          style={{ display: 'none' }}
+          onChange={e => {
+            const file = e.target.files?.[0];
+            if (file) handleProcessCategoryCoverFile(file);
+            e.target.value = '';
+          }}
+        />
+
         {/* 1. TOP NAVIGATION & ACTION BAR */}
         <div
           className="admin-card"
@@ -766,7 +891,144 @@ export const AdminFilamentHub = () => {
           </div>
         </div>
 
-        {/* 2. STREAMLINED SUBCATEGORY SETTINGS BAR (COMPACT MULTI-FIELD GRID) */}
+        {/* 2. CATEGORY COVER SPOOL IMAGE (HOME PAGE SHOWCASE IN "3D Printer Filament Spool Zone") */}
+        <div
+          className="admin-card"
+          style={{
+            padding: '16px 20px',
+            marginBottom: '16px',
+            background: 'var(--bg-card)',
+            border: '1.5px solid #EA580C',
+            borderRadius: '12px',
+            boxShadow: '0 4px 16px rgba(234, 88, 12, 0.08)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ width: '32px', height: '32px', borderRadius: '8px', background: 'rgba(234, 88, 12, 0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#EA580C' }}>
+                <ImageIcon size={18} />
+              </div>
+              <div>
+                <h4 style={{ margin: 0, fontSize: '14px', fontWeight: '900', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span>Home Page Showcase Spool Image</span>
+                  <span style={{ fontSize: '11px', fontWeight: '700', color: '#EA580C' }}>({subForm.displayName})</span>
+                </h4>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
+                  This is the main image displayed in the "3D Printer Filament Spool Zone" section on the Home Page.
+                </div>
+              </div>
+            </div>
+
+            <span style={{ fontSize: '11px', fontWeight: '800', background: 'rgba(234, 88, 12, 0.1)', color: '#EA580C', padding: '3px 10px', borderRadius: '6px', border: '1px solid rgba(234, 88, 12, 0.25)' }}>
+              Home Page Live Section Image
+            </span>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+            {/* Visual Image Preview Box */}
+            <div
+              style={{
+                width: '76px',
+                height: '76px',
+                borderRadius: '10px',
+                background: '#0F172A',
+                border: '1.5px solid #EA580C',
+                overflow: 'hidden',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                padding: '4px',
+                flexShrink: 0,
+                boxShadow: '0 4px 14px rgba(0,0,0,0.18)'
+              }}
+            >
+              <img
+                src={subForm.image || '/filaments/spool_pla_blue.jpg'}
+                alt={subForm.displayName}
+                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                onError={(e) => { e.currentTarget.src = '/filaments/spool_pla_blue.jpg'; }}
+              />
+            </div>
+
+            {/* Actions & Preset Pickers */}
+            <div style={{ flex: 1, minWidth: 'min(100%, 260px)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                {/* Upload Custom File */}
+                <button
+                  type="button"
+                  onClick={() => categoryCoverFileInputRef.current?.click()}
+                  className="admin-action-pill-btn primary"
+                  style={{
+                    fontSize: '11px',
+                    padding: '7px 14px',
+                    height: '34px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    background: '#EA580C',
+                    borderColor: '#EA580C'
+                  }}
+                >
+                  <UploadCloud size={14} /> Upload Custom Photo
+                </button>
+
+                {/* Quick Preset Spool Dropdown */}
+                <select
+                  className="admin-select"
+                  value={subForm.image || ''}
+                  onChange={e => {
+                    if (e.target.value) {
+                      setSubForm(prev => ({ ...prev, image: e.target.value }));
+                      showToast(`Selected preset spool image for ${subForm.displayName}!`, 'info');
+                    }
+                  }}
+                  style={{ fontSize: '11px', height: '34px', padding: '4px 10px', minWidth: '220px' }}
+                >
+                  <option value="">-- Choose from Database Spool Images ({databaseSpoolImages.length}) --</option>
+                  {databaseSpoolImages.map(pr => (
+                    <option key={pr.url} value={pr.url}>
+                      {pr.label}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Use 1st Color Photo */}
+                {subForm.colors?.[0]?.image && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const firstColorImg = subForm.colors[0]?.image;
+                      setSubForm(prev => ({ ...prev, image: firstColorImg }));
+                      showToast(`Synced with Color #1 (${subForm.colors[0]?.name}) photo!`, 'success');
+                    }}
+                    className="admin-action-pill-btn secondary"
+                    style={{ fontSize: '11px', padding: '6px 12px', height: '34px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                    title="Use the primary photo of the 1st color variant"
+                  >
+                    <Sparkles size={12} color="#EA580C" /> Use Color #1 Photo
+                  </button>
+                )}
+              </div>
+
+              {/* Direct Path Input */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
+                  Image Path / URL:
+                </span>
+                <input
+                  type="text"
+                  className="admin-form-input"
+                  value={subForm.image || ''}
+                  onChange={e => setSubForm(prev => ({ ...prev, image: e.target.value }))}
+                  placeholder="/filaments/spool_pla_blue.jpg or https://..."
+                  style={{ fontSize: '11px', height: '30px', padding: '4px 8px', flex: 1, fontFamily: 'monospace' }}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 3. STREAMLINED SUBCATEGORY SETTINGS BAR (COMPACT MULTI-FIELD GRID) */}
         <div
           className="admin-card"
           style={{
@@ -1078,7 +1340,7 @@ export const AdminFilamentHub = () => {
                     }}
                   />
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '170px 130px 1fr auto', gap: '10px', alignItems: 'end' }}>
+                  <div className="admin-color-add-grid" style={{ display: 'grid', gridTemplateColumns: '170px 130px 1fr auto', gap: '10px', alignItems: 'end' }}>
                     <div>
                       <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
                         Color Name
@@ -1136,8 +1398,8 @@ export const AdminFilamentHub = () => {
                             setColorFileName('');
                           }}
                         >
-                          <option value="">-- Or Pick Spool Preset --</option>
-                          {PRESET_SPOOL_IMAGES.map(pr => (
+                          <option value="">-- Or Pick from Database Images ({databaseSpoolImages.length}) --</option>
+                          {databaseSpoolImages.map(pr => (
                             <option key={pr.url} value={pr.url}>{pr.label}</option>
                           ))}
                         </select>
@@ -1771,21 +2033,26 @@ export const AdminFilamentHub = () => {
                   </button>
                 </div>
 
-                {/* Visual Preset Spools Grid (1-Click Attach) */}
-                <div style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '6px' }}>
-                  Or 1-click attach realistic spool preset:
+                {/* Visual Database Spool Images Grid (1-Click Attach from Database) */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <div style={{ fontSize: '11px', fontWeight: '800', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Sparkles size={12} color="#0066CC" /> Database Spool Images ({databaseSpoolImages.length}):
+                  </div>
+                  <span style={{ fontSize: '9px', color: '#16A34A', fontWeight: '800', background: 'rgba(22, 163, 74, 0.1)', padding: '2px 6px', borderRadius: '4px', border: '1px solid rgba(22, 163, 74, 0.2)' }}>
+                    In Database Only
+                  </span>
                 </div>
 
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(4, 1fr)',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))',
                     gap: '6px',
-                    maxHeight: '125px',
+                    maxHeight: '135px',
                     overflowY: 'auto'
                   }}
                 >
-                  {PRESET_SPOOL_IMAGES.map((pr) => {
+                  {databaseSpoolImages.map((pr) => {
                     const isAttached = activeColorImages.includes(pr.url);
                     const attachedIndex = activeColorImages.indexOf(pr.url);
                     return (
@@ -1974,7 +2241,7 @@ export const AdminFilamentHub = () => {
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 280px), 1fr))',
           gap: '20px'
         }}
       >
@@ -2065,6 +2332,67 @@ export const AdminFilamentHub = () => {
                         <span>Draft (Hidden)</span>
                       </>
                     )}
+                  </button>
+                </div>
+
+                {/* Home Page Showcase Cover Photo Banner */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    marginBottom: '12px',
+                    background: 'var(--bg-surface)',
+                    padding: '8px 10px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border-color)'
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '46px',
+                      height: '46px',
+                      borderRadius: '8px',
+                      background: '#0F172A',
+                      overflow: 'hidden',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                      border: `1.5px solid ${sub.accentColor || '#EA580C'}`
+                    }}
+                  >
+                    <img
+                      src={sub.image || '/filaments/spool_pla_blue.jpg'}
+                      alt={sub.displayName}
+                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                      onError={(e) => { e.currentTarget.src = '/filaments/spool_pla_blue.jpg'; }}
+                    />
+                  </div>
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '9px', fontWeight: '800', color: '#EA580C', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <ImageIcon size={10} /> Home Page Spool Image
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-primary)', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {sub.image ? sub.image.split('/').pop() : 'Default Spool'}
+                    </div>
+                    <div style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>
+                      In "Filament Spool Zone"
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleOpenEditor(sub);
+                    }}
+                    className="admin-action-pill-btn secondary"
+                    style={{ fontSize: '10px', padding: '3px 8px', height: '24px', flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+                    title="Change category showcase image"
+                  >
+                    <Edit3 size={11} /> Edit
                   </button>
                 </div>
 
@@ -2220,8 +2548,27 @@ export const AdminFilamentHub = () => {
               </button>
             </div>
 
+            <input
+              type="file"
+              ref={createSubFileInputRef}
+              accept="image/*"
+              style={{ display: 'none' }}
+              onChange={e => {
+                const file = e.target.files?.[0];
+                if (file) {
+                  const reader = new FileReader();
+                  reader.onload = ev => {
+                    setCreateForm(prev => ({ ...prev, image: ev.target.result }));
+                    showToast('Custom showcase image attached!', 'success');
+                  };
+                  reader.readAsDataURL(file);
+                }
+                e.target.value = '';
+              }}
+            />
+
             <form onSubmit={handleCreateSubcategorySubmit}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
+              <div className="admin-responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '14px', marginBottom: '16px' }}>
                 {/* Display Name */}
                 <div>
                   <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
@@ -2362,18 +2709,37 @@ export const AdminFilamentHub = () => {
                 {/* Spool Preset Image */}
                 <div style={{ gridColumn: 'span 2' }}>
                   <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
-                    Default Spool Showcase Photo
+                    Home Page Showcase Spool Photo (Shown in "3D Printer Filament Spool Zone")
                   </label>
-                  <select
-                    className="admin-select"
-                    value={createForm.image}
-                    onChange={e => setCreateForm({ ...createForm, image: e.target.value })}
-                    style={{ width: '100%', fontSize: '12px', height: '36px' }}
-                  >
-                    {PRESET_SPOOL_IMAGES.map(pr => (
-                      <option key={pr.url} value={pr.url}>{pr.label}</option>
-                    ))}
-                  </select>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <div style={{ width: '42px', height: '42px', borderRadius: '6px', background: '#0F172A', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1px solid var(--border-color)' }}>
+                      <img
+                        src={createForm.image || '/filaments/spool_pla_blue.jpg'}
+                        alt="Preview"
+                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                        onError={(e) => { e.currentTarget.src = '/filaments/spool_pla_blue.jpg'; }}
+                      />
+                    </div>
+                    <select
+                      className="admin-select"
+                      value={createForm.image}
+                      onChange={e => setCreateForm({ ...createForm, image: e.target.value })}
+                      style={{ flex: 1, fontSize: '12px', height: '36px' }}
+                    >
+                      <option value="">-- Pick from Database Images ({databaseSpoolImages.length}) --</option>
+                      {databaseSpoolImages.map(pr => (
+                        <option key={pr.url} value={pr.url}>{pr.label}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => createSubFileInputRef.current?.click()}
+                      className="admin-action-pill-btn secondary"
+                      style={{ fontSize: '11px', padding: '6px 12px', height: '36px', display: 'inline-flex', alignItems: 'center', gap: '5px', whiteSpace: 'nowrap' }}
+                    >
+                      <UploadCloud size={13} /> Upload File
+                    </button>
+                  </div>
                 </div>
 
                 {/* Subtitle / Description */}

@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { RotateCcw, Search, SlidersHorizontal } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { CATEGORIES_METADATA } from '../../data/productsData';
 import { ProductCard } from './ProductCard';
@@ -30,6 +31,18 @@ export const CatalogSection = () => {
     setSortBy,
     resetFilters
   } = useCart();
+
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+
+  const extraActiveFiltersCount =
+    (currentTag !== 'all' ? 1 : 0) +
+    (maxPrice < 5000 ? 1 : 0);
+
+  const hasAnyFilter =
+    currentCategory !== 'all' ||
+    currentTag !== 'all' ||
+    maxPrice < 5000 ||
+    searchQuery !== '';
 
   // Filtering & Sorting Logic (Memoized)
   const filteredProducts = React.useMemo(() => {
@@ -76,46 +89,74 @@ export const CatalogSection = () => {
     <section className="catalog-section" id="section-3d-print-products" style={{ position: 'relative' }}>
       <div id="store-catalog" style={{ position: 'absolute', top: '-20px' }}></div>
       <div className="container">
-        {/* Section 2 Header Banner */}
-        <div className="deals-banner-header products-banner-header">
-          <div className="deals-title-box">
-            <span className="products-banner-icon">
-              📦
+        {/* Section 2 Compact Editorial Header */}
+        <div className="section-header-clean">
+          <div className="section-header-main">
+            <span className="section-kicker">
+              FINISHED 3D PRINTS • IN STOCK
             </span>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <h3 className="products-banner-title">
-                  Ready-to-Ship 3D Printed Products
-                </h3>
-                <span className="products-banner-badge">
-                  PRECISION MANUFACTURED
-                </span>
-              </div>
-              <div className="products-banner-subtitle">
-                Functional parts, articulated models, desk organization, and engineering prototypes
-              </div>
-            </div>
+            <h3 className="section-title-clean">
+              Ready-to-Ship 3D Printed Products
+            </h3>
+            <p className="section-subtitle-clean">
+              Functional parts, articulated models, desk organization, and engineering prototypes
+            </p>
+          </div>
+          <div className="section-header-meta">
+            <span className="section-spec-tag">Precision Manufactured</span>
           </div>
         </div>
 
-        {/* Full-Width Single-Line Top Filter Toolbar */}
+        {/* Classic Top Filter & Sort Toolbar (Compact Collapsible on Mobile) */}
         <div className="catalog-toolbar-full">
-          {/* Left Group: Results & Category Dropdown */}
-          <div className="toolbar-left-group">
+          {/* Mobile Compact Status & Filter Toggle Header */}
+          <div className="toolbar-mobile-top">
             <div className="results-count">
+              Showing <strong>{filteredProducts.length}</strong> Items
+            </div>
+            <div className="toolbar-mobile-btns">
+              {hasAnyFilter && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={resetFilters}
+                  title="Reset All Filters"
+                >
+                  <RotateCcw size={13} />
+                  <span>Reset</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className={`mobile-filter-toggle-btn ${mobileFiltersOpen || extraActiveFiltersCount > 0 ? 'active' : ''}`}
+                onClick={() => setMobileFiltersOpen(prev => !prev)}
+                aria-expanded={mobileFiltersOpen}
+              >
+                <SlidersHorizontal size={14} />
+                <span>Filters</span>
+                {extraActiveFiltersCount > 0 && (
+                  <span className="mobile-filter-badge">{extraActiveFiltersCount}</span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Left Group: Results & Primary Controls */}
+          <div className="toolbar-left-group">
+            <div className="results-count desktop-only-count">
               Showing <strong>{filteredProducts.length}</strong> 3D Items
             </div>
 
             {/* Category Dropdown */}
-            <div className="toolbar-control-item">
-              <label htmlFor="catalog-category-select">📁 Category:</label>
+            <div className="toolbar-control-item toolbar-primary-control">
+              <label htmlFor="catalog-category-select">Category:</label>
               <select
                 id="catalog-category-select"
                 className="toolbar-select category-dropdown-select"
                 value={currentCategory}
                 onChange={(e) => setCurrentCategory(e.target.value)}
               >
-                <option value="all">⚡ All 3D Catalog</option>
+                <option value="all">All 3D Products</option>
                 {CATEGORIES_METADATA.filter(c => c.id !== 'all').map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name} ({cat.count})
@@ -124,54 +165,58 @@ export const CatalogSection = () => {
               </select>
             </div>
 
-            {/* Tag Filter Dropdown */}
-            <div className="toolbar-control-item">
-              <label htmlFor="catalog-tag-select">🏷️ Tag:</label>
-              <select
-                id="catalog-tag-select"
-                className="toolbar-select"
-                value={currentTag}
-                onChange={(e) => setCurrentTag(e.target.value === "All Tags" ? "all" : e.target.value)}
-              >
-                {POPULAR_TAGS.map((tag) => (
-                  <option key={tag} value={tag === "All Tags" ? "all" : tag}>
-                    {tag}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Secondary Filters (Always visible on desktop, expandable on mobile) */}
+            <div className={`toolbar-secondary-filters ${mobileFiltersOpen ? 'is-open' : ''}`}>
+              <div className="toolbar-control-item">
+                <label htmlFor="catalog-tag-select">Tag:</label>
+                <select
+                  id="catalog-tag-select"
+                  className="toolbar-select"
+                  value={currentTag}
+                  onChange={(e) => setCurrentTag(e.target.value === "All Tags" ? "all" : e.target.value)}
+                >
+                  {POPULAR_TAGS.map((tag) => (
+                    <option key={tag} value={tag === "All Tags" ? "all" : tag}>
+                      {tag}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            {/* Price Filter Dropdown */}
-            <div className="toolbar-control-item">
-              <label htmlFor="catalog-price-select">💰 Max Price:</label>
-              <select
-                id="catalog-price-select"
-                className="toolbar-select"
-                value={maxPrice}
-                onChange={(e) => setMaxPrice(parseInt(e.target.value))}
-              >
-                <option value="5000">Up to ₹5,000 (All)</option>
-                <option value="3500">Under ₹3,500</option>
-                <option value="2000">Under ₹2,000</option>
-                <option value="1000">Under ₹1,000</option>
-                <option value="500">Under ₹500</option>
-              </select>
+              <div className="toolbar-control-item">
+                <label htmlFor="catalog-price-select">Max Price:</label>
+                <select
+                  id="catalog-price-select"
+                  className="toolbar-select"
+                  value={maxPrice}
+                  onChange={(e) => setMaxPrice(parseInt(e.target.value))}
+                >
+                  <option value="5000">Up to ₹5,000 (All)</option>
+                  <option value="3500">Under ₹3,500</option>
+                  <option value="2000">Under ₹2,000</option>
+                  <option value="1000">Under ₹1,000</option>
+                  <option value="500">Under ₹500</option>
+                </select>
+              </div>
             </div>
           </div>
 
           {/* Right Group: Reset & Sort Dropdown */}
           <div className="toolbar-right-group">
-            {(currentCategory !== 'all' || currentTag !== 'all' || maxPrice < 5000 || searchQuery !== '') && (
+            {hasAnyFilter && (
               <button
-                className="btn btn-secondary btn-sm"
+                type="button"
+                className="btn btn-secondary btn-sm desktop-reset-btn"
                 onClick={resetFilters}
                 title="Reset All Filters"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
               >
-                ✕ Reset Filters
+                <RotateCcw size={13} />
+                <span>Reset Filters</span>
               </button>
             )}
 
-            <div className="toolbar-control-item">
+            <div className="toolbar-control-item toolbar-primary-control">
               <label htmlFor="catalog-sort-select">Sort By:</label>
               <select
                 className="toolbar-select"
@@ -198,7 +243,9 @@ export const CatalogSection = () => {
           </div>
         ) : (
           <div className="cart-empty-state">
-            <div className="cart-empty-icon">🔍</div>
+            <div className="cart-empty-icon" style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }}>
+              <Search size={44} color="var(--text-secondary)" style={{ opacity: 0.6 }} />
+            </div>
             <h3>No 3D products found</h3>
             <p>Try resetting your category or tag filters to view all 3D printed items.</p>
             <button

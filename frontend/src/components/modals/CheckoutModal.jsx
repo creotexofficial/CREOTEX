@@ -1,4 +1,15 @@
 import React, { useState } from 'react';
+import {
+  X,
+  QrCode,
+  CreditCard,
+  Building2,
+  Banknote,
+  Lock,
+  ShieldCheck,
+  CheckCircle,
+  Printer
+} from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
 export const CheckoutModal = () => {
@@ -8,6 +19,9 @@ export const CheckoutModal = () => {
     checkoutStep,
     setCheckoutStep,
     total,
+    subtotal,
+    shippingCost,
+    discountAmount,
     gst,
     items,
     clearCart,
@@ -17,12 +31,12 @@ export const CheckoutModal = () => {
   } = useCart();
 
   const [formData, setFormData] = useState({
-    name: currentUser?.name || 'Rahul Sharma',
-    email: currentUser?.email || 'rahul.maker@creotex.in',
-    phone: currentUser?.phone || '+91 98765 43210',
-    address: 'Flat 402, Tech Innovation Hub, Indiranagar',
-    city: currentUser?.city || 'Bengaluru',
-    pincode: '560038',
+    name: currentUser?.name || '',
+    email: currentUser?.email || '',
+    phone: currentUser?.phone || '',
+    address: currentUser?.address || '',
+    city: currentUser?.city || '',
+    pincode: currentUser?.pincode || '',
     gstin: ''
   });
 
@@ -42,6 +56,7 @@ export const CheckoutModal = () => {
   const [payMethod, setPayMethod] = useState('upi');
   const [orderId, setOrderId] = useState('');
   const [awbNumber, setAwbNumber] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
 
   if (!isCheckoutOpen) return null;
 
@@ -51,35 +66,44 @@ export const CheckoutModal = () => {
 
   const handleProceedToPayment = (e) => {
     e.preventDefault();
+    setCheckoutError('');
     setCheckoutStep(2);
   };
 
-  const handlePlaceOrder = () => {
-    const generatedOrderId = `ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+  const handlePlaceOrder = async () => {
+    setCheckoutError('');
     const generatedAwb = `BLUEDART-${Math.floor(10000000 + Math.random() * 90000000)}`;
-    
-    setOrderId(generatedOrderId);
-    setAwbNumber(generatedAwb);
 
-    // Record order in dynamic Super Admin state
-    createOrder({
-      id: generatedOrderId,
-      customer: {
-        name: formData.name,
-        email: formData.email,
-        phone: formData.phone,
-        address: formData.address,
-        city: formData.city,
-        pincode: formData.pincode
-      },
-      items: [...items],
-      paymentMethod: payMethod === 'upi' ? 'UPI (Verified)' : payMethod === 'card' ? 'Credit/Debit Card' : 'Net Banking',
-      paymentStatus: 'Paid',
-      orderStatus: 'Processing',
-      trackingNumber: generatedAwb
-    });
+    try {
+      // Create order; backend computes verified pricing, discounts, shipping, tax & initial paymentStatus
+      const created = await createOrder({
+        customer: {
+          name: formData.name,
+          email: formData.email,
+          phone: formData.phone,
+          address: formData.address,
+          city: formData.city,
+          pincode: formData.pincode
+        },
+        items: [...items],
+        couponApplied: appliedCoupon?.code || null,
+        paymentMethod:
+          payMethod === 'upi'
+            ? 'UPI (Google Pay)'
+            : payMethod === 'card'
+            ? 'Credit/Debit Card'
+            : payMethod === 'cod'
+            ? 'Cash on Delivery (COD)'
+            : 'Net Banking',
+        trackingNumber: generatedAwb
+      });
 
-    setCheckoutStep(3);
+      setOrderId(created?.orderId || created?.id || `ORD-${Math.floor(1000 + Math.random() * 9000)}`);
+      setAwbNumber(created?.trackingNumber || generatedAwb);
+      setCheckoutStep(3);
+    } catch (err) {
+      setCheckoutError(err?.message || 'Unable to place order. Please check your details and try again.');
+    }
   };
 
   const handleFinishCheckout = () => {
@@ -96,8 +120,12 @@ export const CheckoutModal = () => {
       }}
     >
       <div className="modal-card checkout-modal-card">
-        <button className="modal-close-btn" onClick={closeCheckoutModal}>
-          ✕
+        <button
+          className="modal-close-btn"
+          onClick={closeCheckoutModal}
+          style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+        >
+          <X size={18} />
         </button>
 
         {/* 3-Step Header Navigation */}
@@ -197,14 +225,14 @@ export const CheckoutModal = () => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginTop: '20px' }}>
               <div>
                 Order Total:{' '}
                 <strong style={{ color: 'var(--primary)', fontSize: '1.1rem' }}>
                   ₹{total.toLocaleString('en-IN')}
                 </strong>
               </div>
-              <button type="submit" className="btn btn-primary btn-lg">
+              <button type="submit" className="btn btn-primary btn-lg" style={{ flex: '1 1 auto', minWidth: '180px' }}>
                 Proceed to Payout →
               </button>
             </div>
@@ -227,7 +255,10 @@ export const CheckoutModal = () => {
                   onChange={() => setPayMethod('upi')}
                 />
                 <div>
-                  <strong>📱 Instant UPI / QR</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <QrCode size={15} color="#3B82F6" />
+                    <strong>Instant UPI / QR</strong>
+                  </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
                     Google Pay, PhonePe, Paytm, BHIM
                   </div>
@@ -244,7 +275,10 @@ export const CheckoutModal = () => {
                   onChange={() => setPayMethod('card')}
                 />
                 <div>
-                  <strong>💳 Credit / Debit Cards</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <CreditCard size={15} color="#10B981" />
+                    <strong>Credit / Debit Cards</strong>
+                  </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
                     Visa, Mastercard, RuPay, Amex
                   </div>
@@ -261,7 +295,10 @@ export const CheckoutModal = () => {
                   onChange={() => setPayMethod('netbanking')}
                 />
                 <div>
-                  <strong>🏦 NetBanking</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Building2 size={15} color="#8B5CF6" />
+                    <strong>NetBanking</strong>
+                  </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
                     HDFC, ICICI, SBI, Axis + 50 Banks
                   </div>
@@ -278,7 +315,10 @@ export const CheckoutModal = () => {
                   onChange={() => setPayMethod('cod')}
                 />
                 <div>
-                  <strong>💵 Cash on Delivery</strong>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <Banknote size={15} color="#F97316" />
+                    <strong>Cash on Delivery</strong>
+                  </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>
                     Pay at your doorstep
                   </div>
@@ -287,8 +327,9 @@ export const CheckoutModal = () => {
             </div>
 
             <div className="blueprint-visual" style={{ textAlign: 'center', padding: '16px' }}>
-              <div style={{ fontSize: '0.85rem', marginBottom: '8px' }}>
-                🔒 256-Bit SSL Encrypted &amp; RBI Verified Checkout
+              <div style={{ fontSize: '0.85rem', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
+                <Lock size={14} color="#10B981" />
+                <span>256-Bit SSL Encrypted &amp; Server-Verified Checkout</span>
               </div>
               <div style={{ fontSize: '1.3rem', fontWeight: 900, color: 'var(--primary)' }}>
                 Total Payable: ₹{total.toLocaleString('en-IN')}
@@ -298,7 +339,22 @@ export const CheckoutModal = () => {
               </div>
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '20px' }}>
+            {checkoutError && (
+              <div style={{
+                marginTop: '12px',
+                padding: '10px 14px',
+                borderRadius: '8px',
+                background: 'rgba(239, 68, 68, 0.12)',
+                border: '1px solid rgba(239, 68, 68, 0.35)',
+                color: '#ef4444',
+                fontSize: '0.82rem',
+                fontWeight: 600
+              }}>
+                {checkoutError}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '20px' }}>
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -310,8 +366,12 @@ export const CheckoutModal = () => {
                 type="button"
                 className="btn btn-accent btn-lg"
                 onClick={handlePlaceOrder}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flex: '1 1 auto' }}
               >
-                ⚡ Pay &amp; Confirm Order
+                <ShieldCheck size={16} />
+                <span>
+                  {payMethod === 'cod' ? 'Confirm Cash on Delivery Order' : 'Pay & Confirm Order'}
+                </span>
               </button>
             </div>
           </div>
@@ -320,7 +380,9 @@ export const CheckoutModal = () => {
         {/* Step 3: Record / Receipt */}
         {checkoutStep === 3 && (
           <div style={{ textAlign: 'center', padding: '20px 0' }}>
-            <div style={{ fontSize: '3.5rem', marginBottom: '10px' }}>🎉</div>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
+              <CheckCircle size={56} color="#16A34A" />
+            </div>
             <h2 style={{ color: 'var(--primary)', marginBottom: '6px' }}>
               Order Record Confirmed Successfully!
             </h2>
@@ -329,35 +391,42 @@ export const CheckoutModal = () => {
             </p>
 
             <div className="blueprint-card" style={{ margin: '20px 0', textAlign: 'left' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', marginBottom: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px', fontWeight: 'bold', marginBottom: '10px' }}>
                 <span>Order Record Number:</span>
                 <span className="mono" style={{ color: 'var(--primary)', fontWeight: 900 }}>
                   {orderId}
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '0.85rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px', marginBottom: '6px', fontSize: '0.85rem' }}>
                 <span>Tracking AWB:</span>
                 <span className="mono">{awbNumber}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '0.85rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px', marginBottom: '6px', fontSize: '0.85rem' }}>
                 <span>Recipient:</span>
                 <span>{formData.name} ({formData.phone})</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '0.85rem' }}>
-                <span>Payout Status:</span>
-                <span style={{ color: 'var(--primary)', fontWeight: 'bold' }}>
-                  PAID ({payMethod.toUpperCase()} Confirmed)
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px', marginBottom: '6px', fontSize: '0.85rem' }}>
+                <span>Payment Status:</span>
+                <span style={{ color: '#F97316', fontWeight: 'bold' }}>
+                  {payMethod === 'cod'
+                    ? 'Pending (Cash on Delivery - Pay upon arrival)'
+                    : `Pending Verification (${payMethod.toUpperCase()})`}
                 </span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '4px', fontSize: '0.85rem' }}>
                 <span>Estimated Delivery:</span>
                 <span>2-3 Business Days (Express Delivery)</span>
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-              <button className="btn btn-secondary" onClick={() => window.print()}>
-                🖨️ Print Tax Invoice &amp; Receipt
+            <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button
+                className="btn btn-secondary"
+                onClick={() => window.print()}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              >
+                <Printer size={15} />
+                <span>Print Tax Invoice &amp; Receipt</span>
               </button>
               <button className="btn btn-primary" onClick={handleFinishCheckout}>
                 Done &amp; Continue Shopping

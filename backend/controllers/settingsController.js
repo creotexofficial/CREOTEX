@@ -17,7 +17,7 @@ export const getSettings = asyncHandler(async (req, res) => {
       freeShippingThreshold: 999,
       standardShippingCost: 79,
       currencySymbol: '₹',
-      announcementBanner: '⚡ Free Express Shipping on all Robotics Orders over ₹999 across India!',
+      announcementBanner: 'Free Express Shipping on all 3D Filament Spools & Print Orders over ₹999 across India!',
       bannerActive: true,
       maintenanceMode: false
     });

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import asyncHandler from '../utils/asyncHandler.js';
 import Customer from '../models/Customer.js';
+import { escapeRegex } from '../utils/escapeRegex.js';
 
 // @desc    Get all customers with filtering & search
 // @route   GET /api/customers
@@ -18,12 +19,12 @@ export const getAllCustomers = asyncHandler(async (req, res) => {
   }
 
   if (search && search.trim() !== '') {
-    const s = search.trim();
+    const safeRegex = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [
-      { name: new RegExp(s, 'i') },
-      { email: new RegExp(s, 'i') },
-      { phone: new RegExp(s, 'i') },
-      { city: new RegExp(s, 'i') }
+      { name: safeRegex },
+      { email: safeRegex },
+      { phone: safeRegex },
+      { city: safeRegex }
     ];
   }
 

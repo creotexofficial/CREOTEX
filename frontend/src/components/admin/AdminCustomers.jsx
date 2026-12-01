@@ -22,10 +22,13 @@ export const AdminCustomers = () => {
     tier: 'Maker Pro'
   });
 
+  const q = (search || '').toLowerCase().trim();
   const filteredCustomers = customers.filter(c =>
-    c.name.toLowerCase().includes(search.toLowerCase()) ||
-    c.email.toLowerCase().includes(search.toLowerCase()) ||
-    c.city.toLowerCase().includes(search.toLowerCase())
+    !q ||
+    String(c?.name || '').toLowerCase().includes(q) ||
+    String(c?.email || '').toLowerCase().includes(q) ||
+    String(c?.phone || '').toLowerCase().includes(q) ||
+    String(c?.city || '').toLowerCase().includes(q)
   );
 
   const getTierBadge = (tier) => {

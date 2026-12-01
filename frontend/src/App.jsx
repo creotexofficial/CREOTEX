@@ -8,10 +8,8 @@ import { FilamentSection } from './components/home/FilamentSection';
 import { FilamentHubPage } from './components/home/FilamentHubPage';
 import { Custom3DPrintPage } from './components/home/Custom3DPrintPage';
 import { CatalogSection } from './components/home/CatalogSection';
-import { Custom3DPrintSection } from './components/home/Custom3DPrintSection';
 import { ValueStrip } from './components/home/ValueStrip';
 import { Footer } from './components/layout/Footer';
-import { ToastContainer } from './components/modals/ToastContainer';
 
 // Code-Splitting Lazy Components for Maximum Lighthouse Performance & Instant FCP
 const CartDrawer = lazy(() => import('./components/modals/CartDrawer').then(m => ({ default: m.CartDrawer })));
@@ -23,17 +21,16 @@ const AdminLogin = lazy(() => import('./components/admin/AdminLogin').then(m => 
 
 const AppContent = () => {
   const { currentView, currentUser } = useCart();
-  const hasAdminToken = Boolean(localStorage.getItem('creotex_auth_token'));
 
   if (currentView === 'admin') {
+    const hasAuthToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('creotex_auth_token'));
     return (
       <Suspense fallback={<div style={{ minHeight: '100vh', background: '#09090B', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F97316' }}>Loading Creotex Suite...</div>}>
-        {currentUser?.role === 'super_admin' ? (
+        {currentUser?.role === 'super_admin' && hasAuthToken ? (
           <AdminLayout />
         ) : (
           <AdminLogin />
         )}
-        <ToastContainer />
       </Suspense>
     );
   }
@@ -78,7 +75,7 @@ const AppContent = () => {
         <Header />
         <MegaNav />
 
-        {/* Main Content Sections: Strictly 3 Core Sections */}
+        {/* Main Content Sections: Strictly 2 Core Sections */}
         <main id="main-content">
           <HeroSlider />
 
@@ -87,9 +84,6 @@ const AppContent = () => {
 
           {/* Section 2: 3D Print Product */}
           <CatalogSection />
-
-          {/* Section 3: Custom 3D Print Service */}
-          <Custom3DPrintSection />
 
           {/* 3D Print Quality & Trust Guarantee Strip */}
           <ValueStrip />
@@ -107,8 +101,6 @@ const AppContent = () => {
           <AuthModal />
         </Suspense>
       </div>
-
-      <ToastContainer />
     </>
   );
 };

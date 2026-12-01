@@ -8,10 +8,7 @@ import {
   Trash2,
   Check,
   X,
-  AlertTriangle,
-  Zap,
-  Filter,
-  Layers
+  Zap
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { CATEGORIES_METADATA } from '../../data/productsData';
@@ -30,11 +27,13 @@ export const AdminProducts = () => {
   const [quickStockVal, setQuickStockVal] = useState(0);
 
   // Filter products
+  const q = (search || '').toLowerCase().trim();
   const filteredProducts = products.filter(p => {
     const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.sku.toLowerCase().includes(search.toLowerCase()) ||
-      (p.tags && p.tags.some(t => t.toLowerCase().includes(search.toLowerCase())));
+      !q ||
+      String(p?.name || '').toLowerCase().includes(q) ||
+      String(p?.sku || '').toLowerCase().includes(q) ||
+      (Array.isArray(p?.tags) && p.tags.some(t => String(t || '').toLowerCase().includes(q)));
 
     const matchesCat = selectedCat === 'all' || p.category === selectedCat;
 

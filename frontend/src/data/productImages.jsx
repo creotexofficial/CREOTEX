@@ -149,7 +149,8 @@ export const ProductImage = ({ type, className = "product-svg-img" }) => {
         src={resolvedUrl}
         alt="Product"
         className={className}
-        loading="lazy"
+        loading="eager"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => {
           setLoadError(true);

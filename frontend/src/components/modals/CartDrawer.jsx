@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { X, Sparkles, Truck, ShoppingCart, Tag } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { ProductImage } from '../../data/productImages';
 
@@ -55,8 +56,9 @@ export const CartDrawer = () => {
             id="close-cart-drawer"
             title="Close Cart"
             onClick={() => setIsCartOpen(false)}
+            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
           >
-            ✕
+            <X size={18} />
           </button>
         </div>
 
@@ -64,11 +66,17 @@ export const CartDrawer = () => {
         <div className="free-shipping-bar-box">
           <div className="free-shipping-text" id="free-shipping-text">
             {freeShipping.qualified ? (
-              <span>🎉 <strong>Congratulations!</strong> You unlocked FREE Express Delivery!</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Sparkles size={14} color="#F97316" />
+                <span><strong>Congratulations!</strong> You unlocked FREE Express Delivery!</span>
+              </span>
             ) : (
-              <span>
-                🚚 Add <strong>₹{freeShipping.needed.toLocaleString('en-IN')}</strong> more for{' '}
-                <strong>FREE Express Delivery</strong>!
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Truck size={14} color="#3B82F6" />
+                <span>
+                  Add <strong>₹{freeShipping.needed.toLocaleString('en-IN')}</strong> more for{' '}
+                  <strong>FREE Express Delivery</strong>!
+                </span>
               </span>
             )}
           </div>
@@ -85,7 +93,9 @@ export const CartDrawer = () => {
         <div className="cart-drawer-items" id="cart-drawer-items-list">
           {items.length === 0 ? (
             <div className="cart-empty-state">
-              <div className="cart-empty-icon">🛒</div>
+              <div className="cart-empty-icon" style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }}>
+                <ShoppingCart size={48} color="var(--text-secondary)" style={{ opacity: 0.5 }} />
+              </div>
               <h4>Your Cart is Empty</h4>
               <p>Explore high performance robotics kits, motors, screws &amp; filaments!</p>
               <button
@@ -196,13 +206,15 @@ export const CartDrawer = () => {
 
           <div id="cart-applied-coupon-area">
             {appliedCoupon && (
-              <div className="applied-coupon-pill">
-                <span>🏷️ {appliedCoupon.code} ({appliedCoupon.label})</span>
+              <div className="applied-coupon-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Tag size={12} />
+                <span>{appliedCoupon.code} ({appliedCoupon.label})</span>
                 <button
                   onClick={removeCoupon}
-                  style={{ color: '#EF4444', fontWeight: 'bold', cursor: 'pointer', background: 'none', border: 'none' }}
+                  style={{ color: '#EF4444', fontWeight: 'bold', cursor: 'pointer', background: 'none', border: 'none', display: 'inline-flex', alignItems: 'center' }}
+                  title="Remove coupon"
                 >
-                  ✕
+                  <X size={13} />
                 </button>
               </div>
             )}

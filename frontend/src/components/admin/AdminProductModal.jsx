@@ -14,8 +14,7 @@ import {
   Check,
   Trash2,
   Save,
-  ArrowLeft,
-  Image as ImageIcon
+  ArrowLeft
 } from 'lucide-react';
 import { CATEGORIES_METADATA, DEFAULT_FILAMENT_COLORS } from '../../data/productsData';
 import { ProductImage } from '../../data/productImages';
@@ -723,7 +722,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
               </div>
 
               {/* Main Content Area Grid: Input Controls + Live Preview */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: '16px', alignItems: 'center' }}>
+              <div className="admin-product-image-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: '16px', alignItems: 'center' }}>
                 <div>
                   {/* TAB 1: FILE UPLOAD (LOCAL DEVICE / PHONE / PC) */}
                   {imageSourceTab === 'file' && (
@@ -1002,7 +1001,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
               />
             </div>
 
-            {/* 🎨 Color Variants & Dedicated Images Manager */}
+            {/* Color Variants & Dedicated Images Manager */}
             <div
               className="admin-form-group admin-form-full"
               style={{

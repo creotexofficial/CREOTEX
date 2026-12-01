@@ -4,6 +4,171 @@
 
 export const INITIAL_ORDERS = [
   {
+    id: "ORD-9485",
+    customer: {
+      name: "Vikramaditya Rathore",
+      email: "vikram.robotics@iitd.ac.in",
+      phone: "+91 98101 24590",
+      address: "Dept of Mechanical Engineering, IIT Delhi, Hauz Khas",
+      city: "New Delhi",
+      state: "Delhi",
+      pincode: "110016"
+    },
+    items: [
+      {
+        id: "custom-3d-9485",
+        name: "Custom 3D Print: PG36_Planetary_Motor_Mount.stl",
+        price: 680,
+        quantity: 2,
+        sku: "3DP-PETG-CF-BLK-8821",
+        image: "filament-hyper-pla",
+        category: "custom-3d-print",
+        customConfig: {
+          fileName: "PG36_Planetary_Motor_Mount.stl",
+          serverFileName: "PG36_Planetary_Motor_Mount.stl",
+          fileUrl: "/uploads/cad/PG36_Planetary_Motor_Mount.stl",
+          downloadUrl: "/api/uploads/download/PG36_Planetary_Motor_Mount.stl",
+          fileSize: "420.0 KB",
+          fileType: "3d",
+          material: "Tough PETG-CF (Carbon Fiber)",
+          materialRate: "₹4.5/g",
+          color: "Onyx Black",
+          colorHex: "#1F2937",
+          infill: "40% (Gyroid)",
+          wallCount: "4 Walls (~1.6mm shell)",
+          resolution: "0.16mm (Fine)",
+          dimensions: "55 × 48 × 32 mm",
+          scale: "100%",
+          weight: "38g",
+          customPrice: 680,
+          rushDispatch: false,
+          notes: "Print with 100% infill around motor collar mounting holes for high torque load."
+        }
+      }
+    ],
+    subtotal: 1360,
+    discount: 0,
+    shipping: 0,
+    tax: 244.8,
+    totalAmount: 1604.8,
+    couponApplied: null,
+    paymentMethod: "UPI (Verified)",
+    paymentStatus: "Paid",
+    orderStatus: "Processing",
+    date: "2026-08-25 11:30",
+    trackingNumber: "BLUEDART-8829104"
+  },
+  {
+    id: "ORD-9484",
+    customer: {
+      name: "Kavita Nambiar",
+      email: "kavita.maker@spacelab.in",
+      phone: "+91 94471 88320",
+      address: "Maker Lab, Technopark Campus, Karyavattom",
+      city: "Thiruvananthapuram",
+      state: "Kerala",
+      pincode: "695581"
+    },
+    items: [
+      {
+        id: "custom-3d-9484",
+        name: "Custom 3D Print: OmniWheel_Coupler_Hub.step",
+        price: 1250,
+        quantity: 4,
+        sku: "3DP-PACF-GRY-9941",
+        image: "filament-hyper-pla",
+        category: "custom-3d-print",
+        customConfig: {
+          fileName: "OmniWheel_Coupler_Hub.step",
+          serverFileName: "OmniWheel_Coupler_Hub.stl",
+          fileUrl: "/uploads/cad/OmniWheel_Coupler_Hub.stl",
+          downloadUrl: "/api/uploads/download/OmniWheel_Coupler_Hub.stl",
+          fileSize: "680.0 KB",
+          fileType: "3d",
+          material: "Aerospace PA-CF (Nylon Carbon)",
+          materialRate: "₹6.8/g",
+          color: "Titanium Grey",
+          colorHex: "#64748B",
+          infill: "60% (Tri-Hexagon)",
+          wallCount: "5 Walls (~2.0mm shell)",
+          resolution: "0.12mm (Ultra Detail)",
+          dimensions: "68 × 68 × 24 mm",
+          scale: "100%",
+          weight: "52g",
+          customPrice: 1250,
+          rushDispatch: true,
+          notes: "Critical tolerance: Inner hex bore must fit 12mm shaft snugly."
+        }
+      }
+    ],
+    subtotal: 5000,
+    discount: 500,
+    shipping: 0,
+    tax: 810,
+    totalAmount: 5310,
+    couponApplied: "ROBO10",
+    paymentMethod: "Credit Card (Visa)",
+    paymentStatus: "Paid",
+    orderStatus: "Shipped",
+    date: "2026-08-24 16:45",
+    trackingNumber: "DELHIVERY-9938102"
+  },
+  {
+    id: "ORD-9483",
+    customer: {
+      name: "Sameer Joshi",
+      email: "sameer.j@pune-robotics.org",
+      phone: "+91 98231 66540",
+      address: "Plot 18, Electronic Sadan II, MIDC Bhosari",
+      city: "Pune",
+      state: "Maharashtra",
+      pincode: "411026"
+    },
+    items: [
+      {
+        id: "custom-3d-9483",
+        name: "Custom 3D Print: Robotics_Chassis_Bracket.stl",
+        price: 490,
+        quantity: 2,
+        sku: "3DP-PLA-ORG-7712",
+        image: "filament-hyper-pla",
+        category: "custom-3d-print",
+        customConfig: {
+          fileName: "Robotics_Chassis_Bracket.stl",
+          serverFileName: "Robotics_Chassis_Bracket.stl",
+          fileUrl: "/uploads/cad/Robotics_Chassis_Bracket.stl",
+          downloadUrl: "/api/uploads/download/Robotics_Chassis_Bracket.stl",
+          fileSize: "310.5 KB",
+          fileType: "3d",
+          material: "High-Speed PLA+",
+          materialRate: "₹3.5/g",
+          color: "Creotex Signal Orange",
+          colorHex: "#F97316",
+          infill: "30% (Gyroid)",
+          wallCount: "3 Walls (~1.2mm shell)",
+          resolution: "0.20mm (Standard)",
+          dimensions: "75 × 35 × 20 mm",
+          scale: "100%",
+          weight: "26g",
+          customPrice: 490,
+          rushDispatch: false,
+          notes: "Cash on delivery order. Deliver to security gate."
+        }
+      }
+    ],
+    subtotal: 980,
+    discount: 0,
+    shipping: 79,
+    tax: 190.62,
+    totalAmount: 1249.62,
+    couponApplied: null,
+    paymentMethod: "Cash on Delivery (COD)",
+    paymentStatus: "Pending",
+    orderStatus: "Pending",
+    date: "2026-08-24 09:15",
+    trackingNumber: "BLUEDART-8819034"
+  },
+  {
     id: "ORD-9482",
     customer: {
       name: "Aarav Sharma",
@@ -278,116 +443,12 @@ export const INITIAL_SETTINGS = {
   freeShippingThreshold: 999,
   standardShippingCost: 79,
   currencySymbol: "₹",
-  announcementBanner: "⚡ Free Express Shipping on all 3D Filament Spools & Print Orders over ₹999 across India!",
+  announcementBanner: "Free Express Shipping on all 3D Filament Spools & Print Orders over ₹999 across India!",
   bannerActive: true,
   maintenanceMode: false
 };
 
-export const INITIAL_USERS = [
-  {
-    id: "usr-admin-01",
-    name: "Root Administrator",
-    email: "admin@creotex.in",
-    password: "Admin@123",
-    role: "super_admin",
-    tier: "Super Admin",
-    phone: "+91 80 4912 8800",
-    city: "Bengaluru",
-    status: "Active",
-    joinedDate: "2024-01-01",
-    lastLogin: "2026-08-29 14:15"
-  },
-  {
-    id: "usr-admin-02",
-    name: "Vikram Sarabhai Lab Ops",
-    email: "ops@creotex.in",
-    password: "admin456",
-    role: "super_admin",
-    tier: "Super Admin",
-    phone: "+91 80 4912 8801",
-    city: "Hyderabad",
-    status: "Active",
-    joinedDate: "2024-06-15",
-    lastLogin: "2026-08-28 11:30"
-  },
-  {
-    id: "usr-maker-01",
-    name: "Aarav Sharma",
-    email: "aarav.robo@iitb.ac.in",
-    password: "maker123",
-    role: "customer",
-    tier: "Maker Pro",
-    phone: "+91 98765 43210",
-    city: "Mumbai",
-    status: "Active",
-    joinedDate: "2025-09-15",
-    lastLogin: "2026-08-29 10:20"
-  },
-  {
-    id: "usr-maker-02",
-    name: "Priya Sundaram",
-    email: "priya.maker@gmail.com",
-    password: "maker123",
-    role: "customer",
-    tier: "Enterprise Lab",
-    phone: "+91 98451 22910",
-    city: "Bengaluru",
-    status: "Active",
-    joinedDate: "2025-06-20",
-    lastLogin: "2026-08-27 18:45"
-  },
-  {
-    id: "usr-maker-03",
-    name: "Rohan Patel",
-    email: "rohan.patel@bvmengineering.ac.in",
-    password: "rohan#2026",
-    role: "customer",
-    tier: "Student Maker",
-    phone: "+91 97123 55432",
-    city: "Anand",
-    status: "Active",
-    joinedDate: "2026-01-10",
-    lastLogin: "2026-08-25 09:12"
-  },
-  {
-    id: "usr-maker-04",
-    name: "Ananya Deshmukh",
-    email: "ananya.d@techlab.org",
-    password: "ananya@robo",
-    role: "customer",
-    tier: "Maker Pro",
-    phone: "+91 98220 99881",
-    city: "Pune",
-    status: "Active",
-    joinedDate: "2025-11-04",
-    lastLogin: "2026-08-26 16:30"
-  },
-  {
-    id: "usr-maker-05",
-    name: "Dr. K. Senthil",
-    email: "senthil.k@mitindia.edu",
-    password: "mit#aero2026",
-    role: "customer",
-    tier: "Enterprise Lab",
-    phone: "+91 94441 33445",
-    city: "Chennai",
-    status: "Active",
-    joinedDate: "2025-04-18",
-    lastLogin: "2026-08-28 20:05"
-  },
-  {
-    id: "usr-maker-06",
-    name: "Tanmay Bhasin",
-    email: "tanmay.b@delhirobo.org",
-    password: "drone#maker9",
-    role: "customer",
-    tier: "Hobbyist",
-    phone: "+91 98112 00412",
-    city: "Delhi",
-    status: "Suspended",
-    joinedDate: "2026-02-14",
-    lastLogin: "2026-07-30 14:00"
-  }
-];
+// Real users and credentials are stored & verified exclusively on the backend database.
+export const INITIAL_USERS = [];
 
 

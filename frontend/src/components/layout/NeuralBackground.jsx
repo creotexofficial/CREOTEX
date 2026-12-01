@@ -21,8 +21,8 @@ export const NeuralBackground = React.memo(() => {
     resize();
     window.addEventListener('resize', resize, { passive: true });
 
-    // High Density Optimized Particle System
-    const particleCount = Math.min(120, Math.max(70, Math.floor(window.innerWidth / 14)));
+    // Optimized Particle System (capped for smooth scrolling & low GPU load)
+    const particleCount = Math.min(40, Math.max(20, Math.floor(window.innerWidth / 36)));
 
     const darkColors = [
       'rgba(249, 115, 22, ',   // Neon Orange
@@ -154,6 +154,23 @@ export const NeuralBackground = React.memo(() => {
 
     render();
 
+    const isFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+    let scrollResumeTimer = null;
+
+    const handleScroll = () => {
+      if (!isPaused) {
+        isPaused = true;
+        cancelAnimationFrame(animationFrameId);
+      }
+      if (scrollResumeTimer) clearTimeout(scrollResumeTimer);
+      scrollResumeTimer = setTimeout(() => {
+        if (!document.hidden) {
+          isPaused = false;
+          render();
+        }
+      }, 180);
+    };
+
     const handleMouseMove = (e) => {
       mousePos.current = { x: e.clientX, y: e.clientY };
     };
@@ -172,14 +189,21 @@ export const NeuralBackground = React.memo(() => {
       }
     };
 
-    window.addEventListener('mousemove', handleMouseMove, { passive: true });
-    window.addEventListener('mouseleave', handleMouseLeave, { passive: true });
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    if (isFinePointer) {
+      window.addEventListener('mousemove', handleMouseMove, { passive: true });
+      window.addEventListener('mouseleave', handleMouseLeave, { passive: true });
+    }
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
+      if (scrollResumeTimer) clearTimeout(scrollResumeTimer);
       window.removeEventListener('resize', resize);
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseleave', handleMouseLeave);
+      window.removeEventListener('scroll', handleScroll);
+      if (isFinePointer) {
+        window.removeEventListener('mousemove', handleMouseMove);
+        window.removeEventListener('mouseleave', handleMouseLeave);
+      }
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       cancelAnimationFrame(animationFrameId);
     };
@@ -191,9 +215,7 @@ export const NeuralBackground = React.memo(() => {
       inset: 0,
       pointerEvents: 'none',
       zIndex: 0,
-      overflow: 'hidden',
-      transform: 'translateZ(0)',
-      willChange: 'transform'
+      overflow: 'hidden'
     }}>
       {/* Particle Canvas */}
       <canvas
@@ -214,36 +236,6 @@ export const NeuralBackground = React.memo(() => {
           : `linear-gradient(to right, rgba(234, 88, 12, 0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(234, 88, 12, 0.04) 1px, transparent 1px)`,
         backgroundSize: '40px 40px',
         opacity: isDark ? 0.75 : 0.6,
-        pointerEvents: 'none'
-      }} />
-
-      {/* Optimized Ambient Glow Energy Orbs */}
-      <div style={{
-        position: 'absolute',
-        top: '6%',
-        left: '12%',
-        width: '450px',
-        height: '450px',
-        borderRadius: '50%',
-        background: isDark
-          ? 'radial-gradient(circle, rgba(249, 115, 22, 0.16) 0%, transparent 70%)'
-          : 'radial-gradient(circle, rgba(249, 115, 22, 0.10) 0%, transparent 70%)',
-        filter: 'blur(65px)',
-        pointerEvents: 'none',
-        animation: 'pulseGlowOrange 6s infinite ease-in-out'
-      }} />
-
-      <div style={{
-        position: 'absolute',
-        top: '50%',
-        right: '8%',
-        width: '450px',
-        height: '450px',
-        borderRadius: '50%',
-        background: isDark
-          ? 'radial-gradient(circle, rgba(56, 189, 248, 0.12) 0%, transparent 70%)'
-          : 'radial-gradient(circle, rgba(2, 132, 199, 0.08) 0%, transparent 70%)',
-        filter: 'blur(70px)',
         pointerEvents: 'none'
       }} />
     </div>

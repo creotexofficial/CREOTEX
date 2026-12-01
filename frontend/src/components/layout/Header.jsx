@@ -14,14 +14,12 @@ export const Header = () => {
     openQuickView,
     searchQuery,
     setSearchQuery,
-    currentCategory,
     setCurrentCategory,
     setCurrentTag,
     currentUser,
     openAuthModal,
     navigateToHome,
-    navigateToCustom3DPrint,
-    currentView
+    navigateToCustom3DPrint
   } = useCart();
 
   const [searchCat, setSearchCat] = useState("all");
@@ -81,10 +79,10 @@ export const Header = () => {
                 value={searchCat}
                 onChange={(e) => setSearchCat(e.target.value)}
               >
-                <option value="all">All 3D Sections</option>
-                <option value="filaments">🧵 3D Filament Spool</option>
-                <option value="3d-products">📦 3D Print Product</option>
-                <option value="custom-3d-print">🖨️ Custom 3D Print</option>
+                <option value="all">All 3D Categories</option>
+                <option value="filaments">3D Filament Spools</option>
+                <option value="3d-products">3D Print Products</option>
+                <option value="custom-3d-print">Custom 3D Printing</option>
               </select>
               <input
                 type="text"
@@ -168,8 +166,8 @@ export const Header = () => {
 
           {/* Header Actions */}
           <div className="header-actions">
-            {/* User Account / Sign In Action (Root Admin button removed from storefront navbar) */}
-            {currentUser && currentUser.role !== 'super_admin' ? (
+            {/* User Account / Sign In Action */}
+            {currentUser ? (
               <button
                 className="header-action-btn user-account-btn"
                 onClick={() => openAuthModal('profile')}
@@ -206,8 +204,8 @@ export const Header = () => {
               <button
                 className="header-action-btn signin-btn"
                 onClick={() => openAuthModal('login')}
-                aria-label="Sign in or register account"
-                title="Sign In / Register"
+                aria-label="Login or Signup"
+                title="Login / Signup"
                 style={{
                   background: 'rgba(255, 255, 255, 0.04)',
                   border: '1px solid var(--border-color)'
@@ -217,7 +215,7 @@ export const Header = () => {
                   <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                   <circle cx="12" cy="7" r="4"></circle>
                 </svg>
-                <span>Sign In</span>
+                <span>Login</span>
               </button>
             )}
 

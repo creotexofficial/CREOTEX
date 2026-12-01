@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Home, Settings } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { Header } from '../layout/Header';
 import { MegaNav } from '../layout/MegaNav';
@@ -48,7 +49,7 @@ export const Custom3DPrintPage = () => {
         <MegaNav />
 
         {/* Dedicated Page Main Content */}
-        <main id="main-content" style={{ minHeight: '85vh', padding: '24px 0 80px' }}>
+        <main id="main-content" className="custom-3d-page-main" style={{ minHeight: '85vh', padding: '24px 0 80px' }}>
           <div className="container">
             {/* Top Breadcrumb & Action Strip */}
             <div
@@ -69,11 +70,16 @@ export const Custom3DPrintPage = () => {
                   onClick={navigateToHome}
                   style={{ cursor: 'pointer', color: 'var(--text-secondary)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                 >
-                  🏠 Home
+                  <Home size={14} /> Home
                 </span>
                 <span>/</span>
-                <span style={{ color: '#F97316', fontWeight: '700' }}>
-                  🖨️ Custom 3D Printing Studio
+                <span style={{ color: '#F97316', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#F97316" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                    <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                    <line x1="12" y1="22.08" x2="12" y2="12" />
+                  </svg>
+                  Custom 3D Printing Studio
                 </span>
               </div>
 
@@ -100,7 +106,8 @@ export const Custom3DPrintPage = () => {
                       gap: '6px'
                     }}
                   >
-                    <span>⚙️ Admin Panel</span>
+                    <Settings size={14} />
+                    <span>Admin Panel</span>
                   </button>
                 )}
 
@@ -126,11 +133,11 @@ export const Custom3DPrintPage = () => {
               </div>
             </div>
 
-            {/* Core Interactive 3D Print Studio */}
-            <Custom3DPrintSection hideHeader={true} />
+            {/* Core Interactive 3D Print Studio (Complete Section with Header Banner) */}
+            <Custom3DPrintSection hideHeader={false} />
 
             {/* 4-Step Production Workflow Strip */}
-            <div style={{
+            <div className="custom-3d-workflow-card" style={{
               marginTop: '50px',
               padding: '36px 30px',
               background: 'var(--bg-card)',
@@ -147,7 +154,7 @@ export const Custom3DPrintPage = () => {
                 How Creotex Custom 3D Printing Works
               </h3>
 
-              <div style={{
+              <div className="custom-3d-workflow-grid" style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
                 gap: '20px'
@@ -277,6 +284,7 @@ export const Custom3DPrintPage = () => {
                     >
                       <button
                         type="button"
+                        className="custom-3d-faq-btn"
                         onClick={() => toggleFaq(idx)}
                         style={{
                           width: '100%',

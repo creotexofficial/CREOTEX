@@ -1,8 +1,9 @@
 import React from 'react';
+import { Star } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { ProductImage } from '../../data/productImages';
 
-export const ProductCard = React.memo(({ product, isDealCard = false }) => {
+export const ProductCard = React.memo(({ product }) => {
   const {
     addItem,
     toggleWishlist,
@@ -14,21 +15,7 @@ export const ProductCard = React.memo(({ product, isDealCard = false }) => {
 
   return (
     <div className="product-card" data-product-id={product.id}>
-      <div className="card-top-bar">
-        <div className="card-badges-stack">
-          {product.badge && (
-            <span
-              className={`badge-tag ${
-                product.isBestSeller ? 'badge-best' : product.isDeal ? 'badge-deal' : 'badge-spec'
-              }`}
-            >
-              {product.badge}
-            </span>
-          )}
-          {product.discount && (
-            <span className="badge-tag badge-deal">{product.discount}</span>
-          )}
-        </div>
+      <div className="card-top-bar" style={{ justifyContent: 'flex-end' }}>
         <div className="card-quick-actions">
           <button
             className={`card-action-btn btn-wishlist-toggle ${isWish ? 'active-wishlist' : ''}`}
@@ -75,9 +62,12 @@ export const ProductCard = React.memo(({ product, isDealCard = false }) => {
         </h4>
 
         <div className="product-card-rating">
-          <span className="stars-row" aria-label={`Rated ${product.rating} out of 5 stars`}>★★★★★</span>
+          <span className="stars-row" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }} aria-label={`Rated ${product.rating} out of 5 stars`}>
+            <Star size={13} fill="#F59E0B" color="#F59E0B" />
+            <span className="rating-score">{product.rating}</span>
+          </span>
           <span className="review-count">
-            ({product.rating} • {product.reviewsCount} reviews)
+            ({product.reviewsCount} reviews)
           </span>
         </div>
 

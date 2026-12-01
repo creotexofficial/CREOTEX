@@ -7,17 +7,18 @@ import {
   updateOrderStatus,
   deleteOrder
 } from '../controllers/orderController.js';
-import { protect, adminOnly } from '../middleware/authMiddleware.js';
+import { protect, optionalProtect, adminOnly } from '../middleware/authMiddleware.js';
+import { orderLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
-router.post('/', createOrder);
+router.post('/', orderLimiter, optionalProtect, createOrder);
 router.get('/my-orders', protect, getMyOrders);
 router.get('/', protect, adminOnly, getAllOrders);
 
 router
   .route('/:id')
-  .get(getOrderById)
+  .get(protect, getOrderById)
   .delete(protect, adminOnly, deleteOrder);
 
 router.put('/:id/status', protect, adminOnly, updateOrderStatus);
