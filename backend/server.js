@@ -54,25 +54,28 @@ app.use(compression());
 const configuredOrigins = [
   ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : []),
   ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : []),
+  'https://creotex.shop',
+  'https://www.creotex.shop',
   'https://creotex.in',
   'https://www.creotex.in',
   'http://localhost:5173',
   'http://127.0.0.1:5173'
 ]
-  .map((o) => o.trim().replace(/\/+$/, ''))
+  .map((o) => o.trim().replace(/^["']|["']$/g, '').replace(/\/+$/, ''))
   .filter(Boolean);
 
 const isProd = process.env.NODE_ENV === 'production';
 
-app.use(cors({
+const corsOptions = {
   origin: (origin, callback) => {
     if (!origin) {
       return callback(null, true);
     }
     const cleanOrigin = origin.replace(/\/+$/, '');
-    const isCreotexHosted = /^https:\/\/creotex[a-z0-9-]*\.(onrender\.com|vercel\.app)$/i.test(cleanOrigin);
+    const isCreotexDomain = /^https:\/\/([a-z0-9-]+\.)?creotex\.(shop|in|com)$/i.test(cleanOrigin);
+    const isCreotexHosted = /^https:\/\/creotex[a-z0-9-]*\.(onrender\.com|vercel\.app|netlify\.app)$/i.test(cleanOrigin);
     const isLocalOrigin = !isProd && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
-    if (configuredOrigins.includes(cleanOrigin) || isCreotexHosted || isLocalOrigin) {
+    if (configuredOrigins.includes(cleanOrigin) || isCreotexDomain || isCreotexHosted || isLocalOrigin) {
       return callback(null, true);
     }
     return callback(new Error(`CORS policy blocked origin: ${origin}`), false);
@@ -80,7 +83,10 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
-}));
+};
+
+app.use(cors(corsOptions));
+app.options('*', cors(corsOptions));
 
 // Global API Rate Limiter
 app.use('/api', apiLimiter);
