@@ -14,7 +14,7 @@ let currentBaseUrl = (() => {
   return (
     import.meta?.env?.VITE_API_BASE_URL ||
     import.meta?.env?.VITE_API_URL ||
-    'https://creotex-backend.onrender.com/api'
+    'https://creotex-backend-ogvh.onrender.com/api'
   ).replace(/\/+$/, '');
 })();
 
@@ -64,7 +64,7 @@ const request = async (endpoint, options = {}) => {
       // If local server unreachable on localhost, fallback to live Render backend
       if (isLocalhost && !endpoint.includes('health')) {
         console.warn('Local API unreachable, failing over to Render cloud backend...');
-        currentBaseUrl = 'https://creotex-backend.onrender.com/api';
+        currentBaseUrl = 'https://creotex-backend-ogvh.onrender.com/api';
         response = await fetchWithTimeout(`${currentBaseUrl}${endpoint}`, config, 10000);
       } else {
         throw fetchErr;

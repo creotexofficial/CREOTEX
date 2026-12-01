@@ -189,7 +189,7 @@ CLIENT_URL=http://localhost:3000
 
 ```env
 # Backend API Base URL
-VITE_API_BASE_URL=https://creotex-backend.onrender.com/api
+VITE_API_BASE_URL=https://creotex-backend-ogvh.onrender.com/api
 
 # Local Backend Override for Development
 VITE_API_LOCAL_URL=http://localhost:5000/api
