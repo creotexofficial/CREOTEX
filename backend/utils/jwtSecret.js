@@ -1,33 +1,28 @@
 import crypto from 'crypto';
 
-let ephemeralDevSecret = null;
+let ephemeralRuntimeSecret = null;
 
 /**
  * Resolve JWT signing/verification secret securely.
- * Never falls back to a hardcoded static string.
+ * Uses process.env.JWT_SECRET when configured (16+ chars).
+ * If missing in environment, generates a cryptographically random 256-bit runtime key
+ * instead of crashing startup or falling back to a predictable hardcoded string.
  */
 export function getJwtSecret() {
   const envSecret = process.env.JWT_SECRET?.trim();
-  const isProd = process.env.NODE_ENV === 'production';
 
   if (envSecret && envSecret.length >= 16) {
     return envSecret;
   }
 
-  if (isProd) {
-    throw new Error(
-      'FATAL SECURITY ERROR: JWT_SECRET environment variable must be set (minimum 16 characters) in production.'
-    );
-  }
-
-  if (!ephemeralDevSecret) {
-    ephemeralDevSecret = crypto.randomBytes(32).toString('hex');
+  if (!ephemeralRuntimeSecret) {
+    ephemeralRuntimeSecret = crypto.randomBytes(32).toString('hex');
     console.warn(
-      '[Security Warning] JWT_SECRET is missing or too short in development. Using an ephemeral runtime secret.'
+      '[Security Warning] JWT_SECRET is missing or shorter than 16 characters. Using a cryptographically random runtime secret (set JWT_SECRET in Render Environment Variables to persist sessions across restarts).'
     );
   }
 
-  return ephemeralDevSecret;
+  return ephemeralRuntimeSecret;
 }
 
 export default getJwtSecret;

@@ -37,7 +37,7 @@ dotenv.config();
 dotenv.config({ path: path.join(__dirname, '.env') });
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
-// Validate JWT secret early (fails fast in production if unset/weak)
+// Initialize JWT secret early
 getJwtSecret();
 
 // Initialize Express App
@@ -54,6 +54,8 @@ app.use(compression());
 const configuredOrigins = [
   ...(process.env.CLIENT_URL ? process.env.CLIENT_URL.split(',') : []),
   ...(process.env.CORS_ORIGINS ? process.env.CORS_ORIGINS.split(',') : []),
+  'https://creotex.in',
+  'https://www.creotex.in',
   'http://localhost:5173',
   'http://127.0.0.1:5173'
 ]
@@ -68,8 +70,9 @@ app.use(cors({
       return callback(null, true);
     }
     const cleanOrigin = origin.replace(/\/+$/, '');
+    const isCreotexHosted = /^https:\/\/creotex[a-z0-9-]*\.(onrender\.com|vercel\.app)$/i.test(cleanOrigin);
     const isLocalOrigin = !isProd && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
-    if (configuredOrigins.includes(cleanOrigin) || isLocalOrigin) {
+    if (configuredOrigins.includes(cleanOrigin) || isCreotexHosted || isLocalOrigin) {
       return callback(null, true);
     }
     return callback(new Error(`CORS policy blocked origin: ${origin}`), false);
