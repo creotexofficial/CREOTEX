@@ -3,19 +3,22 @@
  * Configured to communicate with the Node.js Express backend (Render / Production / Local)
  */
 
+const RENDER_API_URL = 'https://creotex-backend-ogvh.onrender.com/api';
+const REMOTE_API_URL = (
+  import.meta?.env?.VITE_API_BASE_URL ||
+  import.meta?.env?.VITE_API_URL ||
+  RENDER_API_URL
+).replace(/\/+$/, '');
+
 // CreotexShop API Client Service
 let currentBaseUrl = (() => {
   if (typeof window !== 'undefined') {
     const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     if (isLocalhost) {
-      return import.meta?.env?.VITE_API_LOCAL_URL || 'http://localhost:5000/api';
+      return (import.meta?.env?.VITE_API_LOCAL_URL || 'http://localhost:5000/api').replace(/\/+$/, '');
     }
   }
-  return (
-    import.meta?.env?.VITE_API_BASE_URL ||
-    import.meta?.env?.VITE_API_URL ||
-    'https://creotex-backend-ogvh.onrender.com/api'
-  ).replace(/\/+$/, '');
+  return REMOTE_API_URL;
 })();
 
 /**
@@ -55,17 +58,25 @@ const request = async (endpoint, options = {}) => {
 
   try {
     let response;
-    const isLocalhost = currentBaseUrl.includes('localhost:5000');
-    const isGet = !config.method || config.method.toUpperCase() === 'GET';
-    const initialTimeout = isLocalhost && isGet ? 2500 : 10000;
+    const isLocalhostApi = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(currentBaseUrl);
+    const initialTimeout = isLocalhostApi ? 15000 : 35000;
     try {
       response = await fetchWithTimeout(`${currentBaseUrl}${endpoint}`, config, initialTimeout);
     } catch (fetchErr) {
-      // If local server unreachable on localhost, fallback to live Render backend
-      if (isLocalhost && !endpoint.includes('health')) {
-        console.warn('Local API unreachable, failing over to Render cloud backend...');
-        currentBaseUrl = 'https://creotex-backend-ogvh.onrender.com/api';
-        response = await fetchWithTimeout(`${currentBaseUrl}${endpoint}`, config, 10000);
+      // Only fail over when local backend is actually unreachable (network error, not timeout abort)
+      const isNetworkFailure = fetchErr?.name !== 'AbortError';
+      if (isLocalhostApi && isNetworkFailure && !endpoint.includes('health') && REMOTE_API_URL !== currentBaseUrl) {
+        console.warn('Local API unreachable, attempting remote cloud backend...');
+        try {
+          response = await fetchWithTimeout(`${REMOTE_API_URL}${endpoint}`, config, 35000);
+          currentBaseUrl = REMOTE_API_URL;
+        } catch (remoteErr) {
+          throw new Error(
+            `Unable to connect to local backend (${currentBaseUrl}) or cloud API. Please ensure the backend server is running.`
+          );
+        }
+      } else if (fetchErr?.name === 'AbortError') {
+        throw new Error('Request timed out while waiting for server response. Please try again.');
       } else {
         throw fetchErr;
       }
@@ -83,6 +94,24 @@ const request = async (endpoint, options = {}) => {
       error.status = response.status;
       error.data = data;
       throw error;
+    }
+
+    // Invalidate session caches only when mutating API calls succeed
+    const method = (options.method || 'GET').toUpperCase();
+    if (method !== 'GET' && typeof sessionStorage !== 'undefined') {
+      try {
+        if (endpoint.startsWith('/products') || endpoint.startsWith('/settings') || endpoint.startsWith('/media')) {
+          sessionStorage.removeItem('creotex_storefront_cache_ts');
+        }
+        if (
+          endpoint.startsWith('/orders') ||
+          endpoint.startsWith('/customers') ||
+          endpoint.startsWith('/auth/users') ||
+          endpoint.startsWith('/coupons')
+        ) {
+          sessionStorage.removeItem('creotex_admin_cache_ts');
+        }
+      } catch {}
     }
 
     return data;
@@ -115,6 +144,11 @@ export const api = {
         body: JSON.stringify(profileData)
       }),
     getAllUsers: () => request('/auth/users'),
+    createUser: (userData) =>
+      request('/auth/users', {
+        method: 'POST',
+        body: JSON.stringify(userData)
+      }),
     updateUser: (id, userData) =>
       request(`/auth/users/${id}`, {
         method: 'PUT',
@@ -225,33 +259,6 @@ export const api = {
       })
   },
 
-  // Datasheets
-  datasheets: {
-    getAll: (params = {}) => {
-      const query = new URLSearchParams(params).toString();
-      return request(`/datasheets${query ? `?${query}` : ''}`);
-    },
-    getById: (id) => request(`/datasheets/${id}`),
-    trackDownload: (id) =>
-      request(`/datasheets/${id}/download`, {
-        method: 'POST'
-      }),
-    create: (datasheetData) =>
-      request('/datasheets', {
-        method: 'POST',
-        body: JSON.stringify(datasheetData)
-      }),
-    update: (id, datasheetData) =>
-      request(`/datasheets/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify(datasheetData)
-      }),
-    delete: (id) =>
-      request(`/datasheets/${id}`, {
-        method: 'DELETE'
-      })
-  },
-
   // Store Settings
   settings: {
     get: () => request('/settings'),
@@ -286,29 +293,22 @@ export const api = {
       })
   },
 
-  // Competition Robot Builder
-  robotBuilder: {
-    get: () => request('/robot-builder'),
-    updatePresets: (presets) =>
-      request('/robot-builder/presets', {
-        method: 'PUT',
-        body: JSON.stringify({ presets })
-      }),
-    updateSlots: (slots) =>
-      request('/robot-builder/slots', {
-        method: 'PUT',
-        body: JSON.stringify({ slots })
-      }),
-    updateSettings: (settings) =>
-      request('/robot-builder/settings', {
-        method: 'PUT',
-        body: JSON.stringify(settings)
-      })
-  },
-
-  // Analytics & Stats (Dashboard)
-  stats: {
-    getDashboard: () => request('/stats/dashboard')
+  // Hybrid OrcaSlicer Analysis (server .3mf metadata / optional CLI / fallback)
+  slicer: {
+    getStatus: () => request('/slicer/status'),
+    analyze: (file, params = {}) => {
+      const formData = new FormData();
+      formData.append('cadFile', file);
+      Object.entries(params).forEach(([key, val]) => {
+        if (val !== undefined && val !== null) {
+          formData.append(key, String(val));
+        }
+      });
+      return request('/slicer/analyze', {
+        method: 'POST',
+        body: formData
+      });
+    }
   },
 
   // 3D CAD & File Uploads (Storage & Download)

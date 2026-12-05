@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useCart } from '../../context/CartContext';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import {
   TicketPercent,
   Plus,
@@ -11,7 +12,10 @@ import {
 
 export const AdminCoupons = () => {
   const { coupons, addCoupon, deleteCoupon } = useCart();
+  const { requestGuardedAction } = useAdminUnsaved();
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
   const [formData, setFormData] = useState({
     code: '',
     type: 'percent', // 'percent' or 'flat'
@@ -20,14 +24,19 @@ export const AdminCoupons = () => {
     label: ''
   });
 
-  const couponList = Object.entries(coupons).map(([code, details]) => ({
+  const couponList = Object.entries(coupons || {}).map(([code, details]) => ({
     code,
     ...details
   }));
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!formData.code.trim()) return;
+  const handleSubmit = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (!formData.code.trim()) {
+      setFormError('Coupon code is required.');
+      return false;
+    }
+    setFormError('');
+    setIsSaving(true);
 
     const newCoupon = {
       label: formData.label || `${formData.type === 'percent' ? `${formData.value}% OFF` : `₹${formData.value} OFF`} Maker Discount`,
@@ -37,10 +46,28 @@ export const AdminCoupons = () => {
         : { flatDiscount: parseFloat(formData.value) })
     };
 
-    addCoupon(formData.code, newCoupon);
-    setIsModalOpen(false);
-    setFormData({ code: '', type: 'percent', value: 10, minOrder: 500, label: '' });
+    try {
+      await addCoupon(formData.code, newCoupon);
+      setIsModalOpen(false);
+      setFormData({ code: '', type: 'percent', value: 10, minOrder: 500, label: '' });
+      return true;
+    } catch (err) {
+      setFormError(err?.message || 'Failed to save coupon to database');
+      return false;
+    } finally {
+      setIsSaving(false);
+    }
   };
+
+  useAdminUnsavedGuard('coupon-modal', {
+    isDirty: Boolean(isModalOpen && (formData.code.trim() || formData.label.trim() || Number(formData.value) !== 10 || Number(formData.minOrder) !== 500 || formData.type !== 'percent')),
+    title: 'New Coupon Code',
+    onSave: () => handleSubmit(),
+    onDiscard: () => {
+      setIsModalOpen(false);
+      setFormData({ code: '', type: 'percent', value: 10, minOrder: 500, label: '' });
+    }
+  });
 
   return (
     <div className="admin-page-content">
@@ -126,19 +153,33 @@ export const AdminCoupons = () => {
 
       {/* New Coupon Modal */}
       {isModalOpen && (
-        <div className="admin-modal-overlay" onClick={() => setIsModalOpen(false)}>
+        <div className="admin-modal-overlay" onClick={() => requestGuardedAction(() => setIsModalOpen(false), 'coupon-modal')}>
           <div className="admin-modal-box" style={{ maxWidth: '520px' }} onClick={e => e.stopPropagation()}>
             <div className="admin-modal-header">
               <h3 className="admin-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <TicketPercent size={18} strokeWidth={2} style={{ color: 'var(--primary)' }} />
                 Create New Coupon Code
               </h3>
-              <button className="btn-table-icon" onClick={() => setIsModalOpen(false)} aria-label="Close">
+              <button className="btn-table-icon" onClick={() => requestGuardedAction(() => setIsModalOpen(false), 'coupon-modal')} aria-label="Close">
                 <X size={16} strokeWidth={2} />
               </button>
             </div>
 
             <form onSubmit={handleSubmit} className="admin-modal-body">
+              {formError && (
+                <div style={{
+                  marginBottom: '14px',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  background: 'rgba(239, 68, 68, 0.12)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  color: '#EF4444',
+                  fontSize: '0.82rem',
+                  fontWeight: 600
+                }}>
+                  {formError}
+                </div>
+              )}
               <div className="admin-form-grid">
                 <div className="admin-form-group admin-form-full">
                   <label className="admin-form-label">Coupon Code *</label>
@@ -202,10 +243,10 @@ export const AdminCoupons = () => {
               </div>
 
               <div className="admin-modal-footer" style={{ margin: '24px -24px -24px', padding: '16px 24px' }}>
-                <button type="button" className="admin-action-pill-btn" onClick={() => setIsModalOpen(false)}>Cancel</button>
-                <button type="submit" className="admin-action-pill-btn primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <button type="button" className="admin-action-pill-btn" onClick={() => requestGuardedAction(() => setIsModalOpen(false), 'coupon-modal')}>Cancel</button>
+                <button type="submit" disabled={isSaving} className="admin-action-pill-btn primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <Check size={15} strokeWidth={2.2} />
-                  Save &amp; Activate
+                  {isSaving ? 'Saving...' : 'Save & Activate'}
                 </button>
               </div>
             </form>

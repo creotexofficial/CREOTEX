@@ -56,11 +56,30 @@ router.post(
       throw new Error('No valid image URLs provided');
     }
 
-    const created = await MediaAsset.insertMany(sanitized);
+    // Deduplicate by exact URL within this batch and against existing MongoDB records
+    const seenUrls = new Set();
+    const uniqueBatch = [];
+    for (const item of sanitized) {
+      if (!seenUrls.has(item.url)) {
+        seenUrls.add(item.url);
+        uniqueBatch.push(item);
+      }
+    }
+
+    const existingAssets = await MediaAsset.find({
+      url: { $in: uniqueBatch.map((i) => i.url) }
+    }).lean();
+    const existingByUrl = new Map(existingAssets.map((a) => [a.url, a]));
+
+    const toInsert = uniqueBatch.filter((i) => !existingByUrl.has(i.url));
+    const inserted = toInsert.length > 0 ? await MediaAsset.insertMany(toInsert) : [];
+    const insertedByUrl = new Map(inserted.map((d) => [d.url, d]));
+
+    const result = uniqueBatch.map((i) => insertedByUrl.get(i.url) || existingByUrl.get(i.url));
     res.status(201).json({
       success: true,
-      count: created.length,
-      data: created
+      count: result.length,
+      data: result
     });
   })
 );

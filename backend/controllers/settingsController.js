@@ -5,7 +5,7 @@ import StoreSettings from '../models/StoreSettings.js';
 // @route   GET /api/settings
 // @access  Public
 export const getSettings = asyncHandler(async (req, res) => {
-  let settings = await StoreSettings.findOne();
+  let settings = await StoreSettings.findOne().lean();
 
   if (!settings) {
     settings = await StoreSettings.create({
@@ -23,6 +23,7 @@ export const getSettings = asyncHandler(async (req, res) => {
     });
   }
 
+  res.set('Cache-Control', 'public, max-age=0, must-revalidate');
   res.json({
     success: true,
     data: settings
@@ -43,8 +44,8 @@ export const updateSettings = asyncHandler(async (req, res) => {
     'storeName', 'storeTagline', 'contactEmail', 'supportPhone',
     'gstRate', 'freeShippingThreshold', 'standardShippingCost',
     'currencySymbol', 'announcementBanner', 'bannerActive', 'maintenanceMode',
-    'navbarCategories', 'heroSlides', 'heroSideBanners', 'filamentSubcategories',
-    'flashDealsSettings', 'filamentSectionSettings'
+    'navbarCategories', 'navbarSettings', 'heroSlides', 'heroSideBanners', 'filamentSubcategories',
+    'flashDealsSettings', 'filamentSectionSettings', 'custom3dStudioSettings'
   ];
 
   fields.forEach(f => {

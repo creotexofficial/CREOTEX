@@ -212,6 +212,56 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
   });
 });
 
+// @desc    Create a new user (Admin)
+// @route   POST /api/auth/users
+// @access  Private/Admin
+export const createUserByAdmin = asyncHandler(async (req, res) => {
+  const { name, email, password, phone, city, role, tier, status } = req.body;
+
+  if (!name || !email || !password) {
+    res.status(400);
+    throw new Error('Please provide name, email, and password (min 6 characters)');
+  }
+
+  const userExists = await User.findOne({ email: String(email).toLowerCase() });
+  if (userExists) {
+    res.status(400);
+    throw new Error('A user with this email address already exists');
+  }
+
+  const requestedRole = role || 'customer';
+  const allowedRoles = ['super_admin', 'admin', 'staff', 'customer'];
+  if (!allowedRoles.includes(requestedRole)) {
+    res.status(400);
+    throw new Error('Invalid user role');
+  }
+  if (requestedRole === 'super_admin' && req.user.role !== 'super_admin') {
+    res.status(403);
+    throw new Error('Only a Super Admin can create a Super Admin account');
+  }
+
+  const user = await User.create({
+    name: String(name).trim(),
+    email: String(email).toLowerCase().trim(),
+    password,
+    phone: phone || '',
+    city: city || '',
+    role: requestedRole,
+    tier: tier || 'Maker Pro',
+    status: status || 'Active'
+  });
+
+  const userObj = user.toObject();
+  delete userObj.password;
+  userObj.id = userObj._id ? userObj._id.toString() : '';
+
+  res.status(201).json({
+    success: true,
+    message: 'User created successfully',
+    data: userObj
+  });
+});
+
 // @desc    Get all users (Super Admin / Admin)
 // @route   GET /api/auth/users
 // @access  Private/Admin

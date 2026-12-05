@@ -13,11 +13,10 @@ import productRoutes from './routes/productRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
 import couponRoutes from './routes/couponRoutes.js';
 import customerRoutes from './routes/customerRoutes.js';
-import datasheetRoutes from './routes/datasheetRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
-import robotBuilderRoutes from './routes/robotBuilderRoutes.js';
 import statsRoutes from './routes/statsRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
+import slicerRoutes from './routes/slicerRoutes.js';
 import mediaRoutes from './routes/mediaRoutes.js';
 
 import path from 'path';
@@ -110,6 +109,22 @@ app.use(
   settingsRoutes
 );
 
+app.use(
+  '/api/products',
+  (req, res, next) => {
+    if (req.method === 'PUT' || req.method === 'POST') {
+      return protect(req, res, (err) => {
+        if (err) return next(err);
+        return adminOnly(req, res, (adminErr) => {
+          if (adminErr) return next(adminErr);
+          return express.json({ limit: '10mb' })(req, res, next);
+        });
+      });
+    }
+    return next();
+  }
+);
+
 // Standard Global Body Parsing Middleware (bounded to 2MB to prevent large-payload DoS)
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
@@ -138,11 +153,10 @@ app.get('/', (req, res) => {
       orders: '/api/orders',
       coupons: '/api/coupons',
       customers: '/api/customers',
-      datasheets: '/api/datasheets',
       settings: '/api/settings',
-      robotBuilder: '/api/robot-builder',
       stats: '/api/stats/dashboard',
-      uploads: '/api/uploads/cad'
+      uploads: '/api/uploads/cad',
+      slicer: '/api/slicer'
     }
   });
 });
@@ -163,10 +177,9 @@ app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
 app.use('/api/coupons', couponRoutes);
 app.use('/api/customers', customerRoutes);
-app.use('/api/datasheets', datasheetRoutes);
-app.use('/api/robot-builder', robotBuilderRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/uploads', uploadRoutes);
+app.use('/api/slicer', slicerRoutes);
 
 // Error Handling Middlewares
 app.use(notFound);

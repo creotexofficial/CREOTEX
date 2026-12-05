@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useCart } from '../../context/CartContext';
+import { useAdminUnsavedGuard } from './AdminUnsavedContext';
 import {
   Settings,
   Save,
@@ -22,6 +23,13 @@ export const AdminSettings = () => {
 
   const [formData, setFormData] = useState({ ...storeSettings });
 
+  useEffect(() => {
+    setFormData({ ...storeSettings });
+  }, [storeSettings]);
+
+  const savedSettingsJson = useMemo(() => JSON.stringify({ ...storeSettings }), [storeSettings]);
+  const isSettingsDirty = JSON.stringify(formData) !== savedSettingsJson;
+
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData(prev => ({
@@ -31,14 +39,22 @@ export const AdminSettings = () => {
   };
 
   const handleSave = (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     updateStoreSettings({
       ...formData,
       gstRate: parseFloat(formData.gstRate) || 18,
       freeShippingThreshold: parseFloat(formData.freeShippingThreshold) || 999,
       standardShippingCost: parseFloat(formData.standardShippingCost) || 79
     });
+    return true;
   };
+
+  useAdminUnsavedGuard('global-settings', {
+    isDirty: isSettingsDirty,
+    title: 'Global Store Settings',
+    onSave: handleSave,
+    onDiscard: () => setFormData({ ...storeSettings })
+  });
 
   const handleExportJSON = () => {
     const exportData = {

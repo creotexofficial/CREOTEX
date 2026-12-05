@@ -13,6 +13,7 @@ export const FilamentHubPage = () => {
   const {
     products,
     filamentSubcategories,
+    filamentSectionSettings,
     activeFilamentSubcategory,
     addItem,
     setCurrentView,
@@ -45,11 +46,46 @@ export const FilamentHubPage = () => {
     ? currentSubMeta.colors
     : DEFAULT_FILAMENT_COLORS;
 
+  // Dynamic Type & Net Weight options controlled from Admin Filament Hub
+  const fSettings = filamentSectionSettings || {};
+  const enabledTypeOptions = React.useMemo(() => {
+    const list = [];
+    if (fSettings.spoolTypeEnabled !== false) {
+      list.push({ id: 'spool', label: 'Filament with Spool', multiplier: 1, showNew: false });
+    }
+    if (fSettings.refillEnabled !== false) {
+      list.push({ id: 'refill', label: 'Refill', multiplier: 0.9, showNew: fSettings.refillNewBadge !== false });
+    }
+    if (Array.isArray(fSettings.customTypeOptions)) {
+      fSettings.customTypeOptions.forEach((opt) => {
+        if (opt && opt.label && opt.enabled !== false) {
+          list.push({
+            id: opt.id || opt.label,
+            label: opt.label,
+            multiplier: Number(opt.multiplier) > 0 ? Number(opt.multiplier) : 1,
+            showNew: Boolean(opt.showNew)
+          });
+        }
+      });
+    }
+    return list;
+  }, [fSettings.spoolTypeEnabled, fSettings.refillEnabled, fSettings.refillNewBadge, fSettings.customTypeOptions]);
+
+  const enabledWeightOptions = React.useMemo(() => {
+    const raw = Array.isArray(fSettings.netWeightOptions) && fSettings.netWeightOptions.length > 0
+      ? fSettings.netWeightOptions
+      : [
+          { id: '1kg', label: '1 kg', multiplier: 1, enabled: true },
+          { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true }
+        ];
+    return raw.filter((w) => w && w.label && w.enabled !== false);
+  }, [fSettings.netWeightOptions]);
+
   // State for interactive customizer
   const [selectedColor, setSelectedColor] = useState(availableColors[0] || { name: "Pitch Black", hex: "#111111", image: "/filaments/spool_black_dragon.jpg" });
   const [hoveredColor, setHoveredColor] = useState(null);
-  const [selectedType, setSelectedType] = useState("Filament with Spool"); // "Filament with Spool" | "Refill"
-  const [selectedWeight, setSelectedWeight] = useState("1 kg"); // "1 kg" | "3 kg"
+  const [selectedType, setSelectedType] = useState(enabledTypeOptions[0]?.label || "Filament with Spool");
+  const [selectedWeight, setSelectedWeight] = useState(enabledWeightOptions[0]?.label || "1 kg");
   const [quantity, setQuantity] = useState(1);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [showMoreDesc, setShowMoreDesc] = useState(false);
@@ -62,22 +98,31 @@ export const FilamentHubPage = () => {
     }
   }, [currentSubMeta.id, currentSubMeta.subCategoryKey, availableColors.length]);
 
-  // Dynamic price calculation
+  // Keep selectedType valid if Admin toggles buttons ON/OFF
+  useEffect(() => {
+    if (enabledTypeOptions.length > 0 && !enabledTypeOptions.some((t) => t.label === selectedType)) {
+      setSelectedType(enabledTypeOptions[0].label);
+    }
+  }, [enabledTypeOptions, selectedType]);
+
+  // Keep selectedWeight valid if Admin toggles weights ON/OFF
+  useEffect(() => {
+    if (enabledWeightOptions.length > 0 && !enabledWeightOptions.some((w) => w.label === selectedWeight)) {
+      setSelectedWeight(enabledWeightOptions[0].label);
+    }
+  }, [enabledWeightOptions, selectedWeight]);
+
+  // Dynamic price calculation using enabled Type & Net Weight multipliers
   const base1KgSpoolPrice = underlyingProduct.price || 999;
   const baseOriginalPrice = underlyingProduct.originalPrice || 1499;
 
-  let currentPrice = base1KgSpoolPrice;
-  let currentOriginalPrice = baseOriginalPrice;
+  const activeTypeMeta = enabledTypeOptions.find((t) => t.label === selectedType);
+  const activeWeightMeta = enabledWeightOptions.find((w) => w.label === selectedWeight);
+  const typeMultiplier = activeTypeMeta ? activeTypeMeta.multiplier : 1;
+  const weightMultiplier = activeWeightMeta ? activeWeightMeta.multiplier : 1;
 
-  if (selectedType === "Refill") {
-    currentPrice = Math.round(base1KgSpoolPrice * 0.9); // ₹100 / 10% discount for refill
-    currentOriginalPrice = Math.round(baseOriginalPrice * 0.9);
-  }
-
-  if (selectedWeight === "3 kg") {
-    currentPrice = Math.round(currentPrice * 2.7); // 3kg master spool
-    currentOriginalPrice = Math.round(currentOriginalPrice * 2.7);
-  }
+  const currentPrice = Math.round(Math.round(base1KgSpoolPrice * typeMultiplier) * weightMultiplier);
+  const currentOriginalPrice = Math.round(Math.round(baseOriginalPrice * typeMultiplier) * weightMultiplier);
 
   // Handle Add to Cart
   const handleAddToCart = () => {
@@ -169,8 +214,8 @@ export const FilamentHubPage = () => {
                   <div className="filament-spool-viewer-wrap">
                     <FilamentSpoolViewer
                       activeColor={selectedColor}
-                      selectedType={selectedType}
-                      selectedWeight={selectedWeight}
+                      availableColors={availableColors}
+                      onSelectColor={setSelectedColor}
                       materialName={currentSubMeta.displayName}
                     />
                   </div>
@@ -212,21 +257,6 @@ export const FilamentHubPage = () => {
                   {/* Title & Wishlist Star Button */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', marginBottom: '12px' }}>
                     <div>
-                      <span
-                        style={{
-                          fontSize: '11px',
-                          fontWeight: '800',
-                          padding: '3px 8px',
-                          borderRadius: '4px',
-                          background: `${currentSubMeta.badgeColor}1A`,
-                          color: currentSubMeta.badgeColor,
-                          border: `1px solid ${currentSubMeta.badgeColor}4D`,
-                          display: 'inline-block',
-                          marginBottom: '6px'
-                        }}
-                      >
-                        {currentSubMeta.badge}
-                      </span>
                       <h1
                         className="filament-title-h1"
                         style={{
@@ -300,104 +330,98 @@ export const FilamentHubPage = () => {
                     </button>
                   </div>
 
-                  {/* Type Selector: Filament with Spool vs Refill */}
-                  <div style={{ marginBottom: '20px' }}>
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '8px' }}>
-                      Type: <span style={{ fontWeight: '500', color: 'var(--text-secondary)' }}>{selectedType}</span>
-                    </div>
+                  {/* Type Selector (Controlled from Admin Panel) */}
+                  {enabledTypeOptions.length > 0 && (
+                    <div style={{ marginBottom: '20px' }}>
+                      <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '8px' }}>
+                        Type: <span style={{ fontWeight: '500', color: 'var(--text-secondary)' }}>{selectedType}</span>
+                      </div>
 
-                    <div className="filament-type-pills" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedType("Filament with Spool")}
-                        style={{
-                          background: selectedType === "Filament with Spool" ? "#0066CC" : "var(--bg-surface)",
-                          color: selectedType === "Filament with Spool" ? "#FFFFFF" : "var(--text-primary)",
-                          border: `1.5px solid ${selectedType === "Filament with Spool" ? "#0066CC" : "var(--border-color)"}`,
-                          borderRadius: '8px',
-                          padding: '9px 18px',
-                          fontSize: '13px',
-                          fontWeight: '700',
-                          cursor: 'pointer',
-                          transition: 'all 0.2s ease',
-                          boxShadow: selectedType === "Filament with Spool" ? "0 4px 12px rgba(0, 102, 204, 0.25)" : "none"
-                        }}
-                      >
-                        Filament with Spool
-                      </button>
-
-                      <div style={{ position: 'relative' }}>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedType("Refill")}
-                          style={{
-                            background: selectedType === "Refill" ? "#0066CC" : "var(--bg-surface)",
-                            color: selectedType === "Refill" ? "#FFFFFF" : "var(--text-primary)",
-                            border: `1.5px solid ${selectedType === "Refill" ? "#0066CC" : "var(--border-color)"}`,
-                            borderRadius: '8px',
-                            padding: '9px 18px',
-                            fontSize: '13px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s ease',
-                            boxShadow: selectedType === "Refill" ? "0 4px 12px rgba(0, 102, 204, 0.25)" : "none"
-                          }}
-                        >
-                          Refill
-                        </button>
-                        <span
-                          style={{
-                            position: 'absolute',
-                            top: '-8px',
-                            right: '-6px',
-                            background: '#EAB308',
-                            color: '#000000',
-                            fontSize: '9px',
-                            fontWeight: '900',
-                            padding: '1px 5px',
-                            borderRadius: '4px',
-                            letterSpacing: '0.5px'
-                          }}
-                        >
-                          NEW
-                        </span>
+                      <div className="filament-type-pills" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
+                        {enabledTypeOptions.map((opt) => {
+                          const isChosen = selectedType === opt.label;
+                          return (
+                            <div key={opt.id} style={{ position: 'relative' }}>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedType(opt.label)}
+                                style={{
+                                  background: isChosen ? "#0066CC" : "var(--bg-surface)",
+                                  color: isChosen ? "#FFFFFF" : "var(--text-primary)",
+                                  border: `1.5px solid ${isChosen ? "#0066CC" : "var(--border-color)"}`,
+                                  borderRadius: '8px',
+                                  padding: '9px 18px',
+                                  fontSize: '13px',
+                                  fontWeight: '700',
+                                  cursor: 'pointer',
+                                  transition: 'all 0.2s ease',
+                                  boxShadow: isChosen ? "0 4px 12px rgba(0, 102, 204, 0.25)" : "none"
+                                }}
+                              >
+                                {opt.label}
+                              </button>
+                              {opt.showNew && (
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    top: '-8px',
+                                    right: '-6px',
+                                    background: '#EAB308',
+                                    color: '#000000',
+                                    fontSize: '9px',
+                                    fontWeight: '900',
+                                    padding: '1px 5px',
+                                    borderRadius: '4px',
+                                    letterSpacing: '0.5px',
+                                    pointerEvents: 'none'
+                                  }}
+                                >
+                                  NEW
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  </div>
+                  )}
 
-                  {/* Net Weight: 1 kg vs 3 kg */}
-                  <div style={{ marginBottom: '22px' }}>
-                    <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '8px' }}>
-                      Net Weight: <span style={{ fontWeight: '500', color: 'var(--text-secondary)' }}>{selectedWeight}</span>
-                    </div>
+                  {/* Net Weight Selector (Controlled from Admin Panel) */}
+                  {enabledWeightOptions.length > 0 && (
+                    <div style={{ marginBottom: '22px' }}>
+                      <div style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '8px' }}>
+                        Net Weight: <span style={{ fontWeight: '500', color: 'var(--text-secondary)' }}>{selectedWeight}</span>
+                      </div>
 
-                    <div style={{ display: 'flex', gap: '10px' }}>
-                      {["1 kg", "3 kg"].map((wt) => {
-                        const isChosen = selectedWeight === wt;
-                        return (
-                          <button
-                            key={wt}
-                            type="button"
-                            onClick={() => setSelectedWeight(wt)}
-                            style={{
-                              background: isChosen ? "#0066CC" : "var(--bg-surface)",
-                              color: isChosen ? "#FFFFFF" : "var(--text-primary)",
-                              border: `1.5px solid ${isChosen ? "#0066CC" : "var(--border-color)"}`,
-                              borderRadius: '8px',
-                              padding: '8px 20px',
-                              fontSize: '13px',
-                              fontWeight: '700',
-                              cursor: 'pointer',
-                              transition: 'all 0.2s ease',
-                              boxShadow: isChosen ? "0 4px 12px rgba(0, 102, 204, 0.25)" : "none"
-                            }}
-                          >
-                            {wt}
-                          </button>
-                        );
-                      })}
+                      <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                        {enabledWeightOptions.map((wtObj) => {
+                          const wt = wtObj.label;
+                          const isChosen = selectedWeight === wt;
+                          return (
+                            <button
+                              key={wtObj.id || wt}
+                              type="button"
+                              onClick={() => setSelectedWeight(wt)}
+                              style={{
+                                background: isChosen ? "#0066CC" : "var(--bg-surface)",
+                                color: isChosen ? "#FFFFFF" : "var(--text-primary)",
+                                border: `1.5px solid ${isChosen ? "#0066CC" : "var(--border-color)"}`,
+                                borderRadius: '8px',
+                                padding: '8px 20px',
+                                fontSize: '13px',
+                                fontWeight: '700',
+                                cursor: 'pointer',
+                                transition: 'all 0.2s ease',
+                                boxShadow: isChosen ? "0 4px 12px rgba(0, 102, 204, 0.25)" : "none"
+                              }}
+                            >
+                              {wt}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   {/* Color Swatches Grid with Live Dynamic Label & Hover */}
                   <div style={{ marginBottom: '28px' }}>
@@ -502,7 +526,7 @@ export const FilamentHubPage = () => {
                     }}
                   >
                     {/* Price display */}
-                    <div className="filament-price-row" style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '14px' }}>
+                    <div className="filament-price-row" style={{ display: 'flex', alignItems: 'baseline', gap: '10px', marginBottom: '18px' }}>
                       <span style={{ fontSize: '28px', fontWeight: '900', color: 'var(--text-primary)' }}>
                         ₹{currentPrice.toLocaleString('en-IN')}
                       </span>
@@ -522,11 +546,6 @@ export const FilamentHubPage = () => {
                       >
                         {Math.round(((currentOriginalPrice - currentPrice) / currentOriginalPrice) * 100)}% OFF
                       </span>
-                    </div>
-
-                    <div style={{ fontSize: '12px', color: '#16A34A', fontWeight: '700', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span>●</span>
-                      <span>In Stock • Ships in 24 Hours with Vacuum Desiccant Sealed Packaging</span>
                     </div>
 
                     {/* Quantity & CTA buttons */}
@@ -613,34 +632,6 @@ export const FilamentHubPage = () => {
                       >
                         <ShoppingCart size={15} />
                         <span>Add to Cart</span>
-                      </button>
-
-                      {/* Direct Buy Now */}
-                      <button
-                        type="button"
-                        className="filament-buy-now-btn"
-                        onClick={() => {
-                          handleAddToCart();
-                        }}
-                        style={{
-                          background: 'linear-gradient(135deg, #EA580C, #C2410C)',
-                          color: '#FFFFFF',
-                          border: 'none',
-                          borderRadius: '8px',
-                          padding: '12px 24px',
-                          fontSize: '14px',
-                          fontWeight: '800',
-                          cursor: 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: '8px',
-                          boxShadow: '0 4px 16px rgba(234, 88, 12, 0.35)',
-                          transition: 'all 0.2s ease'
-                        }}
-                      >
-                        <Zap size={15} />
-                        <span>Buy Now</span>
                       </button>
                     </div>
 

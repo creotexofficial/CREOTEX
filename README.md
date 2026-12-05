@@ -118,6 +118,19 @@ The checkout and order processing pipelines have been hardened to distinguish be
 
 The Super Admin panel (`/super`) incorporates dedicated tabs in the Orders view without adding extraneous sidebar clutter:
 
+### Seeded Super Admin Login Credentials (`backend/data/seedUsers.js`)
+
+> [!NOTE]
+> Run `cd backend && npm run seed` to populate these accounts in MongoDB. Change default passwords before deploying to production.
+
+| Role | Name | Email / Login ID | Password |
+|---|---|---|---|
+| **Primary Super Admin** | Root Administrator | `admin@creotex.in` | `Admin@123` |
+| **Secondary Super Admin** | Vikram Sarabhai Lab Ops | `ops@creotex.in` | `admin456` |
+
+- **Admin Portal Route:** `/super` (or `#admin`)
+- **Security Note:** Authenticates live via `POST /api/auth/login` with strict 1-hour JWT expiration and 10-attempt lockout protection.
+
 ### Orders Page 2-View Segmented Tab System (`AdminOrders.jsx`)
 - **Tab 1: 🖨️ Custom 3D Print Orders (.STL / .STEP):**
   - Displays all custom manufacturing orders containing 3D CAD attachments in a streamlined 5-column layout with 100% width and zero horizontal scroll.
@@ -126,6 +139,10 @@ The Super Admin panel (`/super`) incorporates dedicated tabs in the Orders view 
   - **Direct In-Row 1-Click CAD Download:** A prominent **`[ ⬇ Download .STL / .STEP ]`** action button inside each row enables administrators to download CAD models with a single click.
 - **Tab 2: 📦 Products & Filament Orders:**
   - Displays standard orders containing 3D filament spools and finished printed products with clean 5-column layout and fast manifest inspection.
+
+### Custom 3D Studio & Safety Controls
+- **Custom 3D Studio Manager (`/super` → Custom 3D Studio):** Edit materials & ₹/g rates, pick **per-material filament colors**, lock OrcaSlicer options (Layer Height, Nozzle, Supports, Infill `0%–100%` at `1%` steps, Walls, Pattern), and set Rush / bulk discount tiers.
+- **Unsaved Changes Popup Guard:** Leaving any edited Admin section (Filaments, Custom 3D Studio, Banners, Products, Settings, etc.) asks **Save** or **Don't Save** before switching pages.
 
 ---
 
@@ -148,6 +165,8 @@ A transparent overview of completed implementations and tasks recommended prior 
 | **Orders** | Cash on Delivery (COD) Logic | ✅ Completed | COD orders accurately tagged `paymentMethod: 'COD'` and `paymentStatus: 'Pending'` |
 | **Orders** | Admin Orders 2-View Tabs | ✅ Completed | Filament & Product view vs Custom 3D Print view with in-row download buttons |
 | **Orders** | Realistic 3D Demo Orders | ✅ Completed | 3 pre-configured demo orders with `.stl` and `.step` attachments |
+| **3D Studio** | Per-Material Colors & `0–100%` Infill | ✅ Completed | Material-wise color lists, `1%` step infill slider + editable `%`, and Admin lock toggles |
+| **Admin UX** | Unsaved Changes Guard (`Save` / `Don't Save`) | ✅ Completed | Prevents accidental exit across Admin tabs and editors without saving or discarding |
 | **Production** | Live Payment Gateway | ⏳ Pending | Add live Razorpay / Cashfree / PhonePe API keys & webhook verification |
 | **Production** | Cloud Object Storage | ⏳ Pending | Add AWS S3 / Cloudinary credentials for multi-instance server deployments |
 | **Production** | Live Courier Logistics API | ⏳ Pending | Connect BlueDart / Shiprocket API for automated shipping label & AWB generation |

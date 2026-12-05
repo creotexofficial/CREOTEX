@@ -1,5 +1,6 @@
-import React, { useState, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
 import {
+  Bot,
   LayoutDashboard,
   Users,
   Boxes,
@@ -7,7 +8,6 @@ import {
   Image as ImageIcon,
   FolderOpen,
   Layers,
-  Bot,
   ShoppingBag,
   TicketPercent,
   GraduationCap,
@@ -17,7 +17,9 @@ import {
   ExternalLink,
   LogOut,
   Menu,
-  X
+  X,
+  Printer,
+  AlertCircle
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { AdminDashboard } from './AdminDashboard';
@@ -30,42 +32,54 @@ import { AdminSettings } from './AdminSettings';
 import { AdminCategories } from './AdminCategories';
 import { AdminHeroBanners } from './AdminHeroBanners';
 import { AdminFilamentHub } from './AdminFilamentHub';
+import { AdminCustom3DStudio } from './AdminCustom3DStudio';
+import { AdminUnsavedProvider, useAdminUnsaved } from './AdminUnsavedContext';
 
 // Lazy-loaded so Image Library adds zero bundle/runtime overhead until opened
 const AdminMediaLibrary = lazy(() => import('./AdminMediaLibrary'));
 
-export const AdminLayout = () => {
+const AdminLayoutContent = () => {
   const {
     adminActiveTab,
     setAdminActiveTab,
+    registerAdminExitInterceptor,
     navigateToStorefront,
     theme,
     toggleTheme,
-    orders,
-    products,
-    users,
     currentUser,
     openAuthModal,
     logout
   } = useCart();
 
+  const { hasUnsavedChanges, requestGuardedAction } = useAdminUnsaved();
+  const hasUnsavedRef = useRef(hasUnsavedChanges);
+  hasUnsavedRef.current = hasUnsavedChanges;
+  const requestGuardedActionRef = useRef(requestGuardedAction);
+  requestGuardedActionRef.current = requestGuardedAction;
+
+  useEffect(() => {
+    if (!registerAdminExitInterceptor) return undefined;
+    return registerAdminExitInterceptor({
+      hasUnsaved: () => hasUnsavedRef.current,
+      promptExit: (fn) => requestGuardedActionRef.current(fn)
+    });
+  }, [registerAdminExitInterceptor]);
+
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
-  const pendingOrdersCount = orders.filter(o => ['pending', 'processing'].includes(o.orderStatus?.toLowerCase())).length;
-  const lowStockCount = products.filter(p => p.stock <= 15).length;
-
   const navItems = [
-    { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard, badge: null },
-    { id: 'products', label: '3D Catalog & Inventory', icon: Boxes, badge: lowStockCount > 0 ? `${lowStockCount} Low` : null },
-    { id: 'filaments', label: '3D Filaments & Spool Hub', icon: CircleDot, badge: 'Materials Hub' },
-    { id: 'hero-banners', label: 'Hero Banners & Slider', icon: ImageIcon, badge: 'Hero Section' },
-    { id: 'media-library', label: 'Database Image Library', icon: FolderOpen, badge: 'Edit & Upload' },
-    { id: 'categories', label: 'Navbar 3D Categories', icon: Layers, badge: '3 Sections' },
-    { id: 'orders', label: 'Orders & Fulfillment', icon: ShoppingBag, badge: pendingOrdersCount > 0 ? pendingOrdersCount : null },
-    { id: 'coupons', label: 'Promotions & Coupons', icon: TicketPercent, badge: null },
-    { id: 'customers', label: 'Customer Accounts & Profiles', icon: GraduationCap, badge: null },
-    { id: 'users', label: 'User Logins & Accounts', icon: Users, badge: users?.length > 0 ? `${users.length} Users` : null },
-    { id: 'settings', label: 'Global Store Settings', icon: Settings, badge: null }
+    { id: 'dashboard', label: 'Executive Dashboard', icon: LayoutDashboard },
+    { id: 'products', label: '3D Catalog & Inventory', icon: Boxes },
+    { id: 'filaments', label: '3D Filaments & Spool Hub', icon: CircleDot },
+    { id: 'custom-3d-studio', label: 'Custom 3D Studio', icon: Printer },
+    { id: 'hero-banners', label: 'Hero Banners & Slider', icon: ImageIcon },
+    { id: 'media-library', label: 'Database Image Library', icon: FolderOpen },
+    { id: 'categories', label: 'Navbar 3D Categories', icon: Layers },
+    { id: 'orders', label: 'Orders & Fulfillment', icon: ShoppingBag },
+    { id: 'coupons', label: 'Promotions & Coupons', icon: TicketPercent },
+    { id: 'customers', label: 'Customer Accounts & Profiles', icon: GraduationCap },
+    { id: 'users', label: 'User Logins & Accounts', icon: Users },
+    { id: 'settings', label: 'Global Store Settings', icon: Settings }
   ];
 
   const renderActiveView = () => {
@@ -73,6 +87,7 @@ export const AdminLayout = () => {
       case 'dashboard': return <AdminDashboard />;
       case 'products': return <AdminProducts />;
       case 'filaments': return <AdminFilamentHub />;
+      case 'custom-3d-studio': return <AdminCustom3DStudio />;
       case 'hero-banners': return <AdminHeroBanners />;
       case 'media-library':
         return (
@@ -95,6 +110,12 @@ export const AdminLayout = () => {
     return current ? current.label : 'Control Center';
   };
 
+  const rawAdminName = (currentUser?.name || '').trim();
+  const adminDisplayName =
+    !rawAdminName || /^root(\s+admin(istrator)?)?$/i.test(rawAdminName)
+      ? 'Creotex'
+      : rawAdminName;
+
   return (
     <div className="creotex-admin-wrapper">
       {/* Mobile Backdrop */}
@@ -107,7 +128,14 @@ export const AdminLayout = () => {
       {/* Sidebar */}
       <aside className={`admin-sidebar ${isMobileNavOpen ? 'open' : ''}`}>
         <div className="admin-sidebar-header">
-          <a href="#" className="admin-brand" onClick={navigateToStorefront}>
+          <a
+            href="#"
+            className="admin-brand"
+            onClick={(e) => {
+              e.preventDefault();
+              requestGuardedAction(navigateToStorefront);
+            }}
+          >
             <div className="admin-brand-icon">
               <Bot size={20} strokeWidth={2.4} />
             </div>
@@ -139,13 +167,18 @@ export const AdminLayout = () => {
                 key={item.id}
                 className={`admin-nav-item ${isActive ? 'active' : ''}`}
                 onClick={() => {
-                  setAdminActiveTab(item.id);
-                  setIsMobileNavOpen(false);
+                  if (item.id === adminActiveTab) {
+                    setIsMobileNavOpen(false);
+                    return;
+                  }
+                  requestGuardedAction(() => {
+                    setAdminActiveTab(item.id);
+                    setIsMobileNavOpen(false);
+                  });
                 }}
               >
                 <Icon size={18} className="admin-nav-item-icon" />
                 <span className="admin-nav-item-label">{item.label}</span>
-                {item.badge && <span className="admin-nav-badge">{item.badge}</span>}
               </button>
             );
           })}
@@ -160,11 +193,11 @@ export const AdminLayout = () => {
             title="Click to view profile & account settings"
           >
             <div className="admin-avatar">
-              {currentUser?.name ? currentUser.name.substring(0, 2).toUpperCase() : 'SA'}
+              {adminDisplayName.substring(0, 2).toUpperCase()}
             </div>
             <div className="admin-user-info" style={{ minWidth: 0 }}>
               <div className="admin-user-name" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {currentUser?.name || 'Root Admin'}
+                {adminDisplayName}
               </div>
               <div className="admin-user-role">
                 <span className="pulse-dot" style={{ display: 'inline-block' }}></span>
@@ -175,7 +208,7 @@ export const AdminLayout = () => {
 
           <button
             type="button"
-            onClick={logout}
+            onClick={() => requestGuardedAction(logout)}
             title="Log Out from Admin Portal"
             className="admin-logout-btn"
             style={{
@@ -215,6 +248,28 @@ export const AdminLayout = () => {
           </div>
 
           <div className="admin-topbar-actions">
+            {hasUnsavedChanges && (
+              <span
+                className="admin-unsaved-topbar-pill"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  padding: '5px 11px',
+                  borderRadius: '999px',
+                  fontSize: '0.76rem',
+                  fontWeight: 700,
+                  background: 'rgba(249, 115, 22, 0.14)',
+                  border: '1px solid rgba(249, 115, 22, 0.4)',
+                  color: '#EA580C'
+                }}
+                title="Save your changes before switching sections"
+              >
+                <AlertCircle size={13} />
+                <span>Unsaved edits</span>
+              </span>
+            )}
+
             {/* Theme Toggle */}
             <button
               className="theme-toggle-btn"
@@ -227,7 +282,7 @@ export const AdminLayout = () => {
             {/* Switch to Storefront Button */}
             <button
               className="admin-action-pill-btn"
-              onClick={navigateToStorefront}
+              onClick={() => requestGuardedAction(navigateToStorefront)}
               title="Return to Customer Storefront Preview"
               style={{
                 display: 'inline-flex',
@@ -242,7 +297,7 @@ export const AdminLayout = () => {
             {/* Admin Logout Button */}
             <button
               className="admin-action-pill-btn"
-              onClick={logout}
+              onClick={() => requestGuardedAction(logout)}
               title="Sign Out from Super Admin Portal"
               style={{
                 background: 'rgba(239, 68, 68, 0.12)',
@@ -266,3 +321,9 @@ export const AdminLayout = () => {
     </div>
   );
 };
+
+export const AdminLayout = () => (
+  <AdminUnsavedProvider>
+    <AdminLayoutContent />
+  </AdminUnsavedProvider>
+);

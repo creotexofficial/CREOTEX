@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { CATEGORIES_METADATA, DEFAULT_FILAMENT_COLORS } from '../../data/productsData';
 import { ProductImage } from '../../data/productImages';
+import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 
 const AVAILABLE_IMAGES = [
   "filament-hyper-pla",
@@ -77,6 +79,8 @@ const INITIAL_DEFAULT_PRODUCT = {
 };
 
 export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
+  const { requestGuardedAction } = useAdminUnsaved();
+  const [savedProductSnapshot, setSavedProductSnapshot] = useState('');
   const [formData, setFormData] = useState({
     name: '',
     sku: '',
@@ -120,9 +124,13 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
 
   // Initialize or restore last saved changes as defaults
   useEffect(() => {
+    if (!isOpen) {
+      setSavedProductSnapshot('');
+      return;
+    }
     if (product) {
       const img = product.image || 'motor-planetary-pg36';
-      setFormData({
+      const nextProductForm = {
         ...product,
         subCategory: product.subCategory || '',
         tags: Array.isArray(product.tags) ? product.tags.join(', ') : (product.tags || ''),
@@ -130,7 +138,9 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
         colors: product.colors || (product.category === 'filaments' ? DEFAULT_FILAMENT_COLORS : []),
         spoolTypes: product.spoolTypes || ['Filament with Spool', 'Refill'],
         weights: product.weights || ['1 kg', '3 kg']
-      });
+      };
+      setFormData(nextProductForm);
+      setSavedProductSnapshot(JSON.stringify(nextProductForm));
 
       // Detect current image type
       if (img.startsWith('data:')) {
@@ -153,11 +163,13 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
       }
 
       if (lastSaved) {
-        setFormData({
+        const nextAddForm = {
           ...INITIAL_DEFAULT_PRODUCT,
           ...lastSaved,
           sku: lastSaved.sku || `CTX-${Math.floor(1000 + Math.random() * 9000)}`
-        });
+        };
+        setFormData(nextAddForm);
+        setSavedProductSnapshot(JSON.stringify(nextAddForm));
 
         const savedImg = lastSaved.image || '';
         if (savedImg.startsWith('data:')) {
@@ -173,10 +185,12 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
           setImageSourceTab(lastSaved.imageSourceTab || 'file');
         }
       } else {
-        setFormData({
+        const nextBlankForm = {
           ...INITIAL_DEFAULT_PRODUCT,
           sku: `CTX-${Math.floor(1000 + Math.random() * 9000)}`
-        });
+        };
+        setFormData(nextBlankForm);
+        setSavedProductSnapshot(JSON.stringify(nextBlankForm));
         setImageSourceTab('file');
         setLiveUrlInput('');
         setUploadedFileName('');
@@ -221,6 +235,53 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
   };
 
 
+  const submitProduct = () => {
+    if (!String(formData.name || '').trim()) {
+      window.alert('Please enter a product name.');
+      return false;
+    }
+    const discountPercent = formData.originalPrice > formData.price
+      ? `${Math.round(((formData.originalPrice - formData.price) / formData.originalPrice) * 100)}% OFF`
+      : '0% OFF';
+
+    const payload = {
+      ...formData,
+      discount: discountPercent,
+      price: parseFloat(formData.price),
+      originalPrice: parseFloat(formData.originalPrice),
+      stock: parseInt(formData.stock, 10),
+      tags: String(formData.tags || '').split(',').map(t => t.trim()).filter(Boolean)
+    };
+
+    if (!product) {
+      // Save last used parameters as default for next product addition
+      try {
+        localStorage.setItem(PRODUCT_DRAFT_KEY, JSON.stringify({
+          ...formData,
+          sku: `CTX-${Math.floor(1000 + Math.random() * 9000)}`,
+          imageSourceTab,
+          uploadedFileName,
+          uploadedFileSize
+        }));
+      } catch (err) {}
+    }
+
+    setSavedProductSnapshot('');
+    onSave(payload);
+    onClose();
+    return true;
+  };
+
+  useAdminUnsavedGuard('product-modal', {
+    isDirty: Boolean(isOpen && savedProductSnapshot && JSON.stringify(formData) !== savedProductSnapshot),
+    title: product ? `Edit Product (${product.name})` : 'Add New Product',
+    onSave: submitProduct,
+    onDiscard: () => {
+      setSavedProductSnapshot('');
+      onClose?.();
+    }
+  });
+
   if (!isOpen) return null;
 
   const handleCategoryChange = (e) => {
@@ -233,8 +294,8 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
     }));
   };
 
-  // File Upload Handler (FileReader -> Base64 Data URL)
-  const processImageFile = (file) => {
+  // File Upload Handler (Compressed Base64 Data URL for fast MongoDB sync)
+  const processImageFile = async (file) => {
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
@@ -242,9 +303,9 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
       return;
     }
 
-    // Check size limit (max 5MB)
-    if (file.size > 5 * 1024 * 1024) {
-      setImageError('Image file is too large! Maximum allowed size is 5MB.');
+    // Check size limit (max 10MB raw before compression)
+    if (file.size > 10 * 1024 * 1024) {
+      setImageError('Image file is too large! Maximum allowed size is 10MB.');
       return;
     }
 
@@ -253,15 +314,13 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
     setUploadedFileName(file.name);
     setUploadedFileSize(`${sizeKB} KB`);
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64Url = event.target.result;
-      setFormData(prev => ({ ...prev, image: base64Url }));
-    };
-    reader.onerror = () => {
+    try {
+      const optimized = await compressImageFile(file);
+      mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Product' }).catch(() => {});
+      setFormData(prev => ({ ...prev, image: optimized.url }));
+    } catch {
       setImageError('Failed to read image file. Please try another image.');
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleFileInputChange = (e) => {
@@ -311,19 +370,21 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
     });
   };
 
-  // Color Variant Handlers
-  const handleProcessColorFile = (file) => {
+  // Color Variant Handlers (compressed for reliable MongoDB sync)
+  const handleProcessColorFile = async (file) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       alert('Please choose a valid image file (PNG, JPG, WEBP, SVG).');
       return;
     }
     setColorFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setNewColorImage(e.target.result);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const optimized = await compressImageFile(file);
+      mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Product' }).catch(() => {});
+      setNewColorImage(optimized.url);
+    } catch {
+      alert('Could not process the selected image file.');
+    }
   };
 
   const handleAddOrUpdateColor = () => {
@@ -380,35 +441,8 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
   };
 
   const handleSubmit = (e) => {
-    e.preventDefault();
-    const discountPercent = formData.originalPrice > formData.price
-      ? `${Math.round(((formData.originalPrice - formData.price) / formData.originalPrice) * 100)}% OFF`
-      : '0% OFF';
-
-    const payload = {
-      ...formData,
-      discount: discountPercent,
-      price: parseFloat(formData.price),
-      originalPrice: parseFloat(formData.originalPrice),
-      stock: parseInt(formData.stock, 10),
-      tags: formData.tags.split(',').map(t => t.trim()).filter(Boolean)
-    };
-
-    if (!product) {
-      // Save last used parameters as default for next product addition
-      try {
-        localStorage.setItem(PRODUCT_DRAFT_KEY, JSON.stringify({
-          ...formData,
-          sku: `CTX-${Math.floor(1000 + Math.random() * 9000)}`,
-          imageSourceTab,
-          uploadedFileName,
-          uploadedFileSize
-        }));
-      } catch (err) {}
-    }
-
-    onSave(payload);
-    onClose();
+    if (e && e.preventDefault) e.preventDefault();
+    submitProduct();
   };
 
   return (
@@ -449,7 +483,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
             <button
               type="button"
               className="btn-table-icon"
-              onClick={onClose}
+              onClick={() => requestGuardedAction(onClose, 'product-modal')}
               title="Click to go Back / Close form"
               style={{
                 background: 'var(--bg-secondary)',
@@ -1531,7 +1565,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
             <button
               type="button"
               className="admin-modal-btn cancel"
-              onClick={onClose}
+              onClick={() => requestGuardedAction(onClose, 'product-modal')}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <ArrowLeft size={14} />

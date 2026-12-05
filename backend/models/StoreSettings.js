@@ -50,6 +50,10 @@ const storeSettingsSchema = new mongoose.Schema(
       type: [mongoose.Schema.Types.Mixed],
       default: undefined
     },
+    navbarSettings: {
+      type: mongoose.Schema.Types.Mixed,
+      default: undefined
+    },
     heroSlides: {
       type: [mongoose.Schema.Types.Mixed],
       default: undefined
@@ -67,6 +71,10 @@ const storeSettingsSchema = new mongoose.Schema(
       default: undefined
     },
     filamentSectionSettings: {
+      type: mongoose.Schema.Types.Mixed,
+      default: undefined
+    },
+    custom3dStudioSettings: {
       type: mongoose.Schema.Types.Mixed,
       default: undefined
     }

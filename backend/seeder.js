@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import connectDB from './config/db.js';
 
@@ -8,9 +7,7 @@ import Product from './models/Product.js';
 import Order from './models/Order.js';
 import Coupon from './models/Coupon.js';
 import Customer from './models/Customer.js';
-import Datasheet from './models/Datasheet.js';
 import StoreSettings from './models/StoreSettings.js';
-import RobotBuilderConfig from './models/RobotBuilder.js';
 
 // Seed Data
 import seedUsers from './data/seedUsers.js';
@@ -18,13 +15,7 @@ import seedProducts from './data/seedProducts.js';
 import seedOrders from './data/seedOrders.js';
 import seedCoupons from './data/seedCoupons.js';
 import seedCustomers from './data/seedCustomers.js';
-import seedDatasheets from './data/seedDatasheets.js';
 import seedSettings from './data/seedSettings.js';
-import {
-  seedRobotBuilderPresets,
-  seedRobotBuilderSlots,
-  seedRobotBuilderSettings
-} from './data/seedRobotBuilder.js';
 
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -53,9 +44,7 @@ const importData = async () => {
     await Order.deleteMany();
     await Coupon.deleteMany();
     await Customer.deleteMany();
-    await Datasheet.deleteMany();
     await StoreSettings.deleteMany();
-    await RobotBuilderConfig.deleteMany();
 
     console.log('\x1b[36m%s\x1b[0m', '🌱 Seeding Users (with bcrypt hashing)...');
     for (const user of seedUsers) {
@@ -74,18 +63,8 @@ const importData = async () => {
     console.log('\x1b[36m%s\x1b[0m', '🌱 Seeding Customer CRM Records...');
     await Customer.insertMany(seedCustomers);
 
-    console.log('\x1b[36m%s\x1b[0m', '🌱 Seeding Datasheets & Manuals...');
-    await Datasheet.insertMany(seedDatasheets);
-
     console.log('\x1b[36m%s\x1b[0m', '🌱 Seeding Store Settings...');
     await StoreSettings.create(seedSettings);
-
-    console.log('\x1b[36m%s\x1b[0m', '🌱 Seeding Robot Builder Config...');
-    await RobotBuilderConfig.create({
-      presets: seedRobotBuilderPresets,
-      slots: seedRobotBuilderSlots,
-      settings: seedRobotBuilderSettings
-    });
 
     console.log('\x1b[32m%s\x1b[0m', '=========================================================');
     console.log('\x1b[32m%s\x1b[0m', '🎉 CREOTEX DATABASE SEEDING COMPLETED SUCCESSFULLY!');
@@ -93,8 +72,6 @@ const importData = async () => {
     console.log('\x1b[32m%s\x1b[0m', `   - ${seedUsers.length} Admin & Maker Users`);
     console.log('\x1b[32m%s\x1b[0m', `   - ${seedOrders.length} Demo Orders`);
     console.log('\x1b[32m%s\x1b[0m', `   - ${seedCoupons.length} Active Coupon Codes`);
-    console.log('\x1b[32m%s\x1b[0m', `   - ${seedDatasheets.length} Engineering Datasheets`);
-    console.log('\x1b[32m%s\x1b[0m', `   - Competition Robot Builder Config`);
     console.log('\x1b[32m%s\x1b[0m', '=========================================================');
 
     process.exit(0);
@@ -121,9 +98,7 @@ const destroyData = async () => {
     await Order.deleteMany();
     await Coupon.deleteMany();
     await Customer.deleteMany();
-    await Datasheet.deleteMany();
     await StoreSettings.deleteMany();
-    await RobotBuilderConfig.deleteMany();
 
     console.log('\x1b[32m%s\x1b[0m', '✅ All Creotex database data destroyed cleanly.');
     process.exit(0);

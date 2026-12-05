@@ -1,6 +1,8 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { useCart } from '../../context/CartContext';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import { DEFAULT_FILAMENT_COLORS, FILAMENT_SUBCATEGORIES } from '../../data/productsData';
+import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
 import {
   CircleDot,
   Layers,
@@ -135,6 +137,8 @@ export const AdminFilamentHub = () => {
   const {
     products,
     filamentSubcategories,
+    filamentSectionSettings,
+    updateFilamentSectionSettings,
     updateFilamentSubcategory,
     addFilamentSubcategory,
     toggleFilamentSubcategoryPublish,
@@ -144,8 +148,16 @@ export const AdminFilamentHub = () => {
     showToast
   } = useCart();
 
+  // Variant button management states (Type & Net Weight)
+  const [newWeightLabel, setNewWeightLabel] = useState('');
+  const [newWeightMultiplier, setNewWeightMultiplier] = useState('1');
+  const [newTypeLabel, setNewTypeLabel] = useState('');
+  const [newTypeMultiplier, setNewTypeMultiplier] = useState('1');
+
   // Mode: null = Subcategories Grid View, 'string' = Active Subcategory Key for Studio Editor
   const [activeSubKey, setActiveSubKey] = useState(null);
+  const [savedSubSnapshot, setSavedSubSnapshot] = useState('');
+  const { requestGuardedAction } = useAdminUnsaved();
 
   // Filter tab on the overview list: 'all' | 'published' | 'draft' | 'pla' | 'petg' | 'engineering'
   const [overviewFilter, setOverviewFilter] = useState('all');
@@ -229,17 +241,19 @@ export const AdminFilamentHub = () => {
   const categoryCoverFileInputRef = useRef(null);
   const createSubFileInputRef = useRef(null);
 
-  const handleProcessCategoryCoverFile = (file) => {
+  const handleProcessCategoryCoverFile = async (file) => {
     if (!file || !file.type.startsWith('image/')) {
       alert('Please select a valid image file (PNG, JPG, WEBP).');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setSubForm(prev => ({ ...prev, image: e.target.result }));
-      showToast(`Showcase cover photo loaded! Click "Save All Changes" to publish to Home Page.`, 'success');
-    };
-    reader.readAsDataURL(file);
+    try {
+      const optimized = await compressImageFile(file);
+      mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Filament' }).catch(() => {});
+      setSubForm(prev => ({ ...prev, image: optimized.url }));
+      showToast(`Showcase cover photo uploaded to DB! Click "Save All Changes" to publish.`, 'success');
+    } catch {
+      alert('Could not process the selected image file.');
+    }
   };
 
   // Open the studio editor for a subcategory
@@ -269,8 +283,7 @@ export const AdminFilamentHub = () => {
       };
     });
 
-    setActiveSubKey(sub.subCategoryKey);
-    setSubForm({
+    const initialSubForm = {
       id: sub.id,
       name: sub.name || sub.subCategoryKey,
       displayName: sub.displayName || sub.name || sub.subCategoryKey,
@@ -290,7 +303,11 @@ export const AdminFilamentHub = () => {
       published: sub.published !== false,
       image: sub.image || '/filaments/spool_pla_blue.jpg',
       colors: JSON.parse(JSON.stringify(colorsToLoad))
-    });
+    };
+
+    setActiveSubKey(sub.subCategoryKey);
+    setSubForm(initialSubForm);
+    setSavedSubSnapshot(JSON.stringify(initialSubForm));
 
     setSelectedColorIndex(0);
     setActiveStudioImageIndex(0);
@@ -305,9 +322,14 @@ export const AdminFilamentHub = () => {
   };
 
   // Close editor and return to subcategories grid
-  const handleBackToList = () => {
+  const closeSubEditor = () => {
     setActiveSubKey(null);
+    setSavedSubSnapshot('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBackToList = () => {
+    requestGuardedAction(closeSubEditor, 'filament-editor');
   };
 
   // Handle Delete Subcategory with confirmation
@@ -322,11 +344,11 @@ export const AdminFilamentHub = () => {
   };
 
   // Handle Create Subcategory Form Submit
-  const handleCreateSubcategorySubmit = (e) => {
+  const handleCreateSubcategorySubmit = (e, options = {}) => {
     if (e) e.preventDefault();
     if (!createForm.displayName.trim()) {
       alert('Please enter subcategory display name (e.g. PLA Silk Gradient).');
-      return;
+      return false;
     }
 
     const generatedKey = (createForm.subCategoryKey || createForm.displayName)
@@ -371,16 +393,19 @@ export const AdminFilamentHub = () => {
       ]
     });
 
-    // Automatically open the studio editor for the new subcategory
-    handleOpenEditor(newSub);
+    if (!options?.skipNavigate) {
+      // Automatically open the studio editor for the new subcategory
+      handleOpenEditor(newSub);
+    }
+    return true;
   };
 
   // Save all changes (updates CartContext and syncs product catalog)
-  const handleSaveSubcategory = (e) => {
-    if (e) e.preventDefault();
+  const handleSaveSubcategory = (e, options = {}) => {
+    if (e && e.preventDefault) e.preventDefault();
     if (!subForm.displayName.trim()) {
       alert('Please enter subcategory name.');
-      return;
+      return false;
     }
 
     const finalizedColors = subForm.colors.map(c => {
@@ -392,31 +417,74 @@ export const AdminFilamentHub = () => {
       };
     });
 
-    updateFilamentSubcategory(subForm.subCategoryKey, {
-      id: subForm.id,
+    const nextSavedForm = {
+      ...subForm,
       displayName: subForm.displayName.trim(),
       name: subForm.name.trim() || subForm.subCategoryKey,
-      subCategoryKey: subForm.subCategoryKey,
       badge: subForm.badge.trim(),
-      badgeColor: subForm.badgeColor,
-      accentColor: subForm.accentColor,
       subtitle: (subForm.subtitle || subForm.desc || '').trim(),
       price: parseFloat(subForm.price) || 899,
       originalPrice: parseFloat(subForm.originalPrice) || 1399,
       stock: parseInt(subForm.stock, 10) || 150,
-      desc: subForm.desc,
-      printTemp: subForm.printTemp,
-      bedTemp: subForm.bedTemp,
-      speed: subForm.speed,
-      strength: subForm.strength,
-      published: subForm.published,
-      image: subForm.image,
+      colors: finalizedColors
+    };
+
+    updateFilamentSubcategory(subForm.subCategoryKey, {
+      id: nextSavedForm.id,
+      displayName: nextSavedForm.displayName,
+      name: nextSavedForm.name,
+      subCategoryKey: nextSavedForm.subCategoryKey,
+      badge: nextSavedForm.badge,
+      badgeColor: nextSavedForm.badgeColor,
+      accentColor: nextSavedForm.accentColor,
+      subtitle: nextSavedForm.subtitle,
+      price: nextSavedForm.price,
+      originalPrice: nextSavedForm.originalPrice,
+      stock: nextSavedForm.stock,
+      desc: nextSavedForm.desc,
+      printTemp: nextSavedForm.printTemp,
+      bedTemp: nextSavedForm.bedTemp,
+      speed: nextSavedForm.speed,
+      strength: nextSavedForm.strength,
+      published: nextSavedForm.published,
+      image: nextSavedForm.image,
       colors: finalizedColors
     });
 
-    showToast(`"${subForm.displayName}" and ${finalizedColors.length} colors saved successfully!`, 'success');
-    handleBackToList();
+    setSubForm(nextSavedForm);
+    setSavedSubSnapshot(JSON.stringify(nextSavedForm));
+    showToast(`"${nextSavedForm.displayName}" and ${finalizedColors.length} colors saved successfully!`, 'success');
+    if (!options?.skipNavigate) {
+      closeSubEditor();
+    }
+    return true;
   };
+
+  const isSubEditorDirty = Boolean(
+    activeSubKey &&
+    savedSubSnapshot &&
+    JSON.stringify(subForm) !== savedSubSnapshot
+  );
+
+  useAdminUnsavedGuard('filament-editor', {
+    isDirty: isSubEditorDirty,
+    title: `Filament Editor (${subForm.displayName || activeSubKey || 'Subcategory'})`,
+    onSave: (opts) => handleSaveSubcategory(null, opts),
+    onDiscard: () => {
+      if (savedSubSnapshot) {
+        try {
+          setSubForm(JSON.parse(savedSubSnapshot));
+        } catch {}
+      }
+    }
+  });
+
+  useAdminUnsavedGuard('filament-create', {
+    isDirty: Boolean(isCreateModalOpen && (createForm.displayName.trim() || createForm.subCategoryKey.trim())),
+    title: 'New Filament Subcategory',
+    onSave: (opts) => handleCreateSubcategorySubmit(null, opts),
+    onDiscard: () => setIsCreateModalOpen(false)
+  });
 
   // Dynamically extract all spool images that actually exist in the database (MongoDB / LocalStorage)
   const databaseSpoolImages = useMemo(() => {
@@ -570,8 +638,8 @@ export const AdminFilamentHub = () => {
     showToast(`Added preset photo #${updated.length} to ${activeColor.name}!`, 'success');
   };
 
-  // Upload custom photo(s) for the active color
-  const handleProcessStudioFiles = (files) => {
+  // Upload custom photo(s) for the active color (auto-compressed for MongoDB persistence)
+  const handleProcessStudioFiles = async (files) => {
     if (!files || files.length === 0) return;
     const validFiles = Array.from(files).filter(f => f.type.startsWith('image/'));
     if (validFiles.length === 0) {
@@ -579,24 +647,19 @@ export const AdminFilamentHub = () => {
       return;
     }
 
-    let loadedCount = 0;
-    const newBase64Images = [];
-
-    validFiles.forEach((file) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        newBase64Images.push(e.target.result);
-        loadedCount++;
-        if (loadedCount === validFiles.length) {
-          const currentImgs = [...activeColorImages];
-          const updated = [...currentImgs, ...newBase64Images];
-          handleUpdateActiveColorImages(updated);
-          setActiveStudioImageIndex(updated.length - 1);
-          showToast(`Uploaded ${newBase64Images.length} photo(s) for ${activeColor.name}!`, 'success');
-        }
-      };
-      reader.readAsDataURL(file);
-    });
+    const compressed = await Promise.all(
+      validFiles.map((file) => compressImageFile(file).catch(() => null))
+    );
+    const validItems = compressed.filter(Boolean);
+    if (validItems.length > 0) {
+      mediaLibraryService.uploadBatch(validItems.map((it) => ({ ...it, source: 'Filament' }))).catch(() => {});
+      const newBase64Images = validItems.map((it) => it.url);
+      const currentImgs = [...activeColorImages];
+      const updated = [...currentImgs, ...newBase64Images];
+      handleUpdateActiveColorImages(updated);
+      setActiveStudioImageIndex(updated.length - 1);
+      showToast(`Uploaded ${newBase64Images.length} photo(s) for ${activeColor.name}!`, 'success');
+    }
   };
 
   // Remove single image from active color's gallery
@@ -699,19 +762,21 @@ export const AdminFilamentHub = () => {
     showToast(`Color "${newCol.name}" added to top of list!`, 'success');
   };
 
-  // Process file for Add New Color drawer
-  const handleProcessNewColorFile = (file) => {
+  // Process file for Add New Color drawer (auto-compressed for MongoDB persistence)
+  const handleProcessNewColorFile = async (file) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       alert('Please select a valid image file.');
       return;
     }
     setColorFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setNewColorImage(e.target.result);
-    };
-    reader.readAsDataURL(file);
+    try {
+      const optimized = await compressImageFile(file);
+      mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Filament' }).catch(() => {});
+      setNewColorImage(optimized.url);
+    } catch {
+      alert('Could not process the selected image file.');
+    }
   };
 
   // Filtered colors list for the left directory pane
@@ -873,7 +938,7 @@ export const AdminFilamentHub = () => {
 
             <button
               type="button"
-              onClick={() => navigateToFilaments(subForm.subCategoryKey)}
+              onClick={() => requestGuardedAction(() => navigateToFilaments(subForm.subCategoryKey))}
               className="admin-action-pill-btn secondary"
               style={{ padding: '8px 16px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
@@ -982,7 +1047,7 @@ export const AdminFilamentHub = () => {
                       showToast(`Selected preset spool image for ${subForm.displayName}!`, 'info');
                     }
                   }}
-                  style={{ fontSize: '11px', height: '34px', padding: '4px 10px', minWidth: '220px' }}
+                  style={{ fontSize: '11px', height: '34px', padding: '4px 10px', minWidth: 0, flex: '1 1 200px', maxWidth: '100%' }}
                 >
                   <option value="">-- Choose from Database Spool Images ({databaseSpoolImages.length}) --</option>
                   {databaseSpoolImages.map(pr => (
@@ -1391,7 +1456,7 @@ export const AdminFilamentHub = () => {
                         </button>
                         <select
                           className="admin-select"
-                          style={{ fontSize: '11px', padding: '4px 6px', height: '32px', flex: 1 }}
+                          style={{ fontSize: '11px', padding: '4px 6px', height: '32px', flex: 1, minWidth: 0, maxWidth: '100%' }}
                           value={newColorImage}
                           onChange={e => {
                             setNewColorImage(e.target.value);
@@ -2237,6 +2302,312 @@ export const AdminFilamentHub = () => {
         </div>
       </div>
 
+      {/* Type & Net Weight Button Controls (Storefront Product Page Options) */}
+      {(() => {
+        const fSet = filamentSectionSettings || {};
+        const spoolOn = fSet.spoolTypeEnabled !== false;
+        const refillOn = fSet.refillEnabled !== false;
+        const refillNewOn = fSet.refillNewBadge !== false;
+        const customTypes = Array.isArray(fSet.customTypeOptions) ? fSet.customTypeOptions : [];
+        const weightOpts = Array.isArray(fSet.netWeightOptions) && fSet.netWeightOptions.length > 0
+          ? fSet.netWeightOptions
+          : [
+              { id: '1kg', label: '1 kg', multiplier: 1, enabled: true, isDefault: true },
+              { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true, isDefault: true }
+            ];
+
+        const handleToggleWeight = (idx) => {
+          const updated = weightOpts.map((w, i) => (i === idx ? { ...w, enabled: w.enabled === false } : w));
+          updateFilamentSectionSettings({ netWeightOptions: updated });
+          showToast('Net Weight button visibility updated!', 'success');
+        };
+
+        const handleAddWeight = (e) => {
+          e.preventDefault();
+          const label = newWeightLabel.trim();
+          const mult = Number(newWeightMultiplier);
+          if (!label) {
+            showToast('Enter weight label (e.g. 500 g or 2 kg)', 'error');
+            return;
+          }
+          if (!Number.isFinite(mult) || mult <= 0) {
+            showToast('Enter a valid positive price multiplier (e.g. 0.55 or 1.9)', 'error');
+            return;
+          }
+          if (weightOpts.some((w) => w.label.toLowerCase() === label.toLowerCase())) {
+            showToast('That weight button already exists!', 'error');
+            return;
+          }
+          const updated = [
+            ...weightOpts,
+            { id: `wt-${Date.now()}`, label, multiplier: mult, enabled: true, isDefault: false }
+          ];
+          updateFilamentSectionSettings({ netWeightOptions: updated });
+          setNewWeightLabel('');
+          setNewWeightMultiplier('1');
+          showToast(`Added weight option "${label}"!`, 'success');
+        };
+
+        const handleDeleteWeight = (idx) => {
+          const updated = weightOpts.filter((_, i) => i !== idx);
+          updateFilamentSectionSettings({ netWeightOptions: updated });
+          showToast('Removed weight option!', 'info');
+        };
+
+        const handleAddCustomType = (e) => {
+          e.preventDefault();
+          const label = newTypeLabel.trim();
+          const mult = Number(newTypeMultiplier);
+          if (!label) {
+            showToast('Enter type label (e.g. Master Spool)', 'error');
+            return;
+          }
+          if (!Number.isFinite(mult) || mult <= 0) {
+            showToast('Enter a valid price multiplier (e.g. 0.95 or 1)', 'error');
+            return;
+          }
+          const updated = [
+            ...customTypes,
+            { id: `type-${Date.now()}`, label, multiplier: mult, enabled: true, showNew: false }
+          ];
+          updateFilamentSectionSettings({ customTypeOptions: updated });
+          setNewTypeLabel('');
+          setNewTypeMultiplier('1');
+          showToast(`Added Type button "${label}"!`, 'success');
+        };
+
+        return (
+          <div className="admin-card" style={{ marginBottom: '20px', padding: '18px 22px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '900', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <Layers size={16} color="#EA580C" />
+                  <span>Filament Page Options: Type &amp; Net Weight Buttons</span>
+                </h3>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Toggle Spool / Refill / Net Weight buttons ON or OFF, control the Refill "NEW" tag, or add new custom buttons.
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '16px' }}>
+              {/* TYPE BUTTONS CONTROL */}
+              <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '14px' }}>
+                <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-primary)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                  Type Buttons (Spool &amp; Refill)
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+                    <span style={{ fontSize: '13px', fontWeight: '700' }}>Filament with Spool (×1.0)</span>
+                    <button
+                      type="button"
+                      onClick={() => updateFilamentSectionSettings({ spoolTypeEnabled: !spoolOn })}
+                      style={{
+                        padding: '4px 12px',
+                        borderRadius: '999px',
+                        border: 'none',
+                        fontSize: '11px',
+                        fontWeight: '800',
+                        cursor: 'pointer',
+                        background: spoolOn ? '#16A34A' : '#64748B',
+                        color: '#FFFFFF'
+                      }}
+                    >
+                      {spoolOn ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', gap: '8px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '13px', fontWeight: '700' }}>Refill Button (×0.9)</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={() => updateFilamentSectionSettings({ refillNewBadge: !refillNewOn })}
+                        style={{
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          border: '1px solid var(--border-color)',
+                          fontSize: '10px',
+                          fontWeight: '800',
+                          cursor: 'pointer',
+                          background: refillNewOn ? '#EAB308' : 'transparent',
+                          color: refillNewOn ? '#000000' : 'var(--text-secondary)'
+                        }}
+                        title="Toggle yellow NEW tag above Refill button"
+                      >
+                        NEW Tag: {refillNewOn ? 'ON' : 'OFF'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateFilamentSectionSettings({ refillEnabled: !refillOn })}
+                        style={{
+                          padding: '4px 12px',
+                          borderRadius: '999px',
+                          border: 'none',
+                          fontSize: '11px',
+                          fontWeight: '800',
+                          cursor: 'pointer',
+                          background: refillOn ? '#16A34A' : '#64748B',
+                          color: '#FFFFFF'
+                        }}
+                      >
+                        {refillOn ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {customTypes.map((ct, idx) => (
+                    <div key={ct.id || idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', gap: '8px' }}>
+                      <span style={{ fontSize: '13px', fontWeight: '700' }}>
+                        {ct.label} <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>(×{ct.multiplier || 1})</span>
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = customTypes.map((item, i) => (i === idx ? { ...item, enabled: item.enabled === false } : item));
+                            updateFilamentSectionSettings({ customTypeOptions: next });
+                          }}
+                          style={{
+                            padding: '4px 12px',
+                            borderRadius: '999px',
+                            border: 'none',
+                            fontSize: '11px',
+                            fontWeight: '800',
+                            cursor: 'pointer',
+                            background: ct.enabled !== false ? '#16A34A' : '#64748B',
+                            color: '#FFFFFF'
+                          }}
+                        >
+                          {ct.enabled !== false ? 'ON' : 'OFF'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateFilamentSectionSettings({ customTypeOptions: customTypes.filter((_, i) => i !== idx) })}
+                          title="Delete custom type"
+                          style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', padding: '4px', display: 'inline-flex' }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Add New Type Form */}
+                <form onSubmit={handleAddCustomType} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <input
+                    type="text"
+                    className="admin-form-input"
+                    placeholder="New Type (e.g. Master Spool)"
+                    value={newTypeLabel}
+                    onChange={(e) => setNewTypeLabel(e.target.value)}
+                    style={{ flex: '1 1 130px', height: '34px', fontSize: '12px', padding: '4px 10px' }}
+                  />
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0.1"
+                    className="admin-form-input"
+                    placeholder="Price ×"
+                    value={newTypeMultiplier}
+                    onChange={(e) => setNewTypeMultiplier(e.target.value)}
+                    style={{ width: '74px', height: '34px', fontSize: '12px', padding: '4px 8px' }}
+                    title="Price multiplier relative to 1kg base price"
+                  />
+                  <button
+                    type="submit"
+                    className="admin-action-pill-btn primary"
+                    style={{ height: '34px', padding: '0 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  >
+                    <Plus size={13} /> Add Type
+                  </button>
+                </form>
+              </div>
+
+              {/* NET WEIGHT BUTTONS CONTROL */}
+              <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '14px' }}>
+                <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-primary)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
+                  Net Weight Buttons (1 kg, 3 kg, Custom)
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                  {weightOpts.map((wt, idx) => {
+                    const isOn = wt.enabled !== false;
+                    return (
+                      <div key={wt.id || wt.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', gap: '8px' }}>
+                        <span style={{ fontSize: '13px', fontWeight: '700' }}>
+                          {wt.label} <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>(×{wt.multiplier || 1})</span>
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleWeight(idx)}
+                            style={{
+                              padding: '4px 12px',
+                              borderRadius: '999px',
+                              border: 'none',
+                              fontSize: '11px',
+                              fontWeight: '800',
+                              cursor: 'pointer',
+                              background: isOn ? '#16A34A' : '#64748B',
+                              color: '#FFFFFF'
+                            }}
+                          >
+                            {isOn ? 'ON' : 'OFF'}
+                          </button>
+                          {!wt.isDefault && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteWeight(idx)}
+                              title="Delete weight option"
+                              style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', padding: '4px', display: 'inline-flex' }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Add New Net Weight Button Form */}
+                <form onSubmit={handleAddWeight} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <input
+                    type="text"
+                    className="admin-form-input"
+                    placeholder="New Weight (e.g. 500 g, 2 kg, 5 kg)"
+                    value={newWeightLabel}
+                    onChange={(e) => setNewWeightLabel(e.target.value)}
+                    style={{ flex: '1 1 140px', height: '34px', fontSize: '12px', padding: '4px 10px' }}
+                  />
+                  <input
+                    type="number"
+                    step="0.05"
+                    min="0.1"
+                    className="admin-form-input"
+                    placeholder="Price ×"
+                    value={newWeightMultiplier}
+                    onChange={(e) => setNewWeightMultiplier(e.target.value)}
+                    style={{ width: '74px', height: '34px', fontSize: '12px', padding: '4px 8px' }}
+                    title="Price multiplier relative to 1kg base price (e.g. 0.55 for 500g, 2.7 for 3kg)"
+                  />
+                  <button
+                    type="submit"
+                    className="admin-action-pill-btn primary"
+                    style={{ height: '34px', padding: '0 12px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  >
+                    <Plus size={13} /> Add Weight
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Subcategories Responsive Grid */}
       <div
         style={{
@@ -2512,7 +2883,7 @@ export const AdminFilamentHub = () => {
             justifyContent: 'center',
             padding: '20px'
           }}
-          onClick={() => setIsCreateModalOpen(false)}
+          onClick={() => requestGuardedAction(() => setIsCreateModalOpen(false), 'filament-create')}
         >
           <div
             className="admin-card"
@@ -2541,7 +2912,7 @@ export const AdminFilamentHub = () => {
 
               <button
                 type="button"
-                onClick={() => setIsCreateModalOpen(false)}
+                onClick={() => requestGuardedAction(() => setIsCreateModalOpen(false), 'filament-create')}
                 style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', display: 'flex', padding: '4px' }}
               >
                 <X size={18} />
@@ -2553,17 +2924,19 @@ export const AdminFilamentHub = () => {
               ref={createSubFileInputRef}
               accept="image/*"
               style={{ display: 'none' }}
-              onChange={e => {
+              onChange={async (e) => {
                 const file = e.target.files?.[0];
-                if (file) {
-                  const reader = new FileReader();
-                  reader.onload = ev => {
-                    setCreateForm(prev => ({ ...prev, image: ev.target.result }));
-                    showToast('Custom showcase image attached!', 'success');
-                  };
-                  reader.readAsDataURL(file);
-                }
                 e.target.value = '';
+                if (file) {
+                  try {
+                    const optimized = await compressImageFile(file);
+                    mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Filament' }).catch(() => {});
+                    setCreateForm(prev => ({ ...prev, image: optimized.url }));
+                    showToast('Custom showcase image attached!', 'success');
+                  } catch {
+                    alert('Could not process image file.');
+                  }
+                }
               }}
             />
 
@@ -2724,7 +3097,7 @@ export const AdminFilamentHub = () => {
                       className="admin-select"
                       value={createForm.image}
                       onChange={e => setCreateForm({ ...createForm, image: e.target.value })}
-                      style={{ flex: 1, fontSize: '12px', height: '36px' }}
+                      style={{ flex: 1, minWidth: 0, maxWidth: '100%', fontSize: '12px', height: '36px' }}
                     >
                       <option value="">-- Pick from Database Images ({databaseSpoolImages.length}) --</option>
                       {databaseSpoolImages.map(pr => (
@@ -2775,7 +3148,7 @@ export const AdminFilamentHub = () => {
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
                 <button
                   type="button"
-                  onClick={() => setIsCreateModalOpen(false)}
+                  onClick={() => requestGuardedAction(() => setIsCreateModalOpen(false), 'filament-create')}
                   className="admin-action-pill-btn secondary"
                   style={{ padding: '9px 18px', fontSize: '13px' }}
                 >

@@ -2,16 +2,16 @@ import React, { Suspense, lazy } from 'react';
 import { CartProvider, useCart } from './context/CartContext';
 import { Header } from './components/layout/Header';
 import { MegaNav } from './components/layout/MegaNav';
-import { NeuralBackground } from './components/layout/NeuralBackground';
 import { HeroSlider } from './components/home/HeroSlider';
 import { FilamentSection } from './components/home/FilamentSection';
-import { FilamentHubPage } from './components/home/FilamentHubPage';
-import { Custom3DPrintPage } from './components/home/Custom3DPrintPage';
 import { CatalogSection } from './components/home/CatalogSection';
 import { ValueStrip } from './components/home/ValueStrip';
 import { Footer } from './components/layout/Footer';
 
-// Code-Splitting Lazy Components for Maximum Lighthouse Performance & Instant FCP
+// Code-Splitting Lazy Components so regular home visitors download ONLY the storefront home code
+const NeuralBackground = lazy(() => import('./components/layout/NeuralBackground').then(m => ({ default: m.NeuralBackground })));
+const FilamentHubPage = lazy(() => import('./components/home/FilamentHubPage').then(m => ({ default: m.FilamentHubPage })));
+const Custom3DPrintPage = lazy(() => import('./components/home/Custom3DPrintPage').then(m => ({ default: m.Custom3DPrintPage })));
 const CartDrawer = lazy(() => import('./components/modals/CartDrawer').then(m => ({ default: m.CartDrawer })));
 const QuickViewModal = lazy(() => import('./components/modals/QuickViewModal').then(m => ({ default: m.QuickViewModal })));
 const CheckoutModal = lazy(() => import('./components/modals/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
@@ -35,12 +35,12 @@ const AppContent = () => {
     );
   }
 
-  // Dedicated 3D Printer Filament & Materials Hub View
+  // Dedicated 3D Printer Filament & Materials Hub View (Lazy-loaded on demand)
   if (currentView === 'filaments') {
     return (
       <>
-        <FilamentHubPage />
-        <Suspense fallback={null}>
+        <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>Loading Filament Hub...</div>}>
+          <FilamentHubPage />
           <CartDrawer />
           <QuickViewModal />
           <CheckoutModal />
@@ -50,12 +50,12 @@ const AppContent = () => {
     );
   }
 
-  // Dedicated Custom 3D Printing Service Page View (Not on home page)
+  // Dedicated Custom 3D Printing Service Page View (Lazy-loaded on demand)
   if (currentView === 'custom-3d-print') {
     return (
       <>
-        <Custom3DPrintPage />
-        <Suspense fallback={null}>
+        <Suspense fallback={<div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>Loading Custom 3D Studio...</div>}>
+          <Custom3DPrintPage />
           <CartDrawer />
           <QuickViewModal />
           <CheckoutModal />
@@ -67,8 +67,10 @@ const AppContent = () => {
 
   return (
     <>
-      {/* Optimized Canvas Particle Background */}
-      <NeuralBackground />
+      {/* Optimized Canvas Particle Background (Lazy-loaded) */}
+      <Suspense fallback={null}>
+        <NeuralBackground />
+      </Suspense>
 
       <div className="creotex-app-root" style={{ position: 'relative', zIndex: 1 }}>
         {/* Layout Header */}

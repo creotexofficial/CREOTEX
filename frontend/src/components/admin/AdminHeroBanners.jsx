@@ -1,5 +1,6 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useCart } from '../../context/CartContext';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import { resolveImageUrl } from '../../data/productImages';
 import { mediaLibraryService } from '../../services/mediaLibraryService';
 import {
@@ -164,10 +165,13 @@ export const AdminHeroBanners = () => {
   const [libraryAssets, setLibraryAssets] = useState([]);
   const fileInputRef = useRef(null);
 
+  const { requestGuardedAction } = useAdminUnsaved();
+
   // Slide Modal State
   const [isSlideModalOpen, setIsSlideModalOpen] = useState(false);
   const [editingSlideId, setEditingSlideId] = useState(null);
   const [slideForm, setSlideForm] = useState(EMPTY_SLIDE);
+  const [savedSlideSnapshot, setSavedSlideSnapshot] = useState('');
   const [isDbGalleryOpen, setIsDbGalleryOpen] = useState(true);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [showSecondaryBtn, setShowSecondaryBtn] = useState(false);
@@ -269,8 +273,15 @@ export const AdminHeroBanners = () => {
     setIsUploadingImage(true);
     try {
       const optimizedUrl = await compressBannerImage(file);
+      await mediaLibraryService.saveSingleToDatabase({
+        name: file.name.replace(/\.[^.]+$/, ''),
+        url: optimizedUrl,
+        sizeBytes: optimizedUrl.length,
+        mimeType: 'image/jpeg',
+        source: 'Hero'
+      }).catch(() => {});
       setSlideForm((prev) => ({ ...prev, imageUrl: optimizedUrl }));
-      showToast(`Uploaded "${file.name}"! Click Save Slide to apply.`, 'success');
+      showToast(`Uploaded "${file.name}" to MongoDB! Click Save Slide to apply.`, 'success');
     } catch {
       showToast('Could not read image file. Try another PNG or JPG.', 'error');
     } finally {
@@ -280,33 +291,37 @@ export const AdminHeroBanners = () => {
 
   // Slide Modal Openers
   const openAddSlide = () => {
+    const initialSlide = { ...EMPTY_SLIDE, order: slidesList.length + 1 };
     setEditingSlideId(null);
-    setSlideForm({ ...EMPTY_SLIDE, order: slidesList.length + 1 });
+    setSlideForm(initialSlide);
+    setSavedSlideSnapshot(JSON.stringify(initialSlide));
     setIsDbGalleryOpen(true);
     setShowSecondaryBtn(false);
     setIsSlideModalOpen(true);
   };
 
   const openEditSlide = (slide) => {
-    setEditingSlideId(slide.id);
-    setSlideForm({
+    const initialSlide = {
       ...EMPTY_SLIDE,
       ...slide,
       badgeColor: slide.badgeColor || '#EA580C',
       imageType: slide.imageType || 'filament',
       imageUrl: slide.imageUrl || getSlideThumb(slide),
       active: slide.active !== false
-    });
+    };
+    setEditingSlideId(slide.id);
+    setSlideForm(initialSlide);
+    setSavedSlideSnapshot(JSON.stringify(initialSlide));
     setIsDbGalleryOpen(true);
     setShowSecondaryBtn(Boolean(slide.secondaryBtnText));
     setIsSlideModalOpen(true);
   };
 
   const handleSaveSlide = (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!slideForm.title?.trim()) {
       showToast('Please enter a slide title.', 'error');
-      return;
+      return false;
     }
     const payload = { ...slideForm };
     if (editingSlideId) {
@@ -316,8 +331,12 @@ export const AdminHeroBanners = () => {
       addHeroSlide(payload);
       showToast('New hero slide added!', 'success');
     }
+    setSavedSlideSnapshot('');
     setIsSlideModalOpen(false);
+    return true;
   };
+
+  const [savedSideSnapshot, setSavedSideSnapshot] = useState('');
 
   const handleMoveSlide = (index, dir) => {
     const target = index + dir;
@@ -330,32 +349,36 @@ export const AdminHeroBanners = () => {
 
   // Side Banner Modal Openers
   const openAddSide = () => {
-    setEditingSideId(null);
-    setSideForm({
+    const initialSide = {
       ...EMPTY_SIDE_BANNER,
       accentClass: sideBannersList.length % 2 === 0 ? 'card-accent-1' : 'card-accent-2',
       order: sideBannersList.length + 1
-    });
+    };
+    setEditingSideId(null);
+    setSideForm(initialSide);
+    setSavedSideSnapshot(JSON.stringify(initialSide));
     setIsSideModalOpen(true);
   };
 
   const openEditSide = (banner) => {
-    setEditingSideId(banner.id);
-    setSideForm({
+    const initialSide = {
       ...EMPTY_SIDE_BANNER,
       ...banner,
       badgeColor: banner.badgeColor || '#EA580C',
       accentClass: banner.accentClass || 'card-accent-1',
       active: banner.active !== false
-    });
+    };
+    setEditingSideId(banner.id);
+    setSideForm(initialSide);
+    setSavedSideSnapshot(JSON.stringify(initialSide));
     setIsSideModalOpen(true);
   };
 
   const handleSaveSide = (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!sideForm.title?.trim()) {
       showToast('Please enter a card title.', 'error');
-      return;
+      return false;
     }
     if (editingSideId) {
       updateHeroSideBanner(editingSideId, sideForm);
@@ -364,8 +387,30 @@ export const AdminHeroBanners = () => {
       addHeroSideBanner(sideForm);
       showToast('Side card added!', 'success');
     }
+    setSavedSideSnapshot('');
     setIsSideModalOpen(false);
+    return true;
   };
+
+  useAdminUnsavedGuard('hero-slide-modal', {
+    isDirty: Boolean(isSlideModalOpen && savedSlideSnapshot && JSON.stringify(slideForm) !== savedSlideSnapshot),
+    title: editingSlideId ? 'Edit Hero Slide' : 'Add Hero Slide',
+    onSave: () => handleSaveSlide(),
+    onDiscard: () => {
+      setSavedSlideSnapshot('');
+      setIsSlideModalOpen(false);
+    }
+  });
+
+  useAdminUnsavedGuard('hero-side-modal', {
+    isDirty: Boolean(isSideModalOpen && savedSideSnapshot && JSON.stringify(sideForm) !== savedSideSnapshot),
+    title: editingSideId ? 'Edit Side Card' : 'Add Side Card',
+    onSave: () => handleSaveSide(),
+    onDiscard: () => {
+      setSavedSideSnapshot('');
+      setIsSideModalOpen(false);
+    }
+  });
 
   const handleMoveSide = (index, dir) => {
     const target = index + dir;
@@ -969,14 +1014,14 @@ export const AdminHeroBanners = () => {
 
       {/* 5. SIMPLE SLIDE ADD / EDIT MODAL */}
       {isSlideModalOpen && (
-        <div className="admin-modal-overlay" onClick={() => setIsSlideModalOpen(false)}>
+        <div className="admin-modal-overlay" onClick={() => requestGuardedAction(() => setIsSlideModalOpen(false), 'hero-slide-modal')}>
           <div className="admin-modal-box" style={{ maxWidth: '560px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <h3 className="admin-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {editingSlideId ? <Edit3 size={17} style={{ color: 'var(--primary)' }} /> : <Plus size={18} style={{ color: 'var(--primary)' }} />}
                 <span>{editingSlideId ? 'Edit Hero Slide' : 'Add Hero Slide'}</span>
               </h3>
-              <button type="button" className="btn-table-icon" onClick={() => setIsSlideModalOpen(false)} aria-label="Close">
+              <button type="button" className="btn-table-icon" onClick={() => requestGuardedAction(() => setIsSlideModalOpen(false), 'hero-slide-modal')} aria-label="Close">
                 <X size={16} />
               </button>
             </div>
@@ -1083,7 +1128,7 @@ export const AdminHeroBanners = () => {
                   </div>
 
                   {/* Current Photo Preview + Database Image Select Dropdown */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '10px', minWidth: 0, maxWidth: '100%' }}>
                     <div
                       style={{
                         width: '54px',
@@ -1102,9 +1147,10 @@ export const AdminHeroBanners = () => {
                         onError={(e) => { e.currentTarget.src = '/filaments/spool_petg_orange.jpg'; }}
                       />
                     </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ flex: 1, minWidth: 0, maxWidth: '100%' }}>
                       <select
                         className="admin-form-select"
+                        style={{ width: '100%', maxWidth: '100%', minWidth: 0 }}
                         aria-label="Select image from database"
                         value={databaseImages.some((img) => img.src === getSlideThumb(slideForm)) ? getSlideThumb(slideForm) : '__custom__'}
                         onChange={(e) => {
@@ -1324,7 +1370,7 @@ export const AdminHeroBanners = () => {
               </div>
 
               <div className="admin-modal-footer">
-                <button type="button" onClick={() => setIsSlideModalOpen(false)} className="admin-action-pill-btn">
+                <button type="button" onClick={() => requestGuardedAction(() => setIsSlideModalOpen(false), 'hero-slide-modal')} className="admin-action-pill-btn">
                   Cancel
                 </button>
                 <button
@@ -1343,14 +1389,14 @@ export const AdminHeroBanners = () => {
 
       {/* 6. SIMPLE SIDE CARD ADD / EDIT MODAL */}
       {isSideModalOpen && (
-        <div className="admin-modal-overlay" onClick={() => setIsSideModalOpen(false)}>
+        <div className="admin-modal-overlay" onClick={() => requestGuardedAction(() => setIsSideModalOpen(false), 'hero-side-modal')}>
           <div className="admin-modal-box" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
             <div className="admin-modal-header">
               <h3 className="admin-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {editingSideId ? <Edit3 size={17} style={{ color: 'var(--primary)' }} /> : <Plus size={18} style={{ color: 'var(--primary)' }} />}
                 <span>{editingSideId ? 'Edit Side Card' : 'Add Side Card'}</span>
               </h3>
-              <button type="button" className="btn-table-icon" onClick={() => setIsSideModalOpen(false)} aria-label="Close">
+              <button type="button" className="btn-table-icon" onClick={() => requestGuardedAction(() => setIsSideModalOpen(false), 'hero-side-modal')} aria-label="Close">
                 <X size={16} />
               </button>
             </div>
@@ -1457,7 +1503,7 @@ export const AdminHeroBanners = () => {
               </div>
 
               <div className="admin-modal-footer">
-                <button type="button" onClick={() => setIsSideModalOpen(false)} className="admin-action-pill-btn">
+                <button type="button" onClick={() => requestGuardedAction(() => setIsSideModalOpen(false), 'hero-side-modal')} className="admin-action-pill-btn">
                   Cancel
                 </button>
                 <button

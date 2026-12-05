@@ -1,25 +1,62 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { PRODUCTS_DATA, COUPON_CODES, FILAMENT_SUBCATEGORIES, DEFAULT_FILAMENT_COLORS } from '../data/productsData';
 import { resolveImageUrl } from '../data/productImages';
-import {
-  INITIAL_ORDERS,
-  INITIAL_CUSTOMERS,
-  INITIAL_SETTINGS,
-  INITIAL_USERS
-} from '../data/adminDemoData';
 import { api } from '../services/api';
 
+const DEFAULT_STORE_SETTINGS = {
+  storeName: "Creotex 3D Printing & Filament Superstore",
+  storeTagline: "3D Filament Spools, 3D Printed Products & Custom Manufacturing Studio",
+  contactEmail: "admin@creotex.in",
+  supportPhone: "+91 80 4912 8800",
+  gstRate: 18,
+  freeShippingThreshold: 999,
+  standardShippingCost: 79,
+  currencySymbol: "₹",
+  announcementBanner: "Free Express Shipping on all 3D Filament Spools & Print Orders over ₹999 across India!",
+  bannerActive: true,
+  maintenanceMode: false
+};
+
+const STOREFRONT_CACHE_KEY = 'creotex_storefront_cache_ts';
+const ADMIN_CACHE_KEY = 'creotex_admin_cache_ts';
+const PROFILE_CACHE_KEY = 'creotex_profile_cache_ts';
+const SESSION_CACHE_TTL_MS = 10 * 60 * 1000;
+
+const isSessionCacheFresh = (key) => {
+  if (typeof sessionStorage === 'undefined') return false;
+  try {
+    const ts = Number(sessionStorage.getItem(key) || '0');
+    return ts > 0 && (Date.now() - ts < SESSION_CACHE_TTL_MS);
+  } catch {
+    return false;
+  }
+};
+
+const markSessionCacheFresh = (key) => {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(key, String(Date.now()));
+  } catch {}
+};
+
+const clearSessionCache = (key) => {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(key);
+  } catch {}
+};
+
 export const DEFAULT_NAVBAR_CATEGORIES = [
-  { id: 'filaments', name: '3D Filament Spool', icon: 'disc', badge: '1KG SPOOLS', badgeType: 'hot', targetType: 'link', targetUrl: '#filament-hub-section', active: true, order: 1 },
-  { id: '3d-products', name: '3D Print Product', icon: 'package', badge: 'FINISHED PRINTS', badgeType: 'pro', targetType: 'link', targetUrl: '#section-3d-print-products', active: true, order: 2 },
-  { id: 'custom-3d-print', name: 'Custom 3D Print', icon: 'printer', badge: 'INSTANT QUOTE', badgeType: 'new', targetType: 'link', targetUrl: '#custom-3d-print', active: true, order: 3 }
+  { id: 'filaments', name: '3D Filament Spool', icon: 'disc', badge: '', badgeType: 'hot', targetType: 'link', targetUrl: '#filament-hub-section', active: true, order: 1 },
+  { id: '3d-products', name: '3D Print Product', icon: 'package', badge: '', badgeType: 'pro', targetType: 'link', targetUrl: '#section-3d-print-products', active: true, order: 2 },
+  { id: 'custom-3d-print', name: 'Custom 3D Print', icon: 'printer', badge: '', badgeType: 'new', targetType: 'link', targetUrl: '/custom-3d-print', active: true, order: 3 }
 ];
 
 export const DEFAULT_NAVBAR_SETTINGS = {
   enabled: true,
   showToolsLink: true,
   toolsLinkLabel: 'Custom 3D Print Quote',
-  toolsLinkUrl: '#custom-3d-print',
+  toolsLinkUrl: '/custom-3d-print',
   toolsLinkIcon: ''
 };
 
@@ -36,7 +73,7 @@ export const DEFAULT_HERO_SLIDES = [
     primaryBtnTarget: '#filament-hub-section',
     secondaryBtnText: 'Custom 3D Print',
     secondaryBtnAction: 'link',
-    secondaryBtnTarget: '#custom-3d-print',
+    secondaryBtnTarget: '/custom-3d-print',
     imageType: 'filament',
     active: true,
     order: 1
@@ -53,7 +90,7 @@ export const DEFAULT_HERO_SLIDES = [
     primaryBtnTarget: '#section-3d-print-products',
     secondaryBtnText: 'Upload Custom CAD',
     secondaryBtnAction: 'link',
-    secondaryBtnTarget: '#custom-3d-print',
+    secondaryBtnTarget: '/custom-3d-print',
     imageType: 'filament',
     active: true,
     order: 2
@@ -67,7 +104,7 @@ export const DEFAULT_HERO_SLIDES = [
     description: 'Upload your .STL or .STEP files for real-time slicing and pricing from ₹3.5/gram. Multi-color, engineering polymers, and 24-hr rush dispatch.',
     primaryBtnText: 'Start Custom Print Job →',
     primaryBtnAction: 'link',
-    primaryBtnTarget: '#custom-3d-print',
+    primaryBtnTarget: '/custom-3d-print',
     secondaryBtnText: 'View Spools Catalog',
     secondaryBtnAction: 'link',
     secondaryBtnTarget: '#filament-hub-section',
@@ -99,7 +136,7 @@ export const DEFAULT_HERO_SIDE_BANNERS = [
     description: 'Upload CAD files & get instant pricing from ₹3.5/gram with 24H dispatch.',
     btnText: 'Upload Model →',
     btnAction: 'link',
-    btnTarget: '#custom-3d-print',
+    btnTarget: '/custom-3d-print',
     accentClass: 'card-accent-2',
     active: true,
     order: 2
@@ -128,7 +165,79 @@ export const DEFAULT_FILAMENT_SECTION_SETTINGS = {
   shelfButtonText: 'View All Filaments',
   maxShelfProducts: 4,
   customShelfProductIds: [],
-  hiddenSubcategoryKeys: []
+  hiddenSubcategoryKeys: [],
+  spoolTypeEnabled: true,
+  refillEnabled: true,
+  refillNewBadge: true,
+  customTypeOptions: [],
+  netWeightOptions: [
+    { id: '1kg', label: '1 kg', multiplier: 1, enabled: true, isDefault: true },
+    { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true, isDefault: true }
+  ]
+};
+
+export const DEFAULT_CUSTOM_3D_STUDIO_SETTINGS = {
+  materials: [
+    { id: 'pla-hyper', name: 'PLA Hyper Pro', ratePerGram: 3.5, density: 1.24, tag: 'Fast Prototyping', enabled: true, colorIds: ['black', 'white', 'orange', 'green', 'blue', 'red', 'grey', 'gold', 'clear', 'purple'] },
+    { id: 'pla-plus', name: 'PLA+ Tough Impact', ratePerGram: 4.2, density: 1.25, tag: 'High Impact Gear', enabled: true, colorIds: ['black', 'white', 'orange', 'blue', 'red', 'grey', 'purple'] },
+    { id: 'petg-pro', name: 'PETG Pro Tough', ratePerGram: 5.0, density: 1.27, tag: 'UV & Heat Resistant', enabled: true, colorIds: ['black', 'white', 'orange', 'blue', 'grey', 'clear'] },
+    { id: 'abs-industrial', name: 'ABS Industrial Grade', ratePerGram: 5.5, density: 1.05, tag: 'Robotics Chassis', enabled: true, colorIds: ['black', 'white', 'red', 'grey'] },
+    { id: 'tpu-95a', name: 'TPU 95A Flexible', ratePerGram: 7.5, density: 1.21, tag: 'Rubber Wheels/Bumpers', enabled: true, colorIds: ['black', 'white', 'orange', 'green', 'blue'] },
+    { id: 'petg-cf', name: 'Carbon Fiber PETG/Nylon', ratePerGram: 11.0, density: 1.30, tag: 'Ultra-Stiff Drone Arms', enabled: true, colorIds: ['black', 'grey'] },
+    { id: 'sla-resin', name: 'SLA Photopolymer Resin', ratePerGram: 9.5, density: 1.15, tag: 'Micron Precision', enabled: true, colorIds: ['black', 'white', 'clear'] }
+  ],
+  colors: [
+    { id: 'black', name: 'Onyx Black', hex: '#111827', accent: '#374151', text: '#FFFFFF', enabled: true },
+    { id: 'white', name: 'Signal White', hex: '#F8FAFC', accent: '#CBD5E1', text: '#0F172A', enabled: true },
+    { id: 'orange', name: 'Creotex Orange', hex: '#F97316', accent: '#EA580C', text: '#FFFFFF', enabled: true },
+    { id: 'green', name: 'Cyber Lime Green', hex: '#10B981', accent: '#059669', text: '#FFFFFF', enabled: true },
+    { id: 'blue', name: 'Cobalt Blue', hex: '#2563EB', accent: '#1D4ED8', text: '#FFFFFF', enabled: true },
+    { id: 'red', name: 'Crimson Racing Red', hex: '#DC2626', accent: '#B91C1C', text: '#FFFFFF', enabled: true },
+    { id: 'grey', name: 'Titanium Grey', hex: '#64748B', accent: '#475569', text: '#FFFFFF', enabled: true },
+    { id: 'gold', name: 'Silk Metallic Gold', hex: '#D97706', accent: '#B45309', text: '#FFFFFF', enabled: true },
+    { id: 'clear', name: 'Translucent Clear', hex: '#CBD5E1', accent: '#94A3B8', text: '#0F172A', enabled: true },
+    { id: 'purple', name: 'Deep Cyber Purple', hex: '#7C3AED', accent: '#6D28D9', text: '#FFFFFF', enabled: true }
+  ],
+  processControls: {
+    layerHeightEnabled: true,
+    nozzleEnabled: true,
+    supportsEnabled: true,
+    infillEnabled: true,
+    wallsEnabled: true,
+    patternEnabled: true,
+    layerPresets: [
+      { value: '0.12', enabled: true },
+      { value: '0.16', enabled: true },
+      { value: '0.20', enabled: true },
+      { value: '0.28', enabled: true }
+    ],
+    nozzles: [
+      { value: 0.2, enabled: true },
+      { value: 0.4, enabled: true },
+      { value: 0.6, enabled: true }
+    ],
+    supports: [
+      { id: 'none', enabled: true },
+      { id: 'tree', enabled: true },
+      { id: 'normal', enabled: true }
+    ],
+    infillPatterns: [
+      { id: 'Gyroid', enabled: true },
+      { id: 'Cross', enabled: true },
+      { id: 'Honeycomb', enabled: true },
+      { id: 'Grid', enabled: true }
+    ]
+  },
+  pricing: {
+    baseSetupFee: 79,
+    setupWaiverThreshold: 450,
+    minUnitPrice: 69,
+    rushEnabled: true,
+    rushFee: 149,
+    discountTier3: 8,
+    discountTier6: 12,
+    discountTier10: 18
+  }
 };
 
 const CartContext = createContext();
@@ -141,10 +250,36 @@ export const useCart = () => {
   return context;
 };
 
-export const VALID_ADMIN_TABS = [
+export const normalizeCustom3dStudioSettings = (raw) => {
+  const merged = {
+    ...DEFAULT_CUSTOM_3D_STUDIO_SETTINGS,
+    ...(raw && typeof raw === 'object' ? raw : {}),
+    processControls: {
+      ...DEFAULT_CUSTOM_3D_STUDIO_SETTINGS.processControls,
+      ...(raw?.processControls || {})
+    },
+    pricing: {
+      ...DEFAULT_CUSTOM_3D_STUDIO_SETTINGS.pricing,
+      ...(raw?.pricing || {})
+    }
+  };
+  const defaultMatMap = new Map(DEFAULT_CUSTOM_3D_STUDIO_SETTINGS.materials.map((m) => [m.id, m]));
+  const fallbackIds = (merged.colors || []).map((c) => c.id);
+  merged.materials = (merged.materials || DEFAULT_CUSTOM_3D_STUDIO_SETTINGS.materials).map((m) => ({
+    ...m,
+    colorIds: Array.isArray(m?.colorIds)
+      ? m.colorIds
+      : (defaultMatMap.get(m?.id)?.colorIds || fallbackIds),
+    ...(m?.colorOverrides && typeof m.colorOverrides === 'object' ? { colorOverrides: m.colorOverrides } : {})
+  }));
+  return merged;
+};
+
+const VALID_ADMIN_TABS = [
   'dashboard',
   'products',
   'filaments',
+  'custom-3d-studio',
   'hero-banners',
   'media-library',
   'categories',
@@ -227,6 +362,7 @@ export const CartProvider = ({ children }) => {
   const heroSettingsKey = "creotex_hero_settings";
   const filamentSubcategoriesKey = "creotex_filament_subcategories";
   const filamentSectionSettingsKey = "creotex_filament_section_settings";
+  const custom3dStudioSettingsKey = "creotex_custom_3d_studio_settings_v1";
   const deletedMediaKey = "creotex_deleted_media_urls_v1";
 
   // Load helper
@@ -297,6 +433,20 @@ export const CartProvider = ({ children }) => {
   // Navigation & Admin View State
   const [currentView, setCurrentView] = useState(() => getViewFromLocation());
   const [adminActiveTab, setAdminActiveTabState] = useState(() => getInitialAdminTab());
+  const currentViewRef = useRef(currentView);
+  currentViewRef.current = currentView;
+  const adminActiveTabRef = useRef(adminActiveTab);
+  adminActiveTabRef.current = adminActiveTab;
+  const adminExitInterceptorRef = useRef(null);
+
+  const registerAdminExitInterceptor = useCallback((interceptor) => {
+    adminExitInterceptorRef.current = interceptor;
+    return () => {
+      if (adminExitInterceptorRef.current === interceptor) {
+        adminExitInterceptorRef.current = null;
+      }
+    };
+  }, []);
 
   // Filament URL Slug helpers
   const slugifyFilament = (key) =>
@@ -334,28 +484,16 @@ export const CartProvider = ({ children }) => {
     getFilamentKeyFromPath(load(filamentSubcategoriesKey, FILAMENT_SUBCATEGORIES))
   );
   const [orders, setOrders] = useState(() => {
-    try {
-      const loaded = load(ordersKey, INITIAL_ORDERS);
-      if (Array.isArray(loaded)) {
-        // Ensure that if localStorage had old orders without custom 3D prints, we include the custom 3D demo orders
-        const hasCustomOrders = loaded.some(o => o && Array.isArray(o.items) && o.items.some(i => Boolean(i?.customConfig)));
-        if (!hasCustomOrders && Array.isArray(INITIAL_ORDERS)) {
-          const customDemos = INITIAL_ORDERS.filter(o => o && Array.isArray(o.items) && o.items.some(i => Boolean(i?.customConfig)));
-          if (customDemos.length > 0) {
-            return [...customDemos, ...loaded];
-          }
-        }
-        return loaded;
-      }
-      return Array.isArray(INITIAL_ORDERS) ? INITIAL_ORDERS : [];
-    } catch {
-      return Array.isArray(INITIAL_ORDERS) ? INITIAL_ORDERS : [];
-    }
+    const loaded = load(ordersKey, []);
+    return Array.isArray(loaded) ? loaded : [];
   });
   const [coupons, setCoupons] = useState(() => load(couponsKey, COUPON_CODES));
-  const [customers, setCustomers] = useState(() => load(customersKey, INITIAL_CUSTOMERS));
+  const [customers, setCustomers] = useState(() => {
+    const loaded = load(customersKey, []);
+    return Array.isArray(loaded) ? loaded : [];
+  });
   const [storeSettings, setStoreSettings] = useState(() => {
-    const s = load(settingsKey, INITIAL_SETTINGS);
+    const s = load(settingsKey, DEFAULT_STORE_SETTINGS);
     if (s && s.announcementBanner) {
       s.announcementBanner = s.announcementBanner.replace(/[\u{1F300}-\u{1F9FF}\u{2600}-\u{26FF}\u{2700}-\u{27BF}\u{1FA70}-\u{1FAFF}]/gu, '').trim();
     }
@@ -381,10 +519,10 @@ export const CartProvider = ({ children }) => {
           id: 'custom-3d-print',
           name: 'Custom 3D Print',
           icon: 'printer',
-          badge: 'NEW',
+          badge: '',
           badgeType: 'new',
           targetType: 'link',
-          targetUrl: '#custom-3d-print',
+          targetUrl: '/custom-3d-print',
           active: true,
           order: 2
         });
@@ -404,6 +542,10 @@ export const CartProvider = ({ children }) => {
   // Storefront Home Page Section: Filament Spool Zone
   const [filamentSectionSettings, setFilamentSectionSettings] = useState(
     () => load(filamentSectionSettingsKey, DEFAULT_FILAMENT_SECTION_SETTINGS)
+  );
+  // Storefront Custom 3D Printing Studio Settings
+  const [custom3dStudioSettings, setCustom3dStudioSettings] = useState(
+    () => normalizeCustom3dStudioSettings(load(custom3dStudioSettingsKey, DEFAULT_CUSTOM_3D_STUDIO_SETTINGS))
   );
   const [deletedMediaUrls, setDeletedMediaUrls] = useState(() => load(deletedMediaKey, []));
 
@@ -487,6 +629,10 @@ export const CartProvider = ({ children }) => {
   useEffect(() => {
     safeSave(filamentSectionSettingsKey, filamentSectionSettings);
   }, [filamentSectionSettings]);
+
+  useEffect(() => {
+    safeSave(custom3dStudioSettingsKey, custom3dStudioSettings);
+  }, [custom3dStudioSettings]);
 
   // Users list is managed on the server and never persisted to localStorage
 
@@ -598,7 +744,9 @@ export const CartProvider = ({ children }) => {
     } catch (_) {}
   }, [theme]);
 
-  // Initial Sync with Live Backend API on Render
+  const adminDataLoadedRef = useRef(false);
+
+  // Initial Sync with Live Backend API (Skipped when session cache is fresh and not modified)
   useEffect(() => {
     let isMounted = true;
 
@@ -613,90 +761,126 @@ export const CartProvider = ({ children }) => {
       });
     };
 
-    // 1. Fetch live products from backend
-    api.products.getAll({ limit: 150 })
-      .then(res => {
+    const hasLocalStorefront = (() => {
+      try {
+        return Boolean(localStorage.getItem(productsKey) && localStorage.getItem(settingsKey));
+      } catch {
+        return false;
+      }
+    })();
+
+    const shouldSkipStorefrontFetch =
+      isSessionCacheFresh(STOREFRONT_CACHE_KEY) &&
+      hasLocalStorefront &&
+      currentViewRef.current !== 'admin';
+
+    if (!shouldSkipStorefrontFetch) {
+      Promise.allSettled([
+        // 1. Fetch live products from backend
+        api.products.getAll({ limit: 150 })
+          .then(res => {
+            if (!isMounted) return false;
+            if (res && res.data && Array.isArray(res.data)) {
+              setIfChanged(setProducts, res.data);
+              return true;
+            }
+            return false;
+          })
+          .catch(err => {
+            console.info('[Creotex API] Operating in hybrid fallback mode:', err.message);
+            return false;
+          }),
+
+        // 2. Fetch live store settings from backend
+        api.settings.get()
+          .then(res => {
+            if (!isMounted) return false;
+            if (res && res.data) {
+              setStoreSettings(prev => {
+                const merged = { ...prev, ...res.data };
+                try {
+                  if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
+                } catch {}
+                return merged;
+              });
+              if (res.data.navbarCategories && Array.isArray(res.data.navbarCategories) && res.data.navbarCategories.length > 0) {
+                setIfChanged(setNavbarCategories, res.data.navbarCategories);
+              }
+              if (res.data.navbarSettings && typeof res.data.navbarSettings === 'object') {
+                setIfChanged(setNavbarSettings, { ...DEFAULT_NAVBAR_SETTINGS, ...res.data.navbarSettings });
+              }
+              if (res.data.heroSlides && Array.isArray(res.data.heroSlides) && res.data.heroSlides.length > 0) {
+                setIfChanged(setHeroSlides, res.data.heroSlides);
+              }
+              if (res.data.heroSideBanners && Array.isArray(res.data.heroSideBanners) && res.data.heroSideBanners.length > 0) {
+                setIfChanged(setHeroSideBanners, res.data.heroSideBanners);
+              }
+              if (res.data.filamentSubcategories && Array.isArray(res.data.filamentSubcategories) && res.data.filamentSubcategories.length > 0) {
+                setIfChanged(setFilamentSubcategories, res.data.filamentSubcategories);
+              }
+              if (res.data.filamentSectionSettings && typeof res.data.filamentSectionSettings === 'object') {
+                setFilamentSectionSettings(prev => {
+                  const merged = { ...DEFAULT_FILAMENT_SECTION_SETTINGS, ...prev, ...res.data.filamentSectionSettings };
+                  try {
+                    if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
+                  } catch {}
+                  return merged;
+                });
+              }
+              if (res.data.custom3dStudioSettings && typeof res.data.custom3dStudioSettings === 'object') {
+                setCustom3dStudioSettings(prev => {
+                  const merged = normalizeCustom3dStudioSettings({
+                    ...prev,
+                    ...res.data.custom3dStudioSettings
+                  });
+                  try {
+                    if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
+                  } catch {}
+                  return merged;
+                });
+              }
+              return true;
+            }
+            return false;
+          })
+          .catch(() => false)
+      ]).then((results) => {
         if (!isMounted) return;
-        if (res && res.data && Array.isArray(res.data)) {
-          setIfChanged(setProducts, res.data);
+        const okCount = results.filter(r => r.status === 'fulfilled' && r.value === true).length;
+        if (okCount === 2) {
+          markSessionCacheFresh(STOREFRONT_CACHE_KEY);
         }
-      })
-      .catch(err => {
-        console.info('[Creotex API] Operating in hybrid fallback mode:', err.message);
       });
+    }
 
-    // 2. Fetch live store settings from backend
-    api.settings.get()
-      .then(res => {
-        if (!isMounted) return;
-        if (res && res.data) {
-          setStoreSettings(prev => {
-            const merged = { ...prev, ...res.data };
-            try {
-              if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
-            } catch {}
-            return merged;
-          });
-          if (res.data.navbarCategories && Array.isArray(res.data.navbarCategories) && res.data.navbarCategories.length > 0) {
-            setIfChanged(setNavbarCategories, res.data.navbarCategories);
-          }
-          if (res.data.heroSlides && Array.isArray(res.data.heroSlides) && res.data.heroSlides.length > 0) {
-            setIfChanged(setHeroSlides, res.data.heroSlides);
-          }
-          if (res.data.filamentSubcategories && Array.isArray(res.data.filamentSubcategories) && res.data.filamentSubcategories.length > 0) {
-            setIfChanged(setFilamentSubcategories, res.data.filamentSubcategories);
-          }
-        }
-      })
-      .catch(() => {});
-
-    // 3. Verify JWT token via /api/auth/profile; load admin data only for verified admin/super_admin
+    // 3. Verify JWT token via /api/auth/profile only when needed (no admin API calls on storefront)
     const token = localStorage.getItem('creotex_auth_token');
     if (token) {
-      api.auth.getProfile()
-        .then(profileRes => {
-          if (!isMounted || !profileRes?.data) return;
-          const serverUser = { ...profileRes.data, token };
-          setCurrentUser(serverUser);
+      const skipProfileCheck =
+        currentViewRef.current !== 'admin' &&
+        Boolean(load(authKey, null)) &&
+        isSessionCacheFresh(PROFILE_CACHE_KEY);
 
-          if (serverUser.role === 'super_admin' || serverUser.role === 'admin') {
-            api.orders.getAll()
-              .then(res => {
-                if (!isMounted) return;
-                if (res?.data && Array.isArray(res.data)) {
-                  setOrders(res.data);
-                }
-              })
-              .catch(() => {});
-
-            api.customers.getAll()
-              .then(res => {
-                if (!isMounted) return;
-                if (res?.data && Array.isArray(res.data)) {
-                  setCustomers(res.data);
-                }
-              })
-              .catch(() => {});
-
-            api.auth.getAllUsers()
-              .then(res => {
-                if (!isMounted) return;
-                if (res?.data && Array.isArray(res.data)) {
-                  setUsers(res.data);
-                }
-              })
-              .catch(() => {});
-          }
-        })
-        .catch(err => {
-          if (!isMounted) return;
-          if (err?.status === 401 || err?.status === 403) {
-            setCurrentUser(null);
-            localStorage.removeItem(authKey);
-            localStorage.removeItem('creotex_auth_token');
-            localStorage.removeItem('creotex_admin_session_start');
-          }
-        });
+      if (!skipProfileCheck) {
+        api.auth.getProfile()
+          .then(profileRes => {
+            if (!isMounted || !profileRes?.data) return;
+            const serverUser = { ...profileRes.data, token };
+            setCurrentUser(serverUser);
+            markSessionCacheFresh(PROFILE_CACHE_KEY);
+          })
+          .catch(err => {
+            if (!isMounted) return;
+            if (err?.status === 401 || err?.status === 403) {
+              setCurrentUser(null);
+              localStorage.removeItem(authKey);
+              localStorage.removeItem('creotex_auth_token');
+              localStorage.removeItem('creotex_admin_session_start');
+              clearSessionCache(PROFILE_CACHE_KEY);
+              clearSessionCache(ADMIN_CACHE_KEY);
+            }
+          });
+      }
     } else {
       localStorage.removeItem(usersKey);
       localStorage.removeItem(authKey);
@@ -706,6 +890,67 @@ export const CartProvider = ({ children }) => {
       isMounted = false;
     };
   }, []);
+
+  // Load Super Admin datasets ONLY when entering Admin Panel, and cache across tab switches/reloads
+  useEffect(() => {
+    if (currentView !== 'admin') return;
+    const isAdminUser = currentUser?.role === 'super_admin' || currentUser?.role === 'admin';
+    const token = typeof window !== 'undefined' ? localStorage.getItem('creotex_auth_token') : null;
+    if (!isAdminUser || !token) return;
+
+    if (adminDataLoadedRef.current && isSessionCacheFresh(ADMIN_CACHE_KEY)) {
+      return;
+    }
+
+    let isMounted = true;
+
+    Promise.allSettled([
+      api.orders.getAll().then(res => {
+        if (isMounted && res?.data && Array.isArray(res.data)) {
+          setOrders(res.data);
+        }
+      }),
+      api.customers.getAll().then(res => {
+        if (isMounted && res?.data && Array.isArray(res.data)) {
+          setCustomers(res.data);
+        }
+      }),
+      api.auth.getAllUsers().then(res => {
+        if (isMounted && res?.data && Array.isArray(res.data)) {
+          setUsers(res.data);
+        }
+      }),
+      api.coupons.getAll().then(res => {
+        if (isMounted && res?.data && Array.isArray(res.data)) {
+          const mapped = {};
+          res.data.forEach(c => {
+            if (!c?.code) return;
+            const code = String(c.code).toUpperCase();
+            mapped[code] = {
+              id: c.id || c._id,
+              code,
+              discountPercent: c.discountType === 'percentage' ? Number(c.discountValue) || 0 : 0,
+              flatDiscount: c.discountType === 'fixed' ? Number(c.discountValue) || 0 : 0,
+              maxDiscount: c.maxDiscount || null,
+              minOrder: Number(c.minOrderValue) || 0,
+              label: c.description || (c.discountType === 'percentage' ? `${c.discountValue}% OFF` : `₹${c.discountValue} OFF`),
+              isActive: c.isActive !== false,
+              usedCount: c.usedCount || 0
+            };
+          });
+          setCoupons(mapped);
+        }
+      })
+    ]).then(() => {
+      if (!isMounted) return;
+      adminDataLoadedRef.current = true;
+      markSessionCacheFresh(ADMIN_CACHE_KEY);
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentView, currentUser?.role]);
 
   const persistDelete = async (request, updateLocalState, itemLabel) => {
     try {
@@ -799,7 +1044,9 @@ export const CartProvider = ({ children }) => {
     setCurrentCategory("custom-3d-print");
     setCurrentView("custom-3d-print");
     try {
-      window.history.pushState({ view: 'custom-3d-print' }, '', '/#custom-3d-print');
+      if (window.location.pathname !== '/custom-3d-print' || window.location.hash) {
+        window.history.pushState({ view: 'custom-3d-print' }, '', '/custom-3d-print');
+      }
     } catch {}
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
@@ -818,6 +1065,26 @@ export const CartProvider = ({ children }) => {
   useEffect(() => {
     const handleLocationChange = () => {
       const detected = getViewFromLocation();
+      if (
+        currentViewRef.current === 'admin' &&
+        detected !== 'admin' &&
+        adminExitInterceptorRef.current?.hasUnsaved?.()
+      ) {
+        const targetUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+        try {
+          window.history.pushState({ view: 'admin', tab: adminActiveTabRef.current }, '', '/super');
+        } catch {}
+        adminExitInterceptorRef.current.promptExit(() => {
+          try {
+            window.history.replaceState({ view: detected }, '', targetUrl || '/');
+          } catch {}
+          setCurrentView(detected);
+          if (detected === 'filaments') {
+            setActiveFilamentSubcategory(getFilamentKeyFromPath(filamentSubcategories));
+          }
+        });
+        return;
+      }
       setCurrentView(detected);
       if (detected === 'filaments') {
         setActiveFilamentSubcategory(getFilamentKeyFromPath(filamentSubcategories));
@@ -1003,9 +1270,10 @@ export const CartProvider = ({ children }) => {
 
   // Auth Handlers
   const openAuthModal = useCallback((mode = 'login') => {
-    setAuthModalMode(mode);
+    if (currentUser) return;
+    setAuthModalMode(mode === 'profile' ? 'login' : mode);
     setIsAuthModalOpen(true);
-  }, []);
+  }, [currentUser]);
 
   const closeAuthModal = useCallback(() => {
     setIsAuthModalOpen(false);
@@ -1049,74 +1317,98 @@ export const CartProvider = ({ children }) => {
       });
 
       if (response && (response.data || response.success)) {
-        const u = response.data || response;
-        if (u.token) {
-          localStorage.setItem('creotex_auth_token', u.token);
-        }
-        setCurrentUser(u);
-        setUsers(prev => [u, ...prev.filter(x => x.email !== u.email)]);
-        closeAuthModal();
-        return { success: true, message: 'Account registered successfully!' };
+        // Do NOT auto-login after signup; user must log in explicitly on the Login form
+        try {
+          localStorage.removeItem('creotex_auth_token');
+          localStorage.removeItem(authKey);
+        } catch {}
+        return {
+          success: true,
+          message: 'Account created successfully! Please login with your email and password.'
+        };
       }
       return { success: false, message: 'Registration failed.' };
     } catch (apiErr) {
       return { success: false, message: apiErr.message || 'Unable to register account right now.' };
     }
-  }, [closeAuthModal]);
+  }, [authKey]);
 
   const logout = useCallback(() => {
     setCurrentUser(null);
     localStorage.removeItem(authKey);
     localStorage.removeItem('creotex_auth_token');
     localStorage.removeItem('creotex_admin_session_start');
+    clearSessionCache(ADMIN_CACHE_KEY);
+    clearSessionCache(PROFILE_CACHE_KEY);
+    adminDataLoadedRef.current = false;
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('creotex:clear-media-cache'));
+    }
     setCurrentView('storefront');
   }, [authKey]);
 
-  const updateProfile = useCallback((profileData) => {
-    if (!currentUser) return;
-    const updated = { ...currentUser, ...profileData };
-    setCurrentUser(updated);
-    setUsers(prev => prev.map(u => (u.id === currentUser.id ? updated : u)));
-  }, [currentUser]);
-
-  // Admin User CRUD
-  const addUser = useCallback((userData) => {
-    const newUser = {
-      id: `USR-${Math.floor(1000 + Math.random() * 9000)}`,
-      status: 'Active',
-      joinedDate: new Date().toISOString().slice(0, 10),
-      lastLogin: 'Never',
-      tier: 'Hobbyist',
-      role: 'customer',
-      ...userData
-    };
-    setUsers(prev => [newUser, ...prev]);
-    return newUser;
-  }, []);
-
-  const updateUser = useCallback((userId, updatedData) => {
-    setUsers(prev => prev.map(u => (u.id === userId ? { ...u, ...updatedData } : u)));
-    if (currentUser?.id === userId) {
-      setCurrentUser(prev => ({ ...prev, ...updatedData }));
+  const updateProfile = useCallback(async (profileData) => {
+    if (!currentUser) return { success: false, message: 'Not logged in' };
+    try {
+      const response = await api.auth.updateProfile({
+        name: profileData.name,
+        phone: profileData.phone,
+        city: profileData.city
+      });
+      const serverData = response?.data || profileData;
+      const updated = { ...currentUser, ...serverData, token: currentUser.token };
+      setCurrentUser(updated);
+      setUsers(prev => prev.map(u => ((u.id || u._id) === (currentUser.id || currentUser._id) ? updated : u)));
+      return { success: true, data: updated };
+    } catch (err) {
+      return { success: false, message: err?.message || 'Could not update profile in database' };
     }
   }, [currentUser]);
 
-  const deleteUser = useCallback((userId) => {
-    setUsers(prev => prev.filter(u => u.id !== userId));
+  // Admin User CRUD (synced with MongoDB)
+  const addUser = useCallback(async (userData) => {
+    const response = await api.auth.createUser(userData);
+    if (response?.data) {
+      const created = {
+        ...response.data,
+        id: response.data.id || response.data._id
+      };
+      setUsers(prev => [created, ...prev]);
+      return { success: true, data: created };
+    }
+    throw new Error('Failed to create user on server');
   }, []);
 
-  const resetUserPassword = useCallback((userId, newPassword) => {
-    setUsers(prev => prev.map(u => (u.id === userId ? { ...u, password: newPassword } : u)));
+  const updateUser = useCallback(async (userId, updatedData) => {
+    const response = await api.auth.updateUser(userId, updatedData);
+    const merged = response?.data ? { ...response.data, id: response.data.id || response.data._id || userId } : updatedData;
+    setUsers(prev => prev.map(u => ((u.id || u._id) === userId ? { ...u, ...merged } : u)));
+    if ((currentUser?.id || currentUser?._id) === userId) {
+      setCurrentUser(prev => ({ ...prev, ...merged }));
+    }
+    return { success: true, data: merged };
+  }, [currentUser]);
+
+  const deleteUser = useCallback(async (userId) => {
+    await persistDelete(
+      () => api.auth.deleteUser(userId),
+      () => setUsers(prev => prev.filter(u => (u.id || u._id) !== userId)),
+      'user'
+    );
   }, []);
 
-  const toggleUserStatus = useCallback((userId) => {
-    setUsers(prev => prev.map(u => {
-      if (u.id === userId) {
-        return { ...u, status: u.status === 'Active' ? 'Suspended' : 'Active' };
-      }
-      return u;
-    }));
+  const resetUserPassword = useCallback(async (userId, newPassword) => {
+    await api.auth.updateUser(userId, { password: newPassword });
+    return { success: true };
   }, []);
+
+  const toggleUserStatus = useCallback(async (userId) => {
+    const existing = users.find(u => (u.id || u._id) === userId);
+    if (!existing) return;
+    const nextStatus = existing.status === 'Active' ? 'Suspended' : 'Active';
+    await api.auth.updateUser(userId, { status: nextStatus });
+    setUsers(prev => prev.map(u => ((u.id || u._id) === userId ? { ...u, status: nextStatus } : u)));
+  }, [users]);
 
   // Cart Methods
   const addItem = useCallback((productId, quantity = 1, customConfig = null) => {
@@ -1178,23 +1470,34 @@ export const CartProvider = ({ children }) => {
     setAppliedCoupon(null);
   }, []);
 
-  // Coupon Methods
-  const applyCoupon = useCallback((code) => {
-    const upperCode = code.trim().toUpperCase();
-    const coupon = coupons[upperCode];
-
-    if (!coupon) {
-      return { success: false, message: "Invalid coupon code!" };
+  // Coupon Methods (validated against MongoDB /api/coupons/validate)
+  const applyCoupon = useCallback(async (code) => {
+    const upperCode = String(code || '').trim().toUpperCase();
+    if (!upperCode) {
+      return { success: false, message: 'Please enter a coupon code.' };
     }
 
     const currentSubtotal = items.reduce((sum, item) => sum + (item.price || 0) * (item.quantity || 1), 0);
-    if (currentSubtotal < coupon.minOrder) {
-      return { success: false, message: `Minimum order of ₹${coupon.minOrder} required.` };
-    }
 
-    setAppliedCoupon({ code: upperCode, ...coupon });
-    return { success: true, message: "Coupon applied!" };
-  }, [coupons, items]);
+    try {
+      const response = await api.coupons.validate(upperCode, currentSubtotal);
+      if (response?.data) {
+        const d = response.data;
+        setAppliedCoupon({
+          code: d.code || upperCode,
+          discountPercent: d.discountType === 'percentage' ? Number(d.discountValue) || 0 : 0,
+          flatDiscount: d.discountType === 'fixed' ? Number(d.discountValue) || 0 : 0,
+          maxDiscount: d.maxDiscount || null,
+          minOrder: Number(d.minOrderValue) || 0,
+          label: response.message || d.code || upperCode
+        });
+        return { success: true, message: response.message || 'Coupon applied!' };
+      }
+      return { success: false, message: 'Invalid coupon code!' };
+    } catch (err) {
+      return { success: false, message: err?.message || 'Invalid or expired coupon code.' };
+    }
+  }, [items]);
 
   const removeCoupon = useCallback(() => {
     setAppliedCoupon(null);
@@ -1227,6 +1530,9 @@ export const CartProvider = ({ children }) => {
         discountAmount = Math.min(appliedCoupon.flatDiscount, subtotal);
       } else if (appliedCoupon.discountPercent) {
         discountAmount = Math.round((subtotal * appliedCoupon.discountPercent) / 100);
+        if (appliedCoupon.maxDiscount && discountAmount > appliedCoupon.maxDiscount) {
+          discountAmount = appliedCoupon.maxDiscount;
+        }
       }
     }
 
@@ -1388,27 +1694,38 @@ export const CartProvider = ({ children }) => {
     );
   }, []);
 
-  // Coupon CRUD
+  // Coupon CRUD (synced with MongoDB)
   const addCoupon = useCallback(async (code, couponData) => {
-    const upper = code.trim().toUpperCase();
-    setCoupons(prev => ({ ...prev, [upper]: couponData }));
+    const upper = String(code || '').trim().toUpperCase();
+    const isFixed = Boolean(couponData.flatDiscount);
+    const payload = {
+      code: upper,
+      discountType: isFixed ? 'fixed' : 'percentage',
+      discountValue: Number(isFixed ? couponData.flatDiscount : (couponData.discountPercent || couponData.discountValue || 10)),
+      minOrderValue: Number(couponData.minOrder || couponData.minOrderValue || 0),
+      description: couponData.label || couponData.description || `Special coupon ${upper}`
+    };
 
-    try {
-      await api.coupons.create({
+    const res = await api.coupons.create(payload);
+    const saved = res?.data;
+    setCoupons(prev => ({
+      ...prev,
+      [upper]: {
+        ...couponData,
+        id: saved?.id || saved?._id || upper,
         code: upper,
-        discountType: couponData.discountType || (couponData.type === 'percentage' ? 'percentage' : 'fixed'),
-        discountValue: couponData.discount || couponData.discountValue || 10,
-        minOrderAmount: couponData.minOrderAmount || couponData.minOrder || 0,
-        description: couponData.description || `Special coupon ${upper}`
-      });
-    } catch (err) {
-      console.warn('[CartContext] Could not persist coupon to MongoDB:', err.message);
-    }
+        minOrder: payload.minOrderValue,
+        label: payload.description
+      }
+    }));
+    return res;
   }, []);
 
   const deleteCoupon = useCallback(async (code) => {
+    const target = coupons?.[code];
+    const identifier = target?.id || code;
     await persistDelete(
-      () => api.coupons.delete(code),
+      () => api.coupons.delete(identifier),
       () => {
         setCoupons(prev => {
           const next = { ...prev };
@@ -1418,7 +1735,7 @@ export const CartProvider = ({ children }) => {
       },
       'coupon'
     );
-  }, []);
+  }, [coupons]);
 
   // Customer CRUD
   const addCustomer = useCallback(async (customerData) => {
@@ -1468,7 +1785,7 @@ export const CartProvider = ({ children }) => {
     }
   }, []);
 
-  const resetDemoData = useCallback(() => {
+  const resetDemoData = useCallback(async () => {
     localStorage.removeItem(productsKey);
     localStorage.removeItem(ordersKey);
     localStorage.removeItem(couponsKey);
@@ -1479,50 +1796,76 @@ export const CartProvider = ({ children }) => {
     localStorage.removeItem(navbarCategoriesKey);
     localStorage.removeItem(navbarSettingsKey);
     localStorage.removeItem(filamentSectionSettingsKey);
+    clearSessionCache(STOREFRONT_CACHE_KEY);
+    clearSessionCache(ADMIN_CACHE_KEY);
+    clearSessionCache(PROFILE_CACHE_KEY);
+    adminDataLoadedRef.current = false;
 
+    const demo = await import('../data/adminDemoData');
     setProducts(PRODUCTS_DATA);
-    setOrders(INITIAL_ORDERS);
+    setOrders(demo.INITIAL_ORDERS || []);
     setCoupons(COUPON_CODES);
-    setCustomers(INITIAL_CUSTOMERS);
-    setStoreSettings(INITIAL_SETTINGS);
-    setUsers(INITIAL_USERS);
+    setCustomers(demo.INITIAL_CUSTOMERS || []);
+    setStoreSettings(demo.INITIAL_SETTINGS || DEFAULT_STORE_SETTINGS);
+    setUsers(demo.INITIAL_USERS || []);
     setCurrentUser(null);
     setNavbarCategories(DEFAULT_NAVBAR_CATEGORIES);
     setNavbarSettings(DEFAULT_NAVBAR_SETTINGS);
     setFilamentSectionSettings(DEFAULT_FILAMENT_SECTION_SETTINGS);
   }, [productsKey, ordersKey, couponsKey, customersKey, settingsKey, usersKey, authKey, navbarCategoriesKey, navbarSettingsKey, filamentSectionSettingsKey]);
 
-  // Navbar Categories CRUD
+  // Navbar Categories CRUD (syncs to localStorage + MongoDB StoreSettings)
   const addNavbarCategory = useCallback((newCat) => {
     const id = newCat.id ? newCat.id.toLowerCase().replace(/[^a-z0-9_-]/g, '-') : `cat-${Date.now().toString(36)}`;
-    const order = newCat.order || (navbarCategories.length + 1);
-    const catToAdd = {
-      ...newCat,
-      id,
-      order: Number(order),
-      active: newCat.active !== undefined ? newCat.active : true
-    };
-    setNavbarCategories(prev => [...prev, catToAdd]);
-  }, [navbarCategories.length]);
+    setNavbarCategories(prev => {
+      const order = newCat.order || (prev.length + 1);
+      const catToAdd = {
+        ...newCat,
+        id,
+        order: Number(order),
+        active: newCat.active !== undefined ? newCat.active : true
+      };
+      const next = [...prev, catToAdd];
+      api.settings.update({ navbarCategories: next }).catch(err => console.warn('[CartContext] Could not sync navbar categories:', err.message));
+      return next;
+    });
+  }, []);
 
   const updateNavbarCategory = useCallback((id, updatedData) => {
-    setNavbarCategories(prev => prev.map(c => (c.id === id ? { ...c, ...updatedData } : c)));
+    setNavbarCategories(prev => {
+      const next = prev.map(c => (c.id === id ? { ...c, ...updatedData } : c));
+      api.settings.update({ navbarCategories: next }).catch(err => console.warn('[CartContext] Could not sync updated navbar category:', err.message));
+      return next;
+    });
   }, []);
 
   const deleteNavbarCategory = useCallback((id) => {
-    setNavbarCategories(prev => prev.filter(c => c.id !== id));
+    setNavbarCategories(prev => {
+      const next = prev.filter(c => c.id !== id);
+      api.settings.update({ navbarCategories: next }).catch(err => console.warn('[CartContext] Could not sync deleted navbar category:', err.message));
+      return next;
+    });
   }, []);
 
   const toggleNavbarCategoryActive = useCallback((id) => {
-    setNavbarCategories(prev => prev.map(c => (c.id === id ? { ...c, active: !c.active } : c)));
+    setNavbarCategories(prev => {
+      const next = prev.map(c => (c.id === id ? { ...c, active: !c.active } : c));
+      api.settings.update({ navbarCategories: next }).catch(err => console.warn('[CartContext] Could not sync navbar category toggle:', err.message));
+      return next;
+    });
   }, []);
 
   const updateNavbarSettings = useCallback((newSettings) => {
-    setNavbarSettings(prev => ({ ...prev, ...newSettings }));
+    setNavbarSettings(prev => {
+      const next = { ...prev, ...newSettings };
+      api.settings.update({ navbarSettings: next }).catch(err => console.warn('[CartContext] Could not sync navbar settings:', err.message));
+      return next;
+    });
   }, []);
 
   const reorderNavbarCategories = useCallback((reorderedCats) => {
     setNavbarCategories(reorderedCats);
+    api.settings.update({ navbarCategories: reorderedCats }).catch(err => console.warn('[CartContext] Could not sync reordered navbar categories:', err.message));
   }, []);
 
   const resetNavbarCategoriesDefaults = useCallback(() => {
@@ -1530,6 +1873,10 @@ export const CartProvider = ({ children }) => {
     localStorage.removeItem(navbarSettingsKey);
     setNavbarCategories(DEFAULT_NAVBAR_CATEGORIES);
     setNavbarSettings(DEFAULT_NAVBAR_SETTINGS);
+    api.settings.update({
+      navbarCategories: DEFAULT_NAVBAR_CATEGORIES,
+      navbarSettings: DEFAULT_NAVBAR_SETTINGS
+    }).catch(() => {});
   }, [navbarCategoriesKey, navbarSettingsKey]);
 
   // Hero Slides & Banners CRUD (syncs to localStorage + MongoDB StoreSettings)
@@ -1642,13 +1989,37 @@ export const CartProvider = ({ children }) => {
 
   // Filament Section Settings
   const updateFilamentSectionSettings = useCallback((newSettings) => {
-    setFilamentSectionSettings(prev => ({ ...prev, ...newSettings }));
+    setFilamentSectionSettings(prev => {
+      const next = { ...prev, ...newSettings };
+      api.settings.update({ filamentSectionSettings: next })
+        .catch(err => console.warn('[CartContext] Could not sync filament section settings to MongoDB:', err.message));
+      return next;
+    });
   }, []);
 
   const resetFilamentSectionDefaults = useCallback(() => {
     localStorage.removeItem(filamentSectionSettingsKey);
     setFilamentSectionSettings(DEFAULT_FILAMENT_SECTION_SETTINGS);
+    api.settings.update({ filamentSectionSettings: DEFAULT_FILAMENT_SECTION_SETTINGS })
+      .catch(() => {});
   }, [filamentSectionSettingsKey]);
+
+  // Custom 3D Printing Studio Settings (synced to MongoDB)
+  const updateCustom3dStudioSettings = useCallback((newSettings) => {
+    setCustom3dStudioSettings(prev => {
+      const next = { ...prev, ...newSettings };
+      api.settings.update({ custom3dStudioSettings: next })
+        .catch(err => console.warn('[CartContext] Could not sync custom 3d studio settings to MongoDB:', err.message));
+      return next;
+    });
+  }, []);
+
+  const resetCustom3dStudioDefaults = useCallback(() => {
+    localStorage.removeItem(custom3dStudioSettingsKey);
+    setCustom3dStudioSettings(DEFAULT_CUSTOM_3D_STUDIO_SETTINGS);
+    api.settings.update({ custom3dStudioSettings: DEFAULT_CUSTOM_3D_STUDIO_SETTINGS })
+      .catch(() => {});
+  }, [custom3dStudioSettingsKey]);
 
   // Global Website Media Management (called from Admin Image Library)
   const deleteImageAcrossSite = useCallback((rawUrl) => {
@@ -1845,6 +2216,7 @@ export const CartProvider = ({ children }) => {
     setCurrentView,
     adminActiveTab,
     setAdminActiveTab,
+    registerAdminExitInterceptor,
     navigateToAdmin,
     navigateToStorefront,
     navigateToHome,
@@ -1857,6 +2229,7 @@ export const CartProvider = ({ children }) => {
     openQuickView,
     closeQuickView,
     isCheckoutOpen,
+    setIsCheckoutOpen,
     checkoutStep,
     setCheckoutStep,
     openCheckoutModal,
@@ -1966,6 +2339,10 @@ export const CartProvider = ({ children }) => {
     filamentSectionSettings,
     updateFilamentSectionSettings,
     resetFilamentSectionDefaults,
+    // Storefront Custom 3D Studio Settings
+    custom3dStudioSettings,
+    updateCustom3dStudioSettings,
+    resetCustom3dStudioDefaults,
     deletedMediaUrls,
     deleteImageAcrossSite,
     replaceImageAcrossSite
@@ -1987,6 +2364,7 @@ export const CartProvider = ({ children }) => {
     currentView,
     adminActiveTab,
     setAdminActiveTab,
+    registerAdminExitInterceptor,
     navigateToAdmin,
     navigateToStorefront,
     navigateToHome,
@@ -1998,6 +2376,7 @@ export const CartProvider = ({ children }) => {
     openQuickView,
     closeQuickView,
     isCheckoutOpen,
+    setIsCheckoutOpen,
     checkoutStep,
     openCheckoutModal,
     closeCheckoutModal,
@@ -2076,6 +2455,9 @@ export const CartProvider = ({ children }) => {
     filamentSectionSettings,
     updateFilamentSectionSettings,
     resetFilamentSectionDefaults,
+    custom3dStudioSettings,
+    updateCustom3dStudioSettings,
+    resetCustom3dStudioDefaults,
     deletedMediaUrls,
     deleteImageAcrossSite,
     replaceImageAcrossSite

@@ -28,6 +28,10 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw new Error('Customer information (name, email, phone, address, pincode) is required');
   }
 
+  // Load StoreSettings once for filament option multipliers, shipping & tax
+  const settings = await StoreSettings.findOne().lean();
+  const fSec = settings?.filamentSectionSettings || {};
+
   // Recompute item unit prices & subtotal server-side to prevent price/total tampering
   const verifiedItems = [];
   let computedSubtotal = 0;
@@ -60,10 +64,23 @@ export const createOrder = asyncHandler(async (req, res) => {
     if (dbProduct) {
       unitPrice = Number(dbProduct.price) || 0;
       if (dbProduct.category === 'filaments' && rawItem.customConfig) {
-        if (rawItem.customConfig.type === 'Refill') {
+        const chosenType = rawItem.customConfig.type;
+        const chosenWeight = rawItem.customConfig.weight;
+        const matchedCustomType = Array.isArray(fSec.customTypeOptions)
+          ? fSec.customTypeOptions.find((t) => t?.label === chosenType && t?.enabled !== false)
+          : null;
+        if (matchedCustomType && Number(matchedCustomType.multiplier) > 0) {
+          unitPrice = Math.round(unitPrice * Number(matchedCustomType.multiplier));
+        } else if (chosenType === 'Refill') {
           unitPrice = Math.round(unitPrice * 0.9);
         }
-        if (rawItem.customConfig.weight === '3 kg') {
+
+        const matchedWeight = Array.isArray(fSec.netWeightOptions)
+          ? fSec.netWeightOptions.find((w) => w?.label === chosenWeight && w?.enabled !== false)
+          : null;
+        if (matchedWeight && Number(matchedWeight.multiplier) > 0) {
+          unitPrice = Math.round(unitPrice * Number(matchedWeight.multiplier));
+        } else if (chosenWeight === '3 kg') {
           unitPrice = Math.round(unitPrice * 2.7);
         }
       }
@@ -125,7 +142,6 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 
   // Recompute shipping, totalAmount, and GST breakdown from StoreSettings
-  const settings = await StoreSettings.findOne().lean();
   const freeThreshold = settings?.freeShippingThreshold ?? 999;
   const stdShipping = settings?.standardShippingCost ?? 79;
   const gstRateVal = (settings?.gstRate ?? 18) / 100;

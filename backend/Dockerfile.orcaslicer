@@ -1,0 +1,45 @@
+# Optional Full Headless OrcaSlicer Docker Template (Recommended >= 2GB RAM)
+# Note: Standard 512MB Node hosting runs the built-in Hybrid OrcaSlicer Engine automatically without Docker.
+
+FROM node:20-bookworm-slim
+
+ARG ORCA_VERSION=2.3.0
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    fuse3 \
+    libfuse2 \
+    libgl1 \
+    libegl1 \
+    libglu1-mesa \
+    libgtk-3-0 \
+    libnss3 \
+    libxkbcommon0 \
+    libxrender1 \
+    libxtst6 \
+    xvfb \
+    && rm -rf /var/lib/apt/lists/*
+
+# Extract OrcaSlicer AppImage cleanly so FUSE is not required inside containers
+RUN mkdir -p /opt/orcaslicer \
+    && curl -fsSL "https://github.com/SoftFever/OrcaSlicer/releases/download/v${ORCA_VERSION}/OrcaSlicer_Linux_V${ORCA_VERSION}.AppImage" -o /tmp/orca.AppImage \
+    && chmod +x /tmp/orca.AppImage \
+    && cd /opt/orcaslicer && /tmp/orca.AppImage --appimage-extract \
+    && mv /opt/orcaslicer/squashfs-root/* /opt/orcaslicer/ \
+    && rmdir /opt/orcaslicer/squashfs-root \
+    && rm -f /tmp/orca.AppImage
+
+RUN printf '#!/bin/sh\nexec xvfb-run -a /opt/orcaslicer/AppRun "$@"\n' > /usr/local/bin/orca-slicer \
+    && chmod +x /usr/local/bin/orca-slicer
+
+ENV NODE_ENV=production
+ENV ORCA_SLICER_BIN=/usr/local/bin/orca-slicer
+
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+
+EXPOSE 5000
+CMD ["npm", "start"]

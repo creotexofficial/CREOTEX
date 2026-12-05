@@ -13,8 +13,10 @@ import {
   Zap
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 
 export const AdminOrderDetailModal = ({ order, isOpen, onClose, onUpdateStatus }) => {
+  const { requestGuardedAction } = useAdminUnsaved();
   const [currentStatus, setCurrentStatus] = useState(order ? order.orderStatus : 'Processing');
   const [trackingNumber, setTrackingNumber] = useState(order ? (order.trackingNumber || '') : '');
 
@@ -25,16 +27,25 @@ export const AdminOrderDetailModal = ({ order, isOpen, onClose, onUpdateStatus }
     }
   }, [order]);
 
-  if (!isOpen || !order) return null;
-
   const handleStatusChange = (newStatus) => {
     setCurrentStatus(newStatus);
-    onUpdateStatus(order.id, newStatus, trackingNumber);
+    if (order) onUpdateStatus(order.id, newStatus, trackingNumber);
   };
 
   const handleSaveTracking = () => {
+    if (!order) return false;
     onUpdateStatus(order.id, currentStatus, trackingNumber);
+    return true;
   };
+
+  useAdminUnsavedGuard('order-detail-modal', {
+    isDirty: Boolean(isOpen && order && trackingNumber !== (order.trackingNumber || '')),
+    title: `Order #${order?.id || ''}`,
+    onSave: handleSaveTracking,
+    onDiscard: () => onClose?.()
+  });
+
+  if (!isOpen || !order) return null;
 
   const handlePrint = () => {
     window.print();
@@ -67,7 +78,7 @@ export const AdminOrderDetailModal = ({ order, isOpen, onClose, onUpdateStatus }
   };
 
   return (
-    <div className="admin-modal-overlay" onClick={onClose}>
+    <div className="admin-modal-overlay" onClick={() => requestGuardedAction(onClose, 'order-detail-modal')}>
       <div className="admin-modal-box" style={{ maxWidth: '820px' }} onClick={e => e.stopPropagation()}>
         <div className="admin-modal-header">
           <div>
@@ -82,7 +93,7 @@ export const AdminOrderDetailModal = ({ order, isOpen, onClose, onUpdateStatus }
               <Printer size={14} />
               <span>Print Invoice</span>
             </button>
-            <button className="btn-table-icon" onClick={onClose}>
+            <button className="btn-table-icon" onClick={() => requestGuardedAction(onClose, 'order-detail-modal')}>
               <X size={15} />
             </button>
           </div>

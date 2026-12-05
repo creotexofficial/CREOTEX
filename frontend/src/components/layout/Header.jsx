@@ -1,55 +1,66 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useCart } from '../../context/CartContext';
 import { ProductImage } from '../../data/productImages';
+import { ProfileDropdown } from './ProfileDropdown';
 
 export const Header = () => {
   const {
-    theme,
-    toggleTheme,
     products,
-    items,
-    wishlist,
     totalCount,
     setIsCartOpen,
     openQuickView,
     searchQuery,
     setSearchQuery,
-    setCurrentCategory,
-    setCurrentTag,
     currentUser,
     openAuthModal,
-    navigateToHome,
-    navigateToCustom3DPrint
+    navigateToHome
   } = useCart();
 
-  const [searchCat, setSearchCat] = useState("all");
   const [isSearchPopupOpen, setIsSearchPopupOpen] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
   const searchBoxRef = useRef(null);
+  const profileMenuRef = useRef(null);
 
   // Search matches using dynamic catalog products (Memoized)
   const matches = React.useMemo(() => {
     if (!searchQuery.trim()) return [];
     const q = searchQuery.toLowerCase();
-    return (products || []).filter(p => {
-      if (searchCat !== "all" && p.category !== searchCat) return false;
-      return (
-        p.name?.toLowerCase().includes(q) ||
-        (p.tags && p.tags.some(t => t.toLowerCase().includes(q))) ||
-        p.sku?.toLowerCase().includes(q)
-      );
-    }).slice(0, 6);
-  }, [searchQuery, searchCat, products]);
+    return (products || []).filter(p => (
+      p.name?.toLowerCase().includes(q) ||
+      (p.tags && p.tags.some(t => t.toLowerCase().includes(q))) ||
+      p.sku?.toLowerCase().includes(q)
+    )).slice(0, 6);
+  }, [searchQuery, products]);
 
-  // Close search popup when clicking outside
+  // Close search & profile dropdowns when clicking outside or pressing Escape
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (searchBoxRef.current && !searchBoxRef.current.contains(e.target)) {
         setIsSearchPopupOpen(false);
       }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target)) {
+        setIsProfileOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsSearchPopupOpen(false);
+        setIsProfileOpen(false);
+      }
     };
     document.addEventListener("click", handleClickOutside);
-    return () => document.removeEventListener("click", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("click", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!currentUser) {
+      setIsProfileOpen(false);
+    }
+  }, [currentUser]);
 
   return (
     <header className="site-header">
@@ -73,17 +84,6 @@ export const Header = () => {
           {/* Live Search Bar */}
           <div className="header-search-box" ref={searchBoxRef}>
             <div className="search-input-group">
-              <select
-                className="search-category-select"
-                aria-label="Filter search by category"
-                value={searchCat}
-                onChange={(e) => setSearchCat(e.target.value)}
-              >
-                <option value="all">All 3D Categories</option>
-                <option value="filaments">3D Filament Spools</option>
-                <option value="3d-products">3D Print Products</option>
-                <option value="custom-3d-print">Custom 3D Printing</option>
-              </select>
               <input
                 type="text"
                 className="search-input"
@@ -103,21 +103,8 @@ export const Header = () => {
                 className="search-btn"
                 aria-label="Submit search"
                 onClick={() => {
-                  if (searchCat === "custom-3d-print") {
-                    const el = document.getElementById("custom-3d-print");
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                    else navigateToCustom3DPrint();
-                  } else if (searchCat === "filaments") {
-                    const el = document.getElementById("filament-hub-section");
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  } else if (searchCat === "3d-products") {
-                    setCurrentCategory('3d-products');
-                    const el = document.getElementById("section-3d-print-products") || document.getElementById("store-catalog");
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  } else {
-                    const el = document.getElementById("section-3d-print-products") || document.getElementById("store-catalog");
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  }
+                  const el = document.getElementById("section-3d-print-products") || document.getElementById("store-catalog");
+                  if (el) el.scrollIntoView({ behavior: 'smooth' });
                   setIsSearchPopupOpen(false);
                 }}
               >
@@ -168,38 +155,51 @@ export const Header = () => {
           <div className="header-actions">
             {/* User Account / Sign In Action */}
             {currentUser ? (
-              <button
-                className="header-action-btn user-account-btn"
-                onClick={() => openAuthModal('profile')}
-                aria-label={`User profile: ${currentUser.name}`}
-                title={`Logged in as ${currentUser.name}`}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid var(--border-color)',
-                  padding: '6px 12px',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}
-              >
-                <div style={{
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
-                  color: '#fff',
-                  fontSize: '0.72rem',
-                  fontWeight: '700',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center'
-                }}>
-                  {currentUser.name ? currentUser.name.substring(0, 2).toUpperCase() : 'U'}
-                </div>
-                <span style={{ fontSize: '0.84rem', fontWeight: '600', maxWidth: '100px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {currentUser.name.split(' ')[0]}
-                </span>
-              </button>
+              <div ref={profileMenuRef} className="profile-dropdown-wrapper" style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  className="header-action-btn user-account-btn"
+                  onClick={() => setIsProfileOpen((prev) => !prev)}
+                  aria-label="User profile"
+                  aria-expanded={isProfileOpen}
+                  title="Profile"
+                  style={{
+                    background: isProfileOpen ? 'rgba(249, 115, 22, 0.14)' : 'rgba(255, 255, 255, 0.05)',
+                    border: isProfileOpen ? '1px solid #F97316' : '1px solid var(--border-color)',
+                    padding: '6px 12px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{
+                    width: '24px',
+                    height: '24px',
+                    borderRadius: '50%',
+                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
+                    color: '#FFFFFF',
+                    fontSize: '0.72rem',
+                    fontWeight: '800',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    boxShadow: '0 2px 8px rgba(249, 115, 22, 0.35)'
+                  }}>
+                    {currentUser.name && !/^root(\s+admin(istrator)?)?$/i.test(currentUser.name.trim())
+                      ? currentUser.name.trim().substring(0, 2).toUpperCase()
+                      : 'PR'}
+                  </div>
+                  <span style={{ fontSize: '0.84rem', fontWeight: '600', maxWidth: '100px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    Profile
+                  </span>
+                </button>
+
+                <ProfileDropdown
+                  isOpen={isProfileOpen}
+                  onClose={() => setIsProfileOpen(false)}
+                />
+              </div>
             ) : (
               <button
                 className="header-action-btn signin-btn"
@@ -218,48 +218,6 @@ export const Header = () => {
                 <span>Login</span>
               </button>
             )}
-
-            {/* Theme Toggle */}
-            <button
-              className="theme-toggle-btn"
-              onClick={toggleTheme}
-              title="Toggle Dark/Light Mode"
-              aria-label="Toggle dark and light mode theme"
-            >
-              {theme === "dark" ? (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <circle cx="12" cy="12" r="5"></circle>
-                  <line x1="12" y1="1" x2="12" y2="3"></line>
-                  <line x1="12" y1="21" x2="12" y2="23"></line>
-                  <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                  <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                  <line x1="1" y1="12" x2="3" y2="12"></line>
-                  <line x1="21" y1="12" x2="23" y2="12"></line>
-                </svg>
-              ) : (
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                </svg>
-              )}
-            </button>
-
-            {/* Wishlist Action */}
-            <button
-              className="header-action-btn"
-              onClick={() => setCurrentTag("M3")}
-              aria-label="View wishlist"
-              title="Saved Items"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
-              </svg>
-              <span>Wishlist</span>
-              {wishlist.length > 0 && (
-                <span className="action-badge wishlist-count-badge">
-                  {wishlist.length}
-                </span>
-              )}
-            </button>
 
             {/* Cart Action */}
             <button

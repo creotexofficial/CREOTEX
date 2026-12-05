@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import {
   Layers,
   Eye,
@@ -75,8 +76,10 @@ export const AdminCategories = () => {
     showToast
   } = useCart();
 
+  const { requestGuardedAction } = useAdminUnsaved();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCatId, setEditingCatId] = useState(null);
+  const [savedCategorySnapshot, setSavedCategorySnapshot] = useState('');
   const [categoryForm, setCategoryForm] = useState({
     id: '',
     name: '',
@@ -109,8 +112,7 @@ export const AdminCategories = () => {
 
   // Open Add Category Modal
   const handleOpenAddModal = () => {
-    setEditingCatId(null);
-    setCategoryForm({
+    const initialCat = {
       id: '',
       name: '',
       icon: 'disc',
@@ -120,14 +122,16 @@ export const AdminCategories = () => {
       targetUrl: '#store-catalog',
       order: categoriesList.length + 1,
       active: true
-    });
+    };
+    setEditingCatId(null);
+    setCategoryForm(initialCat);
+    setSavedCategorySnapshot(JSON.stringify(initialCat));
     setIsModalOpen(true);
   };
 
   // Open Edit Category Modal
   const handleOpenEditModal = (cat) => {
-    setEditingCatId(cat.id);
-    setCategoryForm({
+    const initialCat = {
       id: cat.id,
       name: cat.name || '',
       icon: cat.icon || 'disc',
@@ -137,16 +141,19 @@ export const AdminCategories = () => {
       targetUrl: cat.targetUrl || '#store-catalog',
       order: cat.order || 1,
       active: cat.active !== false
-    });
+    };
+    setEditingCatId(cat.id);
+    setCategoryForm(initialCat);
+    setSavedCategorySnapshot(JSON.stringify(initialCat));
     setIsModalOpen(true);
   };
 
   // Save Category (Add or Update)
   const handleSaveCategory = (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!categoryForm.name.trim()) {
       showToast('Please enter category name', 'error');
-      return;
+      return false;
     }
 
     if (editingCatId) {
@@ -156,8 +163,20 @@ export const AdminCategories = () => {
       addNavbarCategory(categoryForm);
       showToast(`Category "${categoryForm.name}" added successfully!`, 'success');
     }
+    setSavedCategorySnapshot('');
     setIsModalOpen(false);
+    return true;
   };
+
+  useAdminUnsavedGuard('navbar-category-modal', {
+    isDirty: Boolean(isModalOpen && savedCategorySnapshot && JSON.stringify(categoryForm) !== savedCategorySnapshot),
+    title: editingCatId ? 'Edit Navbar Category' : 'Add Navbar Category',
+    onSave: () => handleSaveCategory(),
+    onDiscard: () => {
+      setSavedCategorySnapshot('');
+      setIsModalOpen(false);
+    }
+  });
 
   // Delete Category
   const handleDeleteCategory = (cat) => {
@@ -662,7 +681,7 @@ export const AdminCategories = () => {
 
       {/* 4. MODAL: ADD / EDIT NAVBAR CATEGORY */}
       {isModalOpen && (
-        <div className="admin-modal-overlay" onClick={() => setIsModalOpen(false)}>
+        <div className="admin-modal-overlay" onClick={() => requestGuardedAction(() => setIsModalOpen(false), 'navbar-category-modal')}>
           <div className="admin-modal-box" style={{ maxWidth: '520px' }} onClick={e => e.stopPropagation()}>
             <div className="admin-modal-header">
               <h3 className="admin-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -672,7 +691,7 @@ export const AdminCategories = () => {
               <button
                 type="button"
                 className="btn-table-icon"
-                onClick={() => setIsModalOpen(false)}
+                onClick={() => requestGuardedAction(() => setIsModalOpen(false), 'navbar-category-modal')}
               >
                 <X size={16} />
               </button>
@@ -853,7 +872,7 @@ export const AdminCategories = () => {
                 <button
                   type="button"
                   className="admin-action-pill-btn"
-                  onClick={() => setIsModalOpen(false)}
+                  onClick={() => requestGuardedAction(() => setIsModalOpen(false), 'navbar-category-modal')}
                 >
                   Cancel
                 </button>

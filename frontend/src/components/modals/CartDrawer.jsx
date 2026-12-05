@@ -23,12 +23,18 @@ export const CartDrawer = () => {
   } = useCart();
 
   const [couponCode, setCouponCode] = useState('');
+  const [couponFeedback, setCouponFeedback] = useState(null);
 
-  const handleApplyCoupon = (e) => {
+  const handleApplyCoupon = async (e) => {
     e.preventDefault();
-    if (couponCode.trim()) {
-      applyCoupon(couponCode);
+    if (!couponCode.trim()) return;
+    setCouponFeedback(null);
+    const res = await applyCoupon(couponCode);
+    if (res?.success) {
+      setCouponFeedback({ type: 'success', text: res.message || 'Coupon applied!' });
       setCouponCode('');
+    } else {
+      setCouponFeedback({ type: 'error', text: res?.message || 'Invalid coupon code' });
     }
   };
 
@@ -205,12 +211,27 @@ export const CartDrawer = () => {
           </form>
 
           <div id="cart-applied-coupon-area">
+            {couponFeedback && (
+              <div
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 600,
+                  marginBottom: '6px',
+                  color: couponFeedback.type === 'success' ? '#16A34A' : '#EF4444'
+                }}
+              >
+                {couponFeedback.text}
+              </div>
+            )}
             {appliedCoupon && (
               <div className="applied-coupon-pill" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                 <Tag size={12} />
                 <span>{appliedCoupon.code} ({appliedCoupon.label})</span>
                 <button
-                  onClick={removeCoupon}
+                  onClick={() => {
+                    removeCoupon();
+                    setCouponFeedback(null);
+                  }}
                   style={{ color: '#EF4444', fontWeight: 'bold', cursor: 'pointer', background: 'none', border: 'none', display: 'inline-flex', alignItems: 'center' }}
                   title="Remove coupon"
                 >

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useCart } from '../../context/CartContext';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import {
   Users,
   Mail,
@@ -20,17 +21,23 @@ export const AdminUsers = () => {
     users,
     currentUser,
     addUser,
+    deleteUser,
+    toggleUserStatus,
     showToast
   } = useCart();
 
+  const { requestGuardedAction } = useAdminUnsaved();
   const [search, setSearch] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState(null);
+  const [formError, setFormError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Form State
   const [formData, setFormData] = useState({
     name: '',
     email: '',
+    password: '',
     phone: '',
     city: 'Bengaluru'
   });
@@ -62,33 +69,60 @@ export const AdminUsers = () => {
   };
 
   // Handle Add User Form
-  const handleAddSubmit = (e) => {
-    e.preventDefault();
+  const handleAddSubmit = async (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    setFormError('');
     if (!formData.name.trim() || !formData.email.trim()) {
-      showToast('Name and Email are required!', 'error');
-      return;
+      setFormError('Name and Email are required!');
+      return false;
+    }
+    if (!formData.password || formData.password.length < 6) {
+      setFormError('Password must be at least 6 characters!');
+      return false;
     }
 
-    const res = addUser({
-      name: formData.name.trim(),
-      email: formData.email.trim(),
-      phone: formData.phone.trim() || '+91 98765 00000',
-      city: formData.city.trim() || 'India',
-      role: 'customer',
-      tier: 'Maker Pro',
-      status: 'Active'
-    });
-
-    if (res?.success) {
-      setIsAddModalOpen(false);
-      setFormData({
-        name: '',
-        email: '',
-        phone: '',
-        city: 'Bengaluru'
+    setIsSubmitting(true);
+    try {
+      const res = await addUser({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+        phone: formData.phone.trim() || '',
+        city: formData.city.trim() || 'India',
+        role: 'customer',
+        tier: 'Maker Pro',
+        status: 'Active'
       });
+
+      if (res?.success) {
+        setIsAddModalOpen(false);
+        setFormData({
+          name: '',
+          email: '',
+          password: '',
+          phone: '',
+          city: 'Bengaluru'
+        });
+        return true;
+      }
+      return false;
+    } catch (err) {
+      setFormError(err?.message || 'Unable to save user to database.');
+      return false;
+    } finally {
+      setIsSubmitting(false);
     }
   };
+
+  useAdminUnsavedGuard('user-modal', {
+    isDirty: Boolean(isAddModalOpen && (formData.name.trim() || formData.email.trim() || formData.password || formData.phone.trim())),
+    title: 'Add User Login',
+    onSave: () => handleAddSubmit(),
+    onDiscard: () => {
+      setIsAddModalOpen(false);
+      setFormData({ name: '', email: '', password: '', phone: '', city: 'Bengaluru' });
+    }
+  });
 
   // Export Users as JSON
   const handleExportData = () => {
@@ -201,9 +235,11 @@ export const AdminUsers = () => {
             <button
               className="admin-action-pill-btn primary"
               onClick={() => {
+                setFormError('');
                 setFormData({
                   name: '',
                   email: '',
+                  password: '',
                   phone: '',
                   city: 'Bengaluru'
                 });
@@ -222,9 +258,10 @@ export const AdminUsers = () => {
           <table className="admin-table">
             <thead>
               <tr>
-                <th style={{ width: '35%' }}>User Full Name &amp; Profile</th>
-                <th style={{ width: '35%' }}>Email Address</th>
-                <th style={{ width: '30%' }}>Phone / Mobile Number</th>
+                <th style={{ width: '32%' }}>User Full Name &amp; Profile</th>
+                <th style={{ width: '32%' }}>Email Address</th>
+                <th style={{ width: '24%' }}>Phone / Mobile Number</th>
+                <th style={{ width: '12%', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -360,12 +397,59 @@ export const AdminUsers = () => {
                           Last Active: {user.lastLogin || 'Recent'}
                         </div>
                       </td>
+
+                      {/* Actions */}
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => toggleUserStatus(user.id)}
+                          disabled={isCurrentUser}
+                          title={isCurrentUser ? 'Cannot suspend own account' : 'Toggle Active/Suspended status'}
+                          style={{
+                            padding: '4px 9px',
+                            borderRadius: '6px',
+                            border: 'none',
+                            fontSize: '0.72rem',
+                            fontWeight: '700',
+                            marginRight: '6px',
+                            cursor: isCurrentUser ? 'not-allowed' : 'pointer',
+                            opacity: isCurrentUser ? 0.5 : 1,
+                            background: user.status === 'Suspended' ? 'rgba(239, 68, 68, 0.14)' : 'rgba(34, 197, 94, 0.14)',
+                            color: user.status === 'Suspended' ? '#EF4444' : '#16A34A'
+                          }}
+                        >
+                          {user.status || 'Active'}
+                        </button>
+                        {!isCurrentUser && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Delete user ${user.email}?`)) {
+                                deleteUser(user.id);
+                              }
+                            }}
+                            title="Delete user"
+                            style={{
+                              background: 'rgba(239, 68, 68, 0.1)',
+                              border: '1px solid rgba(239, 68, 68, 0.3)',
+                              color: '#EF4444',
+                              borderRadius: '6px',
+                              padding: '4px 8px',
+                              fontSize: '0.72rem',
+                              fontWeight: '700',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan="3" style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
+                  <td colSpan="4" style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
                     <AlertCircle size={40} strokeWidth={1.5} style={{ margin: '0 auto 12px', opacity: 0.5, display: 'block' }} />
                     <div style={{ fontSize: '1rem', fontWeight: '600', color: 'var(--text-primary)' }}>No user login records match your search</div>
                     <div style={{ fontSize: '0.82rem', marginTop: '4px' }}>Try clearing the search filter.</div>
@@ -382,7 +466,9 @@ export const AdminUsers = () => {
         <div
           className="admin-modal-backdrop"
           onClick={(e) => {
-            if (e.target.className === 'admin-modal-backdrop') setIsAddModalOpen(false);
+            if (e.target.className === 'admin-modal-backdrop') {
+              requestGuardedAction(() => setIsAddModalOpen(false), 'user-modal');
+            }
           }}
         >
           <div className="admin-modal-card" style={{ maxWidth: '480px' }}>
@@ -391,13 +477,27 @@ export const AdminUsers = () => {
                 <UserPlus size={20} strokeWidth={2} style={{ color: 'var(--primary)' }} />
                 Add User Login
               </h3>
-              <button className="admin-modal-close" onClick={() => setIsAddModalOpen(false)} aria-label="Close">
+              <button className="admin-modal-close" onClick={() => requestGuardedAction(() => setIsAddModalOpen(false), 'user-modal')} aria-label="Close">
                 <X size={18} />
               </button>
             </div>
 
             <form onSubmit={handleAddSubmit}>
               <div className="admin-modal-body">
+                {formError && (
+                  <div style={{
+                    marginBottom: '12px',
+                    padding: '9px 12px',
+                    borderRadius: '8px',
+                    background: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.35)',
+                    color: '#EF4444',
+                    fontSize: '0.82rem',
+                    fontWeight: 600
+                  }}>
+                    {formError}
+                  </div>
+                )}
                 {/* User Name */}
                 <div className="admin-form-group">
                   <label className="admin-form-label">User Full Name *</label>
@@ -436,6 +536,20 @@ export const AdminUsers = () => {
                   />
                 </div>
 
+                {/* Password */}
+                <div className="admin-form-group">
+                  <label className="admin-form-label">Password (min 6 chars) *</label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    className="admin-form-input"
+                    placeholder="Enter initial password..."
+                    value={formData.password}
+                    onChange={e => setFormData({ ...formData, password: e.target.value })}
+                  />
+                </div>
+
                 {/* City */}
                 <div className="admin-form-group">
                   <label className="admin-form-label">City / Location</label>
@@ -450,12 +564,12 @@ export const AdminUsers = () => {
               </div>
 
               <div className="admin-modal-footer">
-                <button type="button" className="admin-modal-btn cancel" onClick={() => setIsAddModalOpen(false)}>
+                <button type="button" className="admin-modal-btn cancel" onClick={() => requestGuardedAction(() => setIsAddModalOpen(false), 'user-modal')}>
                   Cancel
                 </button>
-                <button type="submit" className="admin-modal-btn submit" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <button type="submit" disabled={isSubmitting} className="admin-modal-btn submit" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <Plus size={16} strokeWidth={2} />
-                  Save User
+                  {isSubmitting ? 'Saving...' : 'Save User'}
                 </button>
               </div>
             </form>

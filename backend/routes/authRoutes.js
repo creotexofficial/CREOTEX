@@ -6,6 +6,7 @@ import {
   updateUserProfile,
   getAllUsers,
   getUserById,
+  createUserByAdmin,
   updateUser,
   deleteUser
 } from '../controllers/authController.js';
@@ -27,7 +28,8 @@ router
 // Admin user management routes
 router
   .route('/users')
-  .get(protect, adminOnly, getAllUsers);
+  .get(protect, adminOnly, getAllUsers)
+  .post(protect, adminOnly, createUserByAdmin);
 
 router
   .route('/users/:id')

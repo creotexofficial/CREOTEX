@@ -127,11 +127,6 @@ canvas {
   .footer-top-grid {
     grid-template-columns: 1.5fr 1fr 1fr;
   }
-
-  .newsletter-box {
-    grid-column: span 3;
-    margin-top: 10px;
-  }
 }
 
 /* ================= 2. TABLET LANDSCAPE & MEDIUM SCREENS (992px - 1199px) ================= */
@@ -162,6 +157,11 @@ canvas {
     order: 2;
     gap: 8px;
     flex-shrink: 0;
+  }
+
+  .profile-dropdown-panel {
+    width: min(350px, calc(100vw - 32px));
+    max-height: calc(100dvh - 110px);
   }
 
   .header-search-box {
@@ -305,7 +305,7 @@ canvas {
     gap: 28px;
   }
 
-  .newsletter-box {
+  .footer-brand {
     grid-column: span 2;
   }
 }
@@ -403,6 +403,19 @@ canvas {
     display: none;
   }
 
+  .profile-dropdown-panel {
+    top: calc(100% + 8px);
+    right: -43px;
+    width: min(360px, calc(100vw - 28px));
+    max-width: calc(100vw - 28px);
+    max-height: calc(100dvh - 84px);
+    padding: 13px;
+  }
+
+  .profile-dropdown-input {
+    font-size: 16px !important;
+  }
+
   .action-badge {
     width: 17px;
     height: 17px;
@@ -432,10 +445,6 @@ canvas {
     align-items: stretch;
     border-radius: 12px;
     min-height: 40px;
-  }
-
-  .search-category-select {
-    display: none;
   }
 
   .search-input {
@@ -483,10 +492,15 @@ canvas {
     border-top: 1px solid var(--border-color);
   }
 
-  .nav-bar .container {
+  .nav-bar > .container {
     padding: 0 10px;
     overflow-x: visible;
     justify-content: center;
+  }
+
+  .nav-mega-dropdown > .container {
+    display: block !important;
+    padding: 0 14px;
   }
 
   .nav-categories {
@@ -505,7 +519,7 @@ canvas {
     justify-content: center;
     text-align: center;
     gap: 4px;
-    padding: 7px 6px;
+    padding: 8px 14px 7px;
     font-size: 0.72rem;
     line-height: 1.2;
     font-weight: 700;
@@ -530,29 +544,31 @@ canvas {
 
   .nav-link .nav-dropdown-caret {
     position: absolute;
-    top: 6px;
-    right: 6px;
-    width: 12px;
-    height: 12px;
+    top: 7px;
+    right: 7px;
+    width: 11px;
+    height: 11px;
+    opacity: 0.75;
   }
 
   .nav-link {
     position: relative;
   }
 
-  /* Mobile Mega Menu Materials Drawer */
+  /* Mobile Mega Menu Materials Drawer (Clean Sleek List Layout) */
   .nav-mega-dropdown {
     padding: 12px 0 14px;
-    max-height: 70vh;
-    max-height: 70dvh;
+    max-height: calc(100dvh - 185px);
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
 
   .nav-mega-mobile-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 0.8rem;
+    gap: 10px;
+    font-size: 0.84rem;
     font-weight: 800;
     color: var(--text-primary);
     padding-bottom: 10px;
@@ -560,21 +576,62 @@ canvas {
     border-bottom: 1px solid var(--border-color);
   }
 
+  .nav-mega-close-btn {
+    flex-shrink: 0;
+  }
+
   .nav-mega-grid {
-    grid-template-columns: 1fr;
-    gap: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .nav-mega-col-title {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--primary);
+    padding-bottom: 5px;
+    margin-bottom: 4px;
   }
 
   .nav-mega-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
   }
 
   .nav-mega-item {
-    padding: 8px 9px;
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    width: 100%;
+  }
+
+  .nav-mega-item:hover,
+  .nav-mega-item.active {
+    background: rgba(234, 88, 12, 0.1);
+    border: none;
+  }
+
+  [data-theme="light"] .nav-mega-item:hover,
+  [data-theme="light"] .nav-mega-item.active {
+    background: #FFF7ED;
+    border: none;
+  }
+
+  .nav-mega-name {
+    font-size: 0.83rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .nav-mega-sub {
@@ -584,11 +641,15 @@ canvas {
   .nav-mega-footer {
     margin-top: 12px;
     padding-top: 10px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
 
   .nav-mega-all-btn {
     width: 100%;
     justify-content: center;
+    padding: 9px 14px;
   }
 
   .nav-link-icon {
@@ -710,10 +771,12 @@ canvas {
   .hero-side-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 12px;
+    align-items: start;
   }
 
   .promo-card {
     padding: 15px;
+    justify-content: flex-start;
   }
 
   .promo-card-title {
@@ -730,23 +793,120 @@ canvas {
     font-size: 0.8rem;
   }
 
-  /* Reserve space for fixed bottom checkout bar in Custom 3D Print studio */
+  /* Reserve space below footer for fixed bottom sticky bar on Filaments & Custom 3D Print pages */
   .custom-3d-section {
-    padding-bottom: 84px;
+    padding-bottom: 24px;
   }
 
   .custom-3d-page-main {
-    padding: 16px 0 84px !important;
+    padding: 16px 0 36px !important;
+  }
+
+  .filament-mobile-sticky-bar ~ .site-footer,
+  .custom-3d-page-main ~ .site-footer {
+    padding-bottom: 92px !important;
+  }
+
+  .c3d-studio-banner {
+    padding: 18px 16px;
+    margin-bottom: 16px;
+  }
+
+  .dropzone-empty-content {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .c3d-browse-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .hide-xs {
+    display: none;
   }
 
   .custom-3d-workflow-card {
-    margin-top: 28px !important;
-    padding: 20px 14px !important;
+    margin-top: 24px !important;
+    padding: 18px 16px !important;
+    border-radius: 16px !important;
   }
 
+  .c3d-workflow-head {
+    margin-bottom: 14px;
+    text-align: left;
+  }
+
+  .c3d-workflow-head h3 {
+    font-size: 1.06rem;
+  }
+
+  /* Clean Vertical Engineering Stepper on Mobile (Replaces Clunky 4-Box Stack) */
   .custom-3d-workflow-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 14px !important;
+    display: flex !important;
+    flex-direction: column;
+    gap: 0 !important;
+  }
+
+  .c3d-workflow-step {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 12px;
+    row-gap: 3px;
+    align-items: start;
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 1px solid var(--border-color) !important;
+    border-radius: 0 !important;
+    padding: 12px 2px !important;
+    transform: none !important;
+  }
+
+  .c3d-workflow-step:first-child {
+    padding-top: 4px !important;
+  }
+
+  .c3d-workflow-step:last-child {
+    border-bottom: none !important;
+    padding-bottom: 2px !important;
+  }
+
+  .c3d-wf-icon-row {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 4px;
+    margin-bottom: 0 !important;
+  }
+
+  .c3d-wf-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+  }
+
+  .c3d-wf-num {
+    font-size: 0.66rem;
+    color: var(--primary);
+    letter-spacing: 0.04em;
+  }
+
+  .c3d-workflow-step h4 {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 0.9rem;
+    margin: 0;
+    line-height: 1.25;
+  }
+
+  .c3d-workflow-step p {
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 0.76rem;
+    line-height: 1.42;
   }
 
   .custom-3d-faq-btn {
@@ -866,10 +1026,6 @@ canvas {
     margin-top: 2px !important;
   }
 
-  .filament-spool-viewer {
-    padding: 10px !important;
-  }
-
   .filament-gallery-dots {
     display: flex;
     align-items: center;
@@ -904,20 +1060,19 @@ canvas {
   }
 
   .filament-actions-row {
-    display: grid !important;
-    grid-template-columns: 1fr 1fr !important;
+    display: flex !important;
+    align-items: stretch !important;
+    flex-wrap: nowrap !important;
     gap: 10px !important;
   }
 
   .filament-stepper-box {
-    grid-column: span 2;
-    justify-content: center;
-    width: 100% !important;
+    flex-shrink: 0;
   }
 
-  .filament-add-cart-btn,
-  .filament-buy-now-btn {
-    width: 100% !important;
+  .filament-add-cart-btn {
+    flex: 1 1 auto !important;
+    width: auto !important;
     min-width: 0 !important;
     padding: 12px 14px !important;
     font-size: 13px !important;
@@ -1480,9 +1635,8 @@ canvas {
     gap: 24px;
   }
 
-  .newsletter-box {
-    grid-column: auto !important;
-    margin-top: 0 !important;
+  .footer-brand {
+    grid-column: auto;
   }
 
   .social-links {
@@ -1495,34 +1649,23 @@ canvas {
     word-break: break-word;
   }
 
-  .newsletter-form {
-    flex-wrap: wrap;
-  }
-
-  .newsletter-input {
-    min-width: 0;
-    width: 100%;
-  }
-
-  .footer-subscribe-btn {
-    width: 100%;
-  }
-
   .footer-bottom {
-    flex-direction: column;
-    gap: 12px;
+    justify-content: center;
     padding-top: 18px;
     text-align: center;
-  }
-
-  .payment-badges {
-    flex-wrap: wrap;
-    justify-content: center;
   }
 }
 
 /* ================= 4. SMALL PHONES & SWIPE POLISH (Below 480px, 420px & 360px) ================= */
 @media (max-width: 480px) {
+  .profile-dropdown-panel {
+    right: -43px;
+    width: calc(100vw - 28px);
+    max-width: none;
+    max-height: calc(100dvh - 76px);
+    border-radius: 14px;
+  }
+
   .hero-slide {
     padding: 16px 14px 34px !important;
     gap: 12px;
@@ -1551,6 +1694,8 @@ canvas {
 
   .hero-side-cards {
     display: flex !important;
+    flex-direction: row;
+    align-items: flex-start;
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     gap: 12px;
@@ -1558,8 +1703,11 @@ canvas {
   }
 
   .hero-side-cards > .promo-card {
-    flex: 0 0 82%;
+    flex: 0 0 84%;
     scroll-snap-align: start;
+    justify-content: flex-start;
+    height: auto;
+    align-self: flex-start;
   }
 
   .features-grid {
@@ -1596,8 +1744,7 @@ canvas {
     line-height: 1.35;
   }
 
-  .filament-specs-grid,
-  .custom-3d-workflow-grid {
+  .filament-specs-grid {
     grid-template-columns: 1fr !important;
   }
 
@@ -1610,23 +1757,13 @@ canvas {
     width: 100%;
   }
 
-  .filament-main-viewport-padding {
-    padding: 14px !important;
-  }
-
-  .filament-spool-top-badges-left {
-    top: 10px !important;
-    left: 10px !important;
-  }
-
-  .filament-spool-top-badges-right {
-    top: 10px !important;
-    right: 10px !important;
-  }
-
   .custom-3d-mobile-bar {
     padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
     gap: 10px;
+  }
+
+  .resolution-presets-row {
+    grid-template-columns: 1fr;
   }
 
   .mobile-bar-price .amt {
@@ -1673,6 +1810,12 @@ canvas {
     min-width: 33px;
     width: 33px;
     height: 33px;
+  }
+
+  .profile-dropdown-panel {
+    right: -38px;
+    width: calc(100vw - 24px);
+    padding: 12px;
   }
 
   .theme-toggle-btn {
@@ -1765,6 +1908,12 @@ canvas {
     min-width: 31px;
     width: 31px;
     height: 31px;
+  }
+
+  .profile-dropdown-panel {
+    right: -35px;
+    width: calc(100vw - 20px);
+    padding: 11px;
   }
 
   .hero-btn-primary,

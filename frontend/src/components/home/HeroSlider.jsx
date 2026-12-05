@@ -105,7 +105,7 @@ export const HeroSlider = () => {
       const catalogEl = document.getElementById('store-catalog');
       if (catalogEl) catalogEl.scrollIntoView({ behavior: 'smooth' });
     } else if (actionType === 'link') {
-      if (targetValue && targetValue.startsWith('#')) {
+      if (targetValue && (targetValue.startsWith('#') || targetValue.includes('custom-3d'))) {
         e.preventDefault();
         if (targetValue === '#custom-3d-print' || targetValue.includes('custom-3d')) {
           navigateToCustom3DPrint();

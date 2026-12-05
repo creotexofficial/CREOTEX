@@ -230,7 +230,7 @@ export const MegaNav = () => {
             return (
               <a
                 key={cat.id}
-                href={cat.targetUrl || '#store-catalog'}
+                href={cat.id === 'custom-3d-print' ? '/custom-3d-print' : (cat.targetUrl || '#store-catalog')}
                 className={`nav-link ${isActive ? 'active' : ''}`}
                 aria-expanded={isFilamentCat ? isMaterialsOpen : undefined}
                 onMouseEnter={() => {
@@ -250,11 +250,6 @@ export const MegaNav = () => {
                     className={`nav-dropdown-caret ${isMaterialsOpen ? 'open' : ''}`}
                     aria-hidden="true"
                   />
-                )}
-                {cat.badge && (
-                  <span className={`nav-badge-${cat.badgeType || 'hot'}`}>
-                    {cat.badge}
-                  </span>
                 )}
               </a>
             );
@@ -291,11 +286,6 @@ export const MegaNav = () => {
                       const isSelected =
                         currentView === 'filaments' &&
                         activeFilamentSubcategory?.toLowerCase() === sub.subCategoryKey?.toLowerCase();
-                      const showHighlightBadge =
-                        sub.badge &&
-                        ['NEW', 'NEW REFILL OPTION', 'STOCK CLEARANCE SALE', 'BACK IN STOCK'].includes(
-                          String(sub.badge).toUpperCase()
-                        );
                       return (
                         <button
                           key={sub.id || sub.subCategoryKey}
@@ -312,18 +302,6 @@ export const MegaNav = () => {
                               style={{ backgroundColor: sub.accentColor || '#EA580C' }}
                             />
                             <span className="nav-mega-name">{sub.displayName}</span>
-                            {showHighlightBadge && (
-                              <span
-                                className="nav-mega-pill"
-                                style={{
-                                  background: `${sub.badgeColor || '#0284C7'}22`,
-                                  color: sub.badgeColor || '#0284C7',
-                                  borderColor: `${sub.badgeColor || '#0284C7'}44`
-                                }}
-                              >
-                                {sub.badge}
-                              </span>
-                            )}
                           </div>
                           {sub.subtitle && (
                             <div className="nav-mega-sub">{sub.subtitle}</div>

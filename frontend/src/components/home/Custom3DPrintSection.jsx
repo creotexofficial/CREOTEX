@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   RotateCcw,
   X,
@@ -9,31 +9,64 @@ import {
   Clock,
   ShieldCheck,
   Lock,
-  UploadCloud
+  UploadCloud,
+  Play,
+  Pause,
+  ZoomIn,
+  ZoomOut,
+  Grid3X3,
+  Layers,
+  SlidersHorizontal,
+  ShoppingCart,
+  Ruler,
+  FileCheck2,
+  Plus,
+  Minus,
+  Cpu,
+  CheckCircle2
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { api } from '../../services/api';
+import {
+  ORCA_NOZZLES,
+  ORCA_PROCESS_PRESETS,
+  ORCA_INFILL_PATTERNS,
+  ORCA_SUPPORT_MODES,
+  parseStlBufferGeometry,
+  parseStepBufferGeometry,
+  parse3mfBufferGeometry,
+  parseObjBufferGeometry,
+  computeOrcaSlicerQuote
+} from '../../utils/orcaEstimator';
+import {
+  saveUploadedFileToDb,
+  loadUploadedFileFromDb,
+  clearUploadedFileFromDb,
+  saveStudioState,
+  loadStudioState
+} from '../../utils/studioStorage';
+import { createWebglCadRenderer } from '../../utils/webglCadRenderer';
 
-// Supported file extensions (Strictly .STL, .STEP and Images only)
+// Supported file extensions (.STL, .3MF, .STEP, .OBJ and Images)
 export const SUPPORTED_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.svg'];
-export const SUPPORTED_3D_EXTS = ['.stl', '.step', '.stp'];
+export const SUPPORTED_3D_EXTS = ['.stl', '.3mf', '.step', '.stp', '.obj'];
 export const ALL_ACCEPTED_EXTENSIONS = [...SUPPORTED_3D_EXTS, ...SUPPORTED_IMAGE_EXTS].join(',');
 
-// Engineering Materials with performance tags
+// Engineering Materials
 export const PRINT_MATERIALS = [
-  { id: 'pla-hyper', name: 'PLA Hyper Pro', ratePerGram: 3.5, density: 1.24, tag: 'Fast Prototyping', badge: 'Standard' },
-  { id: 'pla-plus', name: 'PLA+ Tough Impact', ratePerGram: 4.2, density: 1.25, tag: 'High Impact Gear', badge: 'Popular' },
-  { id: 'petg-pro', name: 'PETG Pro Tough', ratePerGram: 5.0, density: 1.27, tag: 'UV & Heat Resistant', badge: 'Durable' },
-  { id: 'abs-industrial', name: 'ABS Industrial Grade', ratePerGram: 5.5, density: 1.05, tag: 'Robotics Chassis', badge: 'Heavy Duty' },
-  { id: 'tpu-95a', name: 'TPU 95A Flexible', ratePerGram: 7.5, density: 1.21, tag: 'Rubber Wheels/Bumpers', badge: 'Elastic' },
-  { id: 'petg-cf', name: 'Carbon Fiber PETG/Nylon', ratePerGram: 11.0, density: 1.30, tag: 'Ultra-Stiff Drone Arms', badge: 'Championship' },
-  { id: 'sla-resin', name: 'SLA Photopolymer Resin', ratePerGram: 9.5, density: 1.15, tag: 'Micron Precision', badge: 'High Res' }
+  { id: 'pla-hyper', name: 'PLA Hyper Pro', ratePerGram: 3.5, density: 1.24, tag: 'Fast Prototyping' },
+  { id: 'pla-plus', name: 'PLA+ Tough Impact', ratePerGram: 4.2, density: 1.25, tag: 'High Impact Gear' },
+  { id: 'petg-pro', name: 'PETG Pro Tough', ratePerGram: 5.0, density: 1.27, tag: 'UV & Heat Resistant' },
+  { id: 'abs-industrial', name: 'ABS Industrial Grade', ratePerGram: 5.5, density: 1.05, tag: 'Robotics Chassis' },
+  { id: 'tpu-95a', name: 'TPU 95A Flexible', ratePerGram: 7.5, density: 1.21, tag: 'Rubber Wheels/Bumpers' },
+  { id: 'petg-cf', name: 'Carbon Fiber PETG/Nylon', ratePerGram: 11.0, density: 1.30, tag: 'Ultra-Stiff Drone Arms' },
+  { id: 'sla-resin', name: 'SLA Photopolymer Resin', ratePerGram: 9.5, density: 1.15, tag: 'Micron Precision' }
 ];
 
 // Color Swatches
 export const PRINT_COLORS = [
   { id: 'black', name: 'Onyx Black', hex: '#111827', accent: '#374151', text: '#FFFFFF' },
-  { id: 'white', name: 'Signal White', hex: '#F8FAFC', accent: '#E2E8F0', text: '#0F172A' },
+  { id: 'white', name: 'Signal White', hex: '#F8FAFC', accent: '#CBD5E1', text: '#0F172A' },
   { id: 'orange', name: 'Creotex Orange', hex: '#F97316', accent: '#EA580C', text: '#FFFFFF' },
   { id: 'green', name: 'Cyber Lime Green', hex: '#10B981', accent: '#059669', text: '#FFFFFF' },
   { id: 'blue', name: 'Cobalt Blue', hex: '#2563EB', accent: '#1D4ED8', text: '#FFFFFF' },
@@ -44,20 +77,8 @@ export const PRINT_COLORS = [
   { id: 'purple', name: 'Deep Cyber Purple', hex: '#7C3AED', accent: '#6D28D9', text: '#FFFFFF' }
 ];
 
-// Infill presets
-export const INFILL_PRESETS = [
-  { value: 15, label: '15% Lightweight', multiplier: 0.85, tag: 'Display Models', desc: 'Cosmetic & visual parts' },
-  { value: 30, label: '30% Balanced', multiplier: 1.0, tag: 'Recommended', desc: 'Optimal strength & weight' },
-  { value: 60, label: '60% Heavy Duty', multiplier: 1.25, tag: 'Robotics Parts', desc: 'High load & torque gear' },
-  { value: 100, label: '100% Solid Dense', multiplier: 1.55, tag: 'Indestructible', desc: 'Maximum shear resistance' }
-];
-
-// Resolution presets
-export const RESOLUTION_PRESETS = [
-  { value: '0.12', label: '0.12mm Ultra Detail', multiplier: 1.20, badge: 'Finest Finish', desc: 'Invisible layer lines' },
-  { value: '0.20', label: '0.20mm Standard', multiplier: 1.0, badge: 'Optimal', desc: 'Standard engineering speed' },
-  { value: '0.28', label: '0.28mm Draft Speed', multiplier: 0.90, badge: 'Fastest', desc: 'Quick turnaround prototypes' }
-];
+// OrcaSlicer Layer Height Process Presets
+export const RESOLUTION_PRESETS = ORCA_PROCESS_PRESETS;
 
 // Sample CAD Models for Instant Demo
 const SAMPLE_MODELS = [
@@ -114,31 +135,122 @@ const createClientSideSTL = (name = 'Creotex_Industrial_Part.stl') => {
 };
 
 export const Custom3DPrintSection = ({ hideHeader = false }) => {
-  const { addItem, showToast, setIsCheckoutOpen, theme } = useCart();
+  const { addItem, showToast, theme, custom3dStudioSettings } = useCart();
+
+  const studioMaterials = useMemo(() => {
+    const raw = Array.isArray(custom3dStudioSettings?.materials) && custom3dStudioSettings.materials.length > 0
+      ? custom3dStudioSettings.materials
+      : PRINT_MATERIALS;
+    const enabled = raw.filter((m) => m && m.enabled !== false);
+    return enabled.length > 0 ? enabled : PRINT_MATERIALS;
+  }, [custom3dStudioSettings?.materials]);
+
+  const processControls = custom3dStudioSettings?.processControls || {};
+  const pricingConfig = custom3dStudioSettings?.pricing || {};
+
+  const isProcessOptEnabled = (listKey, idKey, val) => {
+    const list = processControls?.[listKey];
+    if (!Array.isArray(list)) return true;
+    const found = list.find((item) => String(item[idKey]) === String(val));
+    return found ? found.enabled !== false : true;
+  };
+
+  // Read any persisted studio session before first render (avoids flash on reload)
+  const initialSavedState = useMemo(() => loadStudioState(), []);
+  const fileSessionSeqRef = useRef(0);
+  const stlDataRef = useRef(null);
 
   // Uploader State
   const fileInputRef = useRef(null);
   const canvasRef = useRef(null);
+  const webglCanvasRef = useRef(null);
+  const webglRendererRef = useRef(null);
   const canvasContainerRef = useRef(null);
+  const [webglSupported, setWebglSupported] = useState(true);
   const [isDragging, setIsDragging] = useState(false);
-  const [uploadedFile, setUploadedFile] = useState(null);
+  const [uploadedFile, setUploadedFile] = useState(() => {
+    const fm = initialSavedState?.fileMeta;
+    return fm && fm.name ? { name: fm.name, size: fm.size || 0, ext: fm.ext || '.stl', isDemo: Boolean(fm.isDemo) } : null;
+  });
   const [uploadedFileDataUrl, setUploadedFileDataUrl] = useState('');
   const [isUploadingCad, setIsUploadingCad] = useState(false);
-  const [fileType, setFileType] = useState('3d'); // '3d' | 'image'
+  const [fileType, setFileType] = useState(() => initialSavedState?.fileType || '3d'); // '3d' | 'image'
   const [previewUrl, setPreviewUrl] = useState(null);
   const [imageMeta, setImageMeta] = useState(null);
-  const [stlData, setStlData] = useState(null);
+  const [stlData, setStlData] = useState(() => initialSavedState?.stlSummary || null);
 
-  const [selectedMaterial, setSelectedMaterial] = useState(PRINT_MATERIALS[0]);
-  const [selectedColor, setSelectedColor] = useState(PRINT_COLORS[2]); // Creotex Orange
-  const [infillPercent, setInfillPercent] = useState(30);
-  const [wallCount, setWallCount] = useState(3);
-  const [selectedResolution, setSelectedResolution] = useState(RESOLUTION_PRESETS[1]); // 0.20mm
+  const [selectedMaterial, setSelectedMaterial] = useState(() =>
+    studioMaterials.find((m) => m.id === initialSavedState?.materialId) || studioMaterials[0]
+  );
+
+  const studioColors = useMemo(() => {
+    const raw = Array.isArray(custom3dStudioSettings?.colors) && custom3dStudioSettings.colors.length > 0
+      ? custom3dStudioSettings.colors
+      : PRINT_COLORS;
+    const enabled = raw.filter((c) => c && c.enabled !== false);
+    const baseColors = enabled.length > 0 ? enabled : PRINT_COLORS;
+    const overrides = selectedMaterial?.colorOverrides && typeof selectedMaterial.colorOverrides === 'object'
+      ? selectedMaterial.colorOverrides
+      : null;
+    const applyOverride = (c) => {
+      const ov = overrides?.[c.id];
+      if (!ov) return c;
+      const nextHex = ov.hex || c.hex;
+      return {
+        ...c,
+        name: ov.name !== undefined && String(ov.name).trim() ? ov.name : c.name,
+        hex: nextHex,
+        accent: ov.accent || nextHex,
+        text: ov.text || c.text
+      };
+    };
+    if (Array.isArray(selectedMaterial?.colorIds)) {
+      const allowed = new Set(selectedMaterial.colorIds);
+      const filtered = baseColors.filter((c) => allowed.has(c.id)).map(applyOverride);
+      if (filtered.length > 0) return filtered;
+    }
+    return baseColors.map(applyOverride);
+  }, [custom3dStudioSettings?.colors, selectedMaterial]);
+
+  const [selectedColor, setSelectedColor] = useState(() =>
+    studioColors.find((c) => c.id === initialSavedState?.colorId) || studioColors[2] || studioColors[0]
+  );
+
+  // Keep selected material & color synced with live Admin edits
+  useEffect(() => {
+    setSelectedMaterial((prev) => studioMaterials.find((m) => m.id === prev?.id) || studioMaterials[0]);
+  }, [studioMaterials]);
+
+  useEffect(() => {
+    setSelectedColor((prev) => studioColors.find((c) => c.id === prev?.id) || studioColors[0]);
+  }, [studioColors]);
+
+  const [infillPercent, setInfillPercent] = useState(() => {
+    const v = Number(initialSavedState?.infillPercent);
+    return Number.isFinite(v) ? Math.max(1, Math.min(100, Math.round(v))) : 30;
+  });
+  const [infillDraft, setInfillDraft] = useState(null);
+  const [wallCount, setWallCount] = useState(() =>
+    Number.isFinite(Number(initialSavedState?.wallCount)) ? Number(initialSavedState.wallCount) : 3
+  );
+  const [nozzleDiameter, setNozzleDiameter] = useState(() =>
+    ORCA_NOZZLES.includes(Number(initialSavedState?.nozzleDiameter)) ? Number(initialSavedState.nozzleDiameter) : 0.4
+  );
+  const [supportMode, setSupportMode] = useState(() => initialSavedState?.supportMode || 'none');
+  const [selectedResolution, setSelectedResolution] = useState(() =>
+    RESOLUTION_PRESETS.find((r) => r.value === initialSavedState?.resolutionValue) || RESOLUTION_PRESETS[2]
+  );
+  const [backendAnalysis, setBackendAnalysis] = useState(() => initialSavedState?.backendAnalysis || null);
+  const [isAnalyzingSlice, setIsAnalyzingSlice] = useState(false);
+  const analyzeSeqRef = useRef(0);
 
   const selectedInfill = useMemo(() => {
     let tag = 'Balanced';
     let desc = 'Optimal strength & weight';
-    if (infillPercent <= 20) {
+    if (infillPercent === 0) {
+      tag = 'Shell Only';
+      desc = 'Hollow internal cavity';
+    } else if (infillPercent <= 20) {
       tag = 'Lightweight';
       desc = 'Visual & cosmetic models';
     } else if (infillPercent <= 45) {
@@ -160,16 +272,26 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
       multiplier
     };
   }, [infillPercent]);
-  const [infillPattern, setInfillPattern] = useState('Gyroid');
-  const [quantity, setQuantity] = useState(1);
-  const [isRush, setIsRush] = useState(false);
-  const [specialInstructions, setSpecialInstructions] = useState('');
-  const [imageServiceMode, setImageServiceMode] = useState('lithophane'); // 'lithophane' | 'laser' | 'cad-modeling'
+  const [infillPattern, setInfillPattern] = useState(() => initialSavedState?.infillPattern || 'Gyroid');
+  const [quantity, setQuantity] = useState(() =>
+    Math.max(1, Number(initialSavedState?.quantity) || 1)
+  );
+  const [isRush, setIsRush] = useState(() => Boolean(initialSavedState?.isRush));
+  const [specialInstructions, setSpecialInstructions] = useState(() => initialSavedState?.specialInstructions || '');
+  const [imageServiceMode, setImageServiceMode] = useState(() => initialSavedState?.imageServiceMode || 'lithophane');
 
   // Dimensions & Weight (editable / auto-calculated)
-  const [dimensions, setDimensions] = useState({ x: 60, y: 50, z: 35 });
-  const [scalePercent, setScalePercent] = useState(100);
-  const [manualWeightGrams, setManualWeightGrams] = useState(null);
+  const [dimensions, setDimensions] = useState(() =>
+    initialSavedState?.dimensions?.x
+      ? initialSavedState.dimensions
+      : { x: 60, y: 50, z: 35 }
+  );
+  const [scalePercent, setScalePercent] = useState(() =>
+    Number.isFinite(Number(initialSavedState?.scalePercent)) ? Number(initialSavedState.scalePercent) : 100
+  );
+  const [manualWeightGrams, setManualWeightGrams] = useState(() =>
+    initialSavedState?.manualWeightGrams > 0 ? Number(initialSavedState.manualWeightGrams) : null
+  );
 
   // 3D Canvas visualizer interaction & controls
   const [rotation, setRotation] = useState({ x: 25, y: -35 });
@@ -177,6 +299,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
   const [isInteracting, setIsInteracting] = useState(false);
   const [isAutoRotating, setIsAutoRotating] = useState(true);
   const [viewMode, setViewMode] = useState('solid'); // 'solid' | 'wireframe'
+  const [viewportNonce, setViewportNonce] = useState(0);
   const dragStartRef = useRef({ x: 0, y: 0 });
   const animFrameRef = useRef(null);
 
@@ -197,6 +320,21 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
     animFrameRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(animFrameRef.current);
   }, [isAutoRotating, isInteracting]);
+
+  // Keep 3D canvas crisp on container resize / orientation change
+  useEffect(() => {
+    const container = canvasContainerRef.current;
+    if (!container || typeof ResizeObserver === 'undefined') {
+      const handleResize = () => setViewportNonce((n) => n + 1);
+      window.addEventListener('resize', handleResize);
+      return () => window.removeEventListener('resize', handleResize);
+    }
+    const observer = new ResizeObserver(() => {
+      setViewportNonce((n) => n + 1);
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
 
   // Handle Drag & Drop
   const handleDragOver = (e) => {
@@ -223,17 +361,294 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
     }
   };
 
+  // Keep ref synced for async guard
+  useEffect(() => {
+    stlDataRef.current = stlData;
+  }, [stlData]);
+
+  // Persist Studio configuration & uploaded file metadata to localStorage across reloads
+  useEffect(() => {
+    saveStudioState({
+      fileMeta: uploadedFile
+        ? {
+            name: uploadedFile.name,
+            size: uploadedFile.size,
+            ext: uploadedFile.ext,
+            isDemo: Boolean(uploadedFile.isDemo)
+          }
+        : null,
+      fileType,
+      dimensions,
+      scalePercent,
+      manualWeightGrams,
+      materialId: selectedMaterial.id,
+      colorId: selectedColor.id,
+      infillPercent,
+      wallCount,
+      nozzleDiameter,
+      supportMode,
+      resolutionValue: selectedResolution.value,
+      infillPattern,
+      quantity,
+      isRush,
+      specialInstructions,
+      imageServiceMode,
+      backendAnalysis,
+      stlSummary: stlData
+        ? {
+            trianglesCount: stlData.trianglesCount || 0,
+            isRealMesh: Boolean(stlData.isRealMesh),
+            volumeCm3: stlData.volumeCm3 || 0
+          }
+        : null
+    });
+  }, [
+    uploadedFile,
+    fileType,
+    dimensions,
+    scalePercent,
+    manualWeightGrams,
+    selectedMaterial.id,
+    selectedColor.id,
+    infillPercent,
+    wallCount,
+    nozzleDiameter,
+    supportMode,
+    selectedResolution.value,
+    infillPattern,
+    quantity,
+    isRush,
+    specialInstructions,
+    imageServiceMode,
+    backendAnalysis,
+    stlData
+  ]);
+
+  // Parse .STL, .STEP/.STP, .3MF, or .OBJ geometry cleanly in browser for real 3D preview & bounds
+  const parseCadGeometryForFile = async (file, ext, sessionSeq) => {
+    try {
+      const buffer = await file.arrayBuffer();
+      if (sessionSeq !== fileSessionSeqRef.current) return null;
+
+      let parsed = null;
+      if (ext === '.stl') {
+        parsed = parseStlBufferGeometry(buffer);
+      } else if (ext === '.step' || ext === '.stp') {
+        parsed = parseStepBufferGeometry(buffer);
+      } else if (ext === '.3mf') {
+        parsed = await parse3mfBufferGeometry(buffer);
+      } else if (ext === '.obj') {
+        parsed = parseObjBufferGeometry(buffer);
+      }
+
+      if (sessionSeq !== fileSessionSeqRef.current) return null;
+
+      if (parsed && parsed.isRealMesh) {
+        setDimensions(parsed.dimensions);
+        setStlData(parsed);
+        return parsed;
+      }
+
+      setDimensions((prev) => (prev?.x ? prev : { x: 75, y: 60, z: 35 }));
+      setStlData({
+        trianglesCount: parsed?.trianglesCount || Math.max(120, Math.round(file.size / 100)),
+        isRealMesh: false
+      });
+      return null;
+    } catch {
+      if (sessionSeq !== fileSessionSeqRef.current) return null;
+      setStlData({
+        trianglesCount: Math.max(120, Math.round((file?.size || 1000) / 100)),
+        isRealMesh: false
+      });
+      return null;
+    }
+  };
+
+  // Load image preview & dimensions from a File
+  const loadImagePreviewFromFile = (file, sessionSeq) => {
+    const url = URL.createObjectURL(file);
+    setPreviewUrl(url);
+
+    const img = new Image();
+    img.onload = () => {
+      if (sessionSeq !== fileSessionSeqRef.current) return;
+      setImageMeta({
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+        aspect: (img.naturalWidth / img.naturalHeight).toFixed(2)
+      });
+      setDimensions({
+        x: Math.min(180, Math.round(img.naturalWidth / 10)),
+        y: Math.min(180, Math.round(img.naturalHeight / 10)),
+        z: 4
+      });
+    };
+    img.src = url;
+  };
+
+  // Restore persisted CAD / Image file binary from IndexedDB on page reload
+  useEffect(() => {
+    const fm = initialSavedState?.fileMeta;
+    if (!fm || !fm.name) return;
+
+    if (fm.isDemo) {
+      setUploadedFileDataUrl(createClientSideSTL(fm.name));
+      return;
+    }
+
+    const sessionSeq = fileSessionSeqRef.current;
+    let active = true;
+
+    (async () => {
+      const restoredFile = await loadUploadedFileFromDb();
+      if (!active || sessionSeq !== fileSessionSeqRef.current) return;
+
+      if (!restoredFile) {
+        // Metadata exists without binary (e.g. private browsing evicted IndexedDB) -> keep clean empty dropzone
+        setUploadedFile(null);
+        setStlData(null);
+        return;
+      }
+
+      const ext = '.' + restoredFile.name.toLowerCase().split('.').pop();
+      const isImage = SUPPORTED_IMAGE_EXTS.includes(ext);
+
+      setUploadedFile({
+        name: restoredFile.name,
+        size: restoredFile.size,
+        ext,
+        rawFile: restoredFile
+      });
+
+      if (restoredFile.size <= 12 * 1024 * 1024) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (active && sessionSeq === fileSessionSeqRef.current && typeof reader.result === 'string') {
+            setUploadedFileDataUrl(reader.result);
+          }
+        };
+        reader.readAsDataURL(restoredFile);
+      }
+
+      if (isImage) {
+        setFileType('image');
+        loadImagePreviewFromFile(restoredFile, sessionSeq);
+      } else {
+        setFileType('3d');
+        await parseCadGeometryForFile(restoredFile, ext, sessionSeq);
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Hybrid Backend OrcaSlicer Analysis (non-blocking; syncs exact .3mf metadata or server CLI when available)
+  const runHybridSliceAnalysis = async (file, sessionSeq, hasClientMesh = false) => {
+    const seqId = ++analyzeSeqRef.current;
+    setIsAnalyzingSlice(true);
+    try {
+      const res = await api.slicer.analyze(file, {
+        materialId: selectedMaterial.id,
+        layerHeight: selectedResolution.value,
+        nozzleDiameter,
+        wallLoops: wallCount,
+        infillPercent,
+        infillPattern: infillPattern,
+        supportMode,
+        scalePercent
+      });
+      if (seqId !== analyzeSeqRef.current || sessionSeq !== fileSessionSeqRef.current || !res?.analysis) return;
+
+      const analysis = res.analysis;
+      setBackendAnalysis(analysis);
+
+      const hasVerifiedBackendDims =
+        analysis.source === 'orca-3mf-metadata' ||
+        analysis.source === 'orca-cli' ||
+        analysis.source === 'hybrid-mesh-engine';
+
+      if (
+        analysis.dimensions?.x &&
+        analysis.dimensions?.y &&
+        analysis.dimensions?.z &&
+        (!hasClientMesh && !stlDataRef.current?.isRealMesh ? true : (analysis.source === 'orca-3mf-metadata' || analysis.source === 'orca-cli' || hasVerifiedBackendDims && !hasClientMesh))
+      ) {
+        const invScale = 100 / Math.max(25, scalePercent);
+        setDimensions({
+          x: Math.max(2, Math.round(analysis.dimensions.x * invScale)),
+          y: Math.max(2, Math.round(analysis.dimensions.y * invScale)),
+          z: Math.max(2, Math.round(analysis.dimensions.z * invScale))
+        });
+      }
+
+      if (analysis.volumeCm3 > 0) {
+        setStlData((prev) => ({
+          ...(prev || {}),
+          trianglesCount: prev?.isRealMesh ? prev.trianglesCount : (analysis.trianglesCount || prev?.trianglesCount || 3200),
+          volumeCm3: prev?.volumeCm3 > 0 ? prev.volumeCm3 : analysis.volumeCm3
+        }));
+      }
+
+      // Auto-sync OrcaSlicer .3mf project settings when detected
+      const det = analysis.detectedProfile;
+      if (det) {
+        if (det.layerHeight) {
+          const matchedPreset = RESOLUTION_PRESETS.find((p) => Number(p.value) === Number(det.layerHeight));
+          if (matchedPreset) setSelectedResolution(matchedPreset);
+        }
+        if (det.nozzleDiameter && ORCA_NOZZLES.includes(Number(det.nozzleDiameter))) {
+          setNozzleDiameter(Number(det.nozzleDiameter));
+        }
+        if (det.wallLoops) setWallCount(Math.max(1, Math.min(8, Number(det.wallLoops))));
+        if (det.infillPercent) setInfillPercent(Math.max(5, Math.min(100, Math.round(det.infillPercent))));
+        if (det.supportMode) {
+          const mode = det.supportMode.toLowerCase().includes('tree')
+            ? 'tree'
+            : det.supportMode === 'none'
+              ? 'none'
+              : 'normal';
+          setSupportMode(mode);
+        }
+        if (det.infillPattern) {
+          const matchedPat = ORCA_INFILL_PATTERNS.find((p) =>
+            det.infillPattern.toLowerCase().includes(p.id.toLowerCase())
+          );
+          if (matchedPat) setInfillPattern(matchedPat.id);
+        }
+      }
+
+      if (analysis.source === 'orca-3mf-metadata' || analysis.source === 'orca-cli') {
+        showToast?.(`${analysis.sourceLabel}: ${analysis.estimatedWeightGrams}g • ${analysis.printTimeText}`, 'success');
+      }
+    } catch {
+      // Safe silent fallback to instant client-side OrcaSlicer geometry profile
+    } finally {
+      if (seqId === analyzeSeqRef.current) {
+        setIsAnalyzingSlice(false);
+      }
+    }
+  };
+
   // Process uploaded file
-  const processSelectedFile = (file) => {
+  const processSelectedFile = async (file) => {
     const fileName = file.name.toLowerCase();
     const ext = '.' + fileName.split('.').pop();
     const isImage = SUPPORTED_IMAGE_EXTS.includes(ext);
     const is3D = SUPPORTED_3D_EXTS.includes(ext);
 
     if (!isImage && !is3D) {
-      showToast?.(`Only .STL, .STEP files and images are supported.`, 'error');
+      showToast?.(`Only .STL, .3MF, .STEP, .OBJ files and images are supported.`, 'error');
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
+    }
+
+    const sessionSeq = ++fileSessionSeqRef.current;
+
+    if (previewUrl && previewUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(previewUrl);
     }
 
     setUploadedFile({
@@ -242,135 +657,51 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
       ext: ext,
       rawFile: file
     });
+    setManualWeightGrams(null);
+    setBackendAnalysis(null);
+
+    // Persist binary file to IndexedDB so reload never wipes it
+    saveUploadedFileToDb(file);
 
     // Create client-side Data URL for instant resilient download
     if (file && file.size <= 12 * 1024 * 1024) {
       const reader = new FileReader();
       reader.onload = () => {
-        if (typeof reader.result === 'string') {
+        if (sessionSeq === fileSessionSeqRef.current && typeof reader.result === 'string') {
           setUploadedFileDataUrl(reader.result);
         }
       };
       reader.readAsDataURL(file);
+    } else {
+      setUploadedFileDataUrl('');
     }
 
     if (isImage) {
+      analyzeSeqRef.current++;
+      setIsAnalyzingSlice(false);
       setFileType('image');
-      const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
-
-      const img = new Image();
-      img.onload = () => {
-        setImageMeta({
-          width: img.naturalWidth,
-          height: img.naturalHeight,
-          aspect: (img.naturalWidth / img.naturalHeight).toFixed(2)
-        });
-        setDimensions({
-          x: Math.min(180, Math.round(img.naturalWidth / 10)),
-          y: Math.min(180, Math.round(img.naturalHeight / 10)),
-          z: 4
-        });
-      };
-      img.src = url;
+      setStlData(null);
+      loadImagePreviewFromFile(file, sessionSeq);
       showToast?.(`Loaded ${file.name} for 3D Conversion & Print!`, 'success');
     } else {
       setFileType('3d');
       setPreviewUrl(null);
       setImageMeta(null);
-
-      if (ext === '.stl') {
-        parseSTLFile(file);
-      } else {
-        const estDim = { x: 75, y: 60, z: 35 };
-        setDimensions(estDim);
-        setStlData({
-          trianglesCount: Math.round(file.size / 100),
-          isRealMesh: false
-        });
-      }
       showToast?.(`Loaded 3D Model: ${file.name}!`, 'success');
-    }
-  };
-
-  // Pure Client-side Binary / ASCII STL Parser
-  const parseSTLFile = (file) => {
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const buffer = e.target.result;
-        const dataView = new DataView(buffer);
-        const trianglesCount = dataView.getUint32(80, true);
-
-        let minX = Infinity, maxX = -Infinity;
-        let minY = Infinity, maxY = -Infinity;
-        let minZ = Infinity, maxZ = -Infinity;
-
-        const expectedSize = 84 + trianglesCount * 50;
-        const isBinary = Math.abs(buffer.byteLength - expectedSize) < 100 && trianglesCount > 0 && trianglesCount < 2000000;
-
-        let sampledTriangles = [];
-
-        if (isBinary) {
-          const step = Math.max(1, Math.floor(trianglesCount / 450));
-          let offset = 84;
-
-          for (let i = 0; i < trianglesCount; i++) {
-            const v1x = dataView.getFloat32(offset + 12, true);
-            const v1y = dataView.getFloat32(offset + 16, true);
-            const v1z = dataView.getFloat32(offset + 20, true);
-
-            const v2x = dataView.getFloat32(offset + 24, true);
-            const v2y = dataView.getFloat32(offset + 28, true);
-            const v2z = dataView.getFloat32(offset + 32, true);
-
-            const v3x = dataView.getFloat32(offset + 36, true);
-            const v3y = dataView.getFloat32(offset + 40, true);
-            const v3z = dataView.getFloat32(offset + 44, true);
-
-            minX = Math.min(minX, v1x, v2x, v3x);
-            maxX = Math.max(maxX, v1x, v2x, v3x);
-            minY = Math.min(minY, v1y, v2y, v3y);
-            maxY = Math.max(maxY, v1y, v2y, v3y);
-            minZ = Math.min(minZ, v1z, v2z, v3z);
-            maxZ = Math.max(maxZ, v1z, v2z, v3z);
-
-            if (i % step === 0 && sampledTriangles.length < 500) {
-              sampledTriangles.push([
-                { x: v1x, y: v1y, z: v1z },
-                { x: v2x, y: v2y, z: v2z },
-                { x: v3x, y: v3y, z: v3z }
-              ]);
-            }
-            offset += 50;
-          }
-
-          const dimX = Math.max(5, Math.round(maxX - minX));
-          const dimY = Math.max(5, Math.round(maxY - minY));
-          const dimZ = Math.max(2, Math.round(maxZ - minZ));
-
-          setDimensions({ x: dimX, y: dimY, z: dimZ });
-          setStlData({
-            trianglesCount,
-            isRealMesh: true,
-            sampledTriangles,
-            min: { x: minX, y: minY, z: minZ },
-            max: { x: maxX, y: maxY, z: maxZ }
-          });
-        } else {
-          setDimensions({ x: 60, y: 50, z: 30 });
-          setStlData({ trianglesCount: 3200, isRealMesh: false });
-        }
-      } catch (err) {
-        setDimensions({ x: 60, y: 50, z: 30 });
-        setStlData({ trianglesCount: 2500, isRealMesh: false });
+      const parsed = await parseCadGeometryForFile(file, ext, sessionSeq);
+      if (sessionSeq === fileSessionSeqRef.current) {
+        runHybridSliceAnalysis(file, sessionSeq, Boolean(parsed?.isRealMesh));
       }
-    };
-    reader.readAsArrayBuffer(file);
+    }
   };
 
   // Load sample demo model
   const loadSampleModel = (sample) => {
+    const sessionSeq = ++fileSessionSeqRef.current;
+    analyzeSeqRef.current++;
+    clearUploadedFileFromDb();
+    setIsAnalyzingSlice(false);
+    setBackendAnalysis(null);
     const sampleDataUrl = createClientSideSTL(sample.name);
     setUploadedFileDataUrl(sampleDataUrl);
     setUploadedFile({
@@ -388,11 +719,19 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
       isRealMesh: false
     });
     setScalePercent(100);
-    showToast?.(`Loaded Demo: ${sample.name}`, 'info');
+    setManualWeightGrams(null);
+    if (sessionSeq === fileSessionSeqRef.current) {
+      showToast?.(`Loaded Demo: ${sample.name}`, 'info');
+    }
   };
 
   // Reset uploaded file
   const handleRemoveFile = () => {
+    fileSessionSeqRef.current++;
+    analyzeSeqRef.current++;
+    clearUploadedFileFromDb();
+    setIsAnalyzingSlice(false);
+    setBackendAnalysis(null);
     if (previewUrl && previewUrl.startsWith('blob:')) {
       URL.revokeObjectURL(previewUrl);
     }
@@ -403,73 +742,112 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
     setStlData(null);
     setDimensions({ x: 60, y: 50, z: 35 });
     setScalePercent(100);
+    setManualWeightGrams(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
     showToast?.('Custom file cleared.', 'info');
   };
 
-  // Calculate Part Weight (grams)
-  const estimatedWeight = useMemo(() => {
-    if (manualWeightGrams !== null && manualWeightGrams > 0) {
-      return manualWeightGrams;
-    }
-    const scaledX = dimensions.x * (scalePercent / 100);
-    const scaledY = dimensions.y * (scalePercent / 100);
-    const scaledZ = dimensions.z * (scalePercent / 100);
-    const boundingVolumeCm3 = (scaledX * scaledY * scaledZ) / 1000;
+  // Dynamic Hybrid OrcaSlicer Geometry, Weight, Layers & Price Engine
+  const orcaQuote = useMemo(
+    () =>
+      computeOrcaSlicerQuote({
+        dimensions,
+        volumeCm3: stlData?.volumeCm3 || 0,
+        scalePercent,
+        manualWeightGrams,
+        backendAnalysis,
+        material: selectedMaterial,
+        infillPercent: selectedInfill.value,
+        wallCount,
+        resolution: selectedResolution,
+        nozzleDiameter,
+        infillPatternId: infillPattern,
+        supportModeId: supportMode,
+        quantity,
+        isRush,
+        pricingConfig
+      }),
+    [
+      dimensions,
+      stlData?.volumeCm3,
+      scalePercent,
+      manualWeightGrams,
+      backendAnalysis,
+      selectedMaterial,
+      selectedInfill.value,
+      wallCount,
+      selectedResolution,
+      nozzleDiameter,
+      infillPattern,
+      supportMode,
+      quantity,
+      isRush,
+      pricingConfig
+    ]
+  );
 
-    const infillRatio = (selectedInfill.value / 100) * 0.40 + 0.22 + (wallCount * 0.02);
-    const effectiveVolume = boundingVolumeCm3 * infillRatio;
-    const materialDensity = selectedMaterial.density || 1.25;
+  const scaledDimensions = orcaQuote.scaledDimensions;
+  const estimatedWeight = orcaQuote.estimatedWeight;
+  const priceCalculations = orcaQuote;
 
-    return Math.max(12, Math.round(effectiveVolume * materialDensity));
-  }, [dimensions, scalePercent, selectedInfill, selectedMaterial, wallCount, manualWeightGrams]);
+  const canUseWebgl =
+    webglSupported &&
+    fileType !== 'image' &&
+    Boolean(stlData?.isRealMesh && (stlData?.positions?.length > 0 || stlData?.edgePositions?.length > 0));
 
-  // Dynamic Price Engine
-  const priceCalculations = useMemo(() => {
-    const rawGrams = estimatedWeight;
-    const rate = selectedMaterial.ratePerGram || 3.5;
-    const infillMult = selectedInfill.multiplier || 1.0;
-    const resMult = selectedResolution.multiplier || 1.0;
-
-    const baseSetupFee = 79;
-    const materialCost = rawGrams * rate * infillMult * resMult;
-
-    let unitPrice = Math.round(materialCost + baseSetupFee);
-    unitPrice = Math.max(69, unitPrice);
-
-    const subtotalBeforeDiscounts = unitPrice * quantity;
-    const isSetupWaived = subtotalBeforeDiscounts >= 450;
-    const finalUnitPrice = isSetupWaived ? Math.max(49, unitPrice - Math.round(baseSetupFee / quantity)) : unitPrice;
-
-    let discountPercent = 0;
-    if (quantity >= 10) discountPercent = 18;
-    else if (quantity >= 6) discountPercent = 12;
-    else if (quantity >= 3) discountPercent = 8;
-
-    const grossTotal = finalUnitPrice * quantity;
-    const discountAmount = Math.round(grossTotal * (discountPercent / 100));
-    const rushFee = isRush ? 149 : 0;
-    const grandTotal = Math.max(69, grossTotal - discountAmount + rushFee);
-
-    const totalMinutes = Math.round((rawGrams * 3.8 * (selectedResolution.value === '0.12' ? 1.4 : 1.0)) + 30);
-    const hours = Math.floor(totalMinutes / 60);
-    const mins = totalMinutes % 60;
-
-    return {
-      unitPrice: finalUnitPrice,
-      baseSetupFee,
-      isSetupWaived,
-      discountPercent,
-      discountAmount,
-      rushFee,
-      grandTotal,
-      printTimeText: `${hours}h ${mins}m`,
-      materialCost: Math.round(materialCost)
-    };
-  }, [estimatedWeight, selectedMaterial, selectedInfill, selectedResolution, quantity, isRush]);
-
-  // 3D Canvas Rendering Engine with DPI Scaling & Shading
+  // Dispose WebGL resources cleanly when switching away from WebGL canvas
   useEffect(() => {
+    if (!canUseWebgl && webglRendererRef.current) {
+      webglRendererRef.current.destroy();
+      webglRendererRef.current = null;
+    }
+    return () => {
+      if (webglRendererRef.current) {
+        webglRendererRef.current.destroy();
+        webglRendererRef.current = null;
+      }
+    };
+  }, [canUseWebgl]);
+
+  // Hardware WebGL 3D Mesh Renderer (draws full STL/3MF/OBJ/STEP meshes at 60fps with zero holes)
+  useEffect(() => {
+    if (!canUseWebgl) return;
+    const canvas = webglCanvasRef.current;
+    if (!canvas) return;
+
+    if (!webglRendererRef.current) {
+      const renderer = createWebglCadRenderer(canvas);
+      if (!renderer) {
+        setWebglSupported(false);
+        return;
+      }
+      webglRendererRef.current = renderer;
+    }
+
+    const container = canvasContainerRef.current || canvas.parentElement;
+    const rect = container ? container.getBoundingClientRect() : { width: 560, height: 460 };
+    const width = Math.max(280, Math.floor(rect.width));
+    const height = Math.max(300, Math.floor(rect.height || 460));
+    const dpr = window.devicePixelRatio || 1;
+    const isLight = theme === 'light' || (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light');
+
+    webglRendererRef.current.render({
+      meshData: stlData,
+      width,
+      height,
+      dpr,
+      rotation,
+      zoom,
+      scalePercent,
+      colorHex: selectedColor.hex || '#F97316',
+      isWireframe: viewMode === 'wireframe',
+      isLight
+    });
+  }, [canUseWebgl, rotation, selectedColor, stlData, zoom, scalePercent, viewMode, theme, viewportNonce]);
+
+  // 3D Canvas 2D Fallback Renderer (used for demo box or if WebGL is unavailable)
+  useEffect(() => {
+    if (canUseWebgl) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const container = canvasContainerRef.current || canvas.parentElement;
@@ -494,14 +872,15 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
 
     const isLight = theme === 'light' || (typeof document !== 'undefined' && document.documentElement.getAttribute('data-theme') === 'light');
 
-    // Draw Print Bed Grid
+    // Draw Print Bed Grid (Isometric Dual-Axis Build Plate)
     ctx.save();
     ctx.translate(width / 2, height / 2 + Math.min(105, height * 0.22));
 
-    ctx.strokeStyle = isLight ? 'rgba(0, 0, 0, 0.12)' : 'rgba(255, 255, 255, 0.07)';
-    ctx.lineWidth = 1;
-    const gridSize = Math.min(width, height) * 0.36 * zoom;
+    const gridSize = Math.min(width, height) * 0.37 * zoom;
     const gridStep = Math.max(16, gridSize / 7);
+
+    ctx.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(255, 255, 255, 0.08)';
+    ctx.lineWidth = 1;
 
     for (let i = -gridSize; i <= gridSize; i += gridStep) {
       const x1 = i * Math.cos(radY) - (-gridSize) * Math.sin(radY) * 0.45;
@@ -513,6 +892,16 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
       ctx.stroke();
+
+      const rx1 = (-gridSize) * Math.cos(radY) - i * Math.sin(radY) * 0.45;
+      const ry1 = (-gridSize) * Math.sin(radY) * 0.25 + i * Math.cos(radY) * 0.35;
+      const rx2 = gridSize * Math.cos(radY) - i * Math.sin(radY) * 0.45;
+      const ry2 = gridSize * Math.sin(radY) * 0.25 + i * Math.cos(radY) * 0.35;
+
+      ctx.beginPath();
+      ctx.moveTo(rx1, ry1);
+      ctx.lineTo(rx2, ry2);
+      ctx.stroke();
     }
     ctx.restore();
 
@@ -523,71 +912,96 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
     const colorHex = selectedColor.hex || '#F97316';
     const isWireframe = viewMode === 'wireframe';
 
-    if (stlData?.isRealMesh && stlData?.sampledTriangles?.length > 0) {
-      const { min, max, sampledTriangles } = stlData;
+    if (stlData?.isRealMesh && (stlData?.sampledTriangles?.length > 0 || stlData?.sampledEdges?.length > 0)) {
+      const { min, max, sampledTriangles = [], sampledEdges = [] } = stlData;
       const cx = (min.x + max.x) / 2;
       const cy = (min.y + max.y) / 2;
       const cz = (min.z + max.z) / 2;
       const maxSpan = Math.max(max.x - min.x, max.y - min.y, max.z - min.z) || 1;
-      const targetSpan = Math.min(width, height) * 0.46;
+      const targetSpan = Math.min(width, height) * 0.48;
       const scale = (targetSpan / maxSpan) * zoom * (scalePercent / 100);
 
-      const transformed = sampledTriangles.map((tri) => {
-        const pts = tri.map((p) => {
-          const px = (p.x - cx) * scale;
-          const py = (p.y - cy) * scale;
-          const pz = (p.z - cz) * scale;
+      // Map CAD Z-up coordinates cleanly onto the isometric canvas build plate
+      const projectCadPoint = (p) => {
+        const px = (p.x - cx) * scale;
+        const py = -(p.z - cz) * scale;
+        const pz = (p.y - cy) * scale;
 
-          const x1 = px * Math.cos(radY) + pz * Math.sin(radY);
-          const z1 = -px * Math.sin(radY) + pz * Math.cos(radY);
+        const x1 = px * Math.cos(radY) + pz * Math.sin(radY);
+        const z1 = -px * Math.sin(radY) + pz * Math.cos(radY);
+        const y2 = py * Math.cos(radX) - z1 * Math.sin(radX);
+        const z2 = py * Math.sin(radX) + z1 * Math.cos(radX);
 
-          const y2 = py * Math.cos(radX) - z1 * Math.sin(radX);
-          const z2 = py * Math.sin(radX) + z1 * Math.cos(radX);
+        return { x: x1, y: y2, z: z2 };
+      };
 
-          return { x: x1, y: y2, z: z2 };
+      if (sampledTriangles.length > 0) {
+        const transformed = sampledTriangles.map((tri) => {
+          const pts = tri.map(projectCadPoint);
+          const avgZ = (pts[0].z + pts[1].z + pts[2].z) / 3;
+
+          const ax = pts[1].x - pts[0].x;
+          const ay = pts[1].y - pts[0].y;
+          const az = pts[1].z - pts[0].z;
+          const bx = pts[2].x - pts[0].x;
+          const by = pts[2].y - pts[0].y;
+          const bz = pts[2].z - pts[0].z;
+          const nx = ay * bz - az * by;
+          const ny = az * bx - ax * bz;
+          const nz = ax * by - ay * bx;
+          const len = Math.hypot(nx, ny, nz) || 1;
+          const lightIntensity = Math.max(0.28, Math.min(1.0, 0.45 + 0.55 * (Math.abs(nz) / len)));
+
+          return { pts, avgZ, lightIntensity };
         });
-        const avgZ = (pts[0].z + pts[1].z + pts[2].z) / 3;
 
-        // Normal computation for directional shading
-        const ax = pts[1].x - pts[0].x;
-        const ay = pts[1].y - pts[0].y;
-        const az = pts[1].z - pts[0].z;
-        const bx = pts[2].x - pts[0].x;
-        const by = pts[2].y - pts[0].y;
-        const bz = pts[2].z - pts[0].z;
-        const nx = ay * bz - az * by;
-        const ny = az * bx - ax * bz;
-        const nz = ax * by - ay * bx;
-        const len = Math.hypot(nx, ny, nz) || 1;
-        const lightIntensity = Math.max(0.25, Math.min(1.0, 0.45 + 0.55 * (nz / len)));
+        transformed.sort((a, b) => a.avgZ - b.avgZ);
 
-        return { pts, avgZ, lightIntensity };
-      });
+        transformed.forEach(({ pts, lightIntensity }) => {
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          ctx.lineTo(pts[1].x, pts[1].y);
+          ctx.lineTo(pts[2].x, pts[2].y);
+          ctx.closePath();
 
-      transformed.sort((a, b) => a.avgZ - b.avgZ);
+          if (isWireframe) {
+            ctx.strokeStyle = colorHex;
+            ctx.lineWidth = 0.9;
+            ctx.stroke();
+            ctx.fillStyle = isLight ? 'rgba(240, 245, 250, 0.35)' : 'rgba(0, 0, 0, 0.25)';
+            ctx.fill();
+          } else {
+            ctx.fillStyle = colorHex;
+            ctx.globalAlpha = lightIntensity * 0.95;
+            ctx.fill();
+            if (sampledEdges.length === 0) {
+              ctx.strokeStyle = isLight ? 'rgba(0, 0, 0, 0.14)' : 'rgba(255, 255, 255, 0.14)';
+              ctx.lineWidth = 0.5;
+              ctx.stroke();
+            }
+          }
+        });
+      }
 
-      transformed.forEach(({ pts, lightIntensity }) => {
+      // Render crisp CAD B-Rep / circle edge loops (crucial for .STEP files with curved surfaces)
+      if (sampledEdges.length > 0) {
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = isWireframe
+          ? colorHex
+          : sampledTriangles.length > 0
+            ? (isLight ? 'rgba(15, 23, 42, 0.55)' : 'rgba(255, 255, 255, 0.5)')
+            : colorHex;
+        ctx.lineWidth = sampledTriangles.length > 0 ? 1.15 : 1.4;
         ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        ctx.lineTo(pts[1].x, pts[1].y);
-        ctx.lineTo(pts[2].x, pts[2].y);
-        ctx.closePath();
-
-        if (isWireframe) {
-          ctx.strokeStyle = colorHex;
-          ctx.lineWidth = 1;
-          ctx.stroke();
-          ctx.fillStyle = isLight ? 'rgba(240, 245, 250, 0.45)' : 'rgba(0, 0, 0, 0.3)';
-          ctx.fill();
-        } else {
-          ctx.fillStyle = colorHex;
-          ctx.globalAlpha = lightIntensity * 0.95;
-          ctx.fill();
-          ctx.strokeStyle = isLight ? 'rgba(0, 0, 0, 0.2)' : 'rgba(255, 255, 255, 0.18)';
-          ctx.lineWidth = 0.6;
-          ctx.stroke();
+        for (let i = 0; i < sampledEdges.length; i++) {
+          const [p1, p2] = sampledEdges[i];
+          const a = projectCadPoint(p1);
+          const b = projectCadPoint(p2);
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
         }
-      });
+        ctx.stroke();
+      }
     } else {
       // Precision Robotics Mechanical Part
       const rawScale = (scalePercent / 100) * zoom;
@@ -669,7 +1083,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
 
     ctx.restore();
     ctx.restore();
-  }, [rotation, dimensions, selectedColor, stlData, zoom, scalePercent, viewMode, theme]);
+  }, [rotation, dimensions, selectedColor, stlData, zoom, scalePercent, viewMode, theme, viewportNonce, fileType]);
 
   // Mouse interaction for 3D rotation
   const handleMouseDown = (e) => {
@@ -720,7 +1134,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
   };
 
   // Add to Cart handler with Real 3D CAD Binary Upload
-  const handleAddToCart = async (proceedToCheckout = false) => {
+  const handleAddToCart = async () => {
     let uploadedCadUrl = '';
     let uploadedDownloadUrl = '';
     let serverFileName = uploadedFile ? uploadedFile.name : 'Creotex_Industrial_Custom_Part.stl';
@@ -760,9 +1174,15 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
       color: selectedColor.name,
       colorHex: selectedColor.hex,
       infill: `${selectedInfill.value}% (${infillPattern})`,
-      wallCount: `${wallCount} Walls (~${(wallCount * 0.4).toFixed(1)}mm shell)`,
+      wallCount: `${wallCount} Walls (~${(wallCount * nozzleDiameter).toFixed(1)}mm shell)`,
       resolution: `${selectedResolution.value}mm`,
-      dimensions: `${dimensions.x} × ${dimensions.y} × ${dimensions.z} mm`,
+      nozzleDiameter: `${nozzleDiameter}mm`,
+      supportMode: ORCA_SUPPORT_MODES.find((s) => s.id === supportMode)?.label || 'None',
+      layerCount: priceCalculations.layerCount,
+      volumeCm3: priceCalculations.volumeCm3,
+      orcaProfile: `${selectedResolution.label} • ${nozzleDiameter}mm Nozzle`,
+      slicerSource: priceCalculations.slicerSourceLabel,
+      dimensions: `${scaledDimensions.x} × ${scaledDimensions.y} × ${scaledDimensions.z} mm`,
       scale: `${scalePercent}%`,
       weight: `${estimatedWeight}g`,
       customPrice: priceCalculations.unitPrice,
@@ -784,42 +1204,30 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
     };
 
     addItem(customProduct, quantity, customConfig);
-
-    if (proceedToCheckout) {
-      setTimeout(() => {
-        setIsCheckoutOpen?.(true);
-      }, 200);
-    }
   };
 
   return (
     <section id="custom-3d-print" className="custom-3d-section" style={{ position: 'relative' }}>
       <div className="container">
-        {/* Section 3 Compact Editorial Header */}
+        {/* Clean Studio Hero Banner with Subtle Background Image */}
         {!hideHeader && (
-          <div className="section-header-clean">
-            <div className="section-header-main">
-              <span className="section-kicker">
-                ON-DEMAND PRINT STUDIO • ±0.05MM TOLERANCE
-              </span>
-              <h3 className="section-title-clean">
-                Instant Custom 3D Printing Service
-              </h3>
-              <p className="section-subtitle-clean">
-                Upload .STL, .STEP or 2D image, select material &amp; infill, get instant automated pricing &amp; order online
+          <div className="c3d-studio-banner">
+            <div className="c3d-banner-content">
+              <h1 className="c3d-banner-title">
+                Custom 3D Printing <span>Studio</span>
+              </h1>
+              <p className="c3d-banner-sub">
+                Upload <strong>.STL / .3MF (OrcaSlicer) / .STEP</strong> CAD models or 2D images, tune OrcaSlicer print profiles, inspect in 3D, and get instant automated pricing.
               </p>
-            </div>
-            <div className="section-header-meta">
-              <span className="section-spec-tag">Bambu Lab &amp; Voron Farm</span>
             </div>
           </div>
         )}
 
-        {/* Studio 2-Column Responsive Grid */}
+        {/* Studio 2-Column Responsive Workbench */}
         <div className="custom-3d-studio-grid">
-          {/* ================= LEFT COLUMN: STICKY 3D CAD & GEOMETRY HUB ================= */}
+          {/* ================= LEFT COLUMN: STICKY CAD DROPZONE, 3D VIEWPORT & DIMENSIONS ================= */}
           <div className="custom-3d-panel left-panel">
-            {/* 1. Fast Drag & Drop Upload Zone */}
+            {/* 1. Drag & Drop CAD / Image Uploader */}
             <div
               className={`custom-3d-dropzone ${isDragging ? 'drag-active' : ''} ${uploadedFile ? 'has-file' : ''}`}
               onDragOver={handleDragOver}
@@ -838,35 +1246,34 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               {!uploadedFile ? (
                 <div className="dropzone-empty-content">
                   <div className="dropzone-icon-circle">
-                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                      <polyline points="17 8 12 3 7 8" />
-                      <line x1="12" y1="3" x2="12" y2="15" />
-                    </svg>
+                    <UploadCloud size={26} strokeWidth={2.1} />
                   </div>
-                  <h3 className="dropzone-heading">Drop CAD (.STL, .STEP) or Image</h3>
-                  <p className="dropzone-sub">
-                    Auto-slicing for <strong>.STL, .STEP</strong> &amp; 2D reference images (Max 150MB)
-                  </p>
+                  <div className="dropzone-copy">
+                    <h3 className="dropzone-heading">Drop CAD (.STL, .3MF, .STEP, .OBJ) or Image</h3>
+                    <p className="dropzone-sub">
+                      Hybrid OrcaSlicer quoting for <strong>.STL, .3MF, .STEP, .OBJ</strong> &amp; images (Max 50MB)
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary btn-sm c3d-browse-btn"
                     onClick={(e) => {
                       e.stopPropagation();
                       fileInputRef.current?.click();
                     }}
                   >
-                    Browse Files
+                    <UploadCloud size={15} />
+                    <span>Browse Files</span>
                   </button>
                 </div>
               ) : (
                 <div className="dropzone-file-summary" onClick={(e) => e.stopPropagation()}>
                   <div className="file-summary-badge">
-                    <span className="file-ext-pill">{uploadedFile.ext?.toUpperCase() || 'FILE'}</span>
+                    <span className="file-ext-pill">{uploadedFile.ext?.replace('.', '').toUpperCase() || 'FILE'}</span>
                     <div className="file-info-text">
-                      <strong className="file-name-text">{uploadedFile.name}</strong>
+                      <strong className="file-name-text" title={uploadedFile.name}>{uploadedFile.name}</strong>
                       <span className="file-size-text">
-                        {(uploadedFile.size / 1024).toFixed(1)} KB • {fileType === '3d' ? (stlData?.isRealMesh ? 'Parsed 3D Mesh' : '3D CAD Part') : '2D Reference Image'}
+                        {(uploadedFile.size / 1024).toFixed(1)} KB • {fileType === '3d' ? (stlData?.isRealMesh ? `${stlData.trianglesCount?.toLocaleString()} Triangles` : '3D CAD Ready') : '2D Reference Image'}
                       </span>
                     </div>
                   </div>
@@ -877,7 +1284,6 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                       className="btn-file-action replace-btn"
                       onClick={() => fileInputRef.current?.click()}
                       title="Replace file"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                     >
                       <RotateCcw size={13} />
                       <span>Change</span>
@@ -887,10 +1293,9 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                       className="btn-file-action remove-btn"
                       onClick={handleRemoveFile}
                       title="Remove file"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                     >
                       <X size={13} />
-                      <span>Remove</span>
+                      <span>Clear</span>
                     </button>
                   </div>
                 </div>
@@ -899,9 +1304,9 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
 
             {/* Quick Demo Models Strip */}
             <div className="sample-models-bar">
-              <span className="sample-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+              <span className="sample-label">
                 <Sparkles size={14} color="#F97316" />
-                <span>Quick Demo Samples:</span>
+                <span>Try Demo CAD:</span>
               </span>
               <div className="sample-buttons-row">
                 {SAMPLE_MODELS.map((sample) => (
@@ -910,7 +1315,6 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                     type="button"
                     className={`sample-model-pill ${uploadedFile?.name === sample.name ? 'active' : ''}`}
                     onClick={() => loadSampleModel(sample)}
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                   >
                     <Box size={13} />
                     <span>{sample.category}</span>
@@ -919,12 +1323,17 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               </div>
             </div>
 
-            {/* 2. Interactive 3D Canvas Studio */}
-            <div className="preview-display-card">
-              {/* Card Header with Viewport Tool Controls */}
+            {/* 2. Interactive 3D CAD Viewport */}
+            <div
+              className="preview-display-card"
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
+              {/* Card Header with Clean Icon Viewport Tools */}
               <div className="preview-card-header">
                 <div className="preview-title-box">
-                  <span className="live-dot"></span>
+                  <span className="live-dot" />
                   <h4>{fileType === 'image' ? 'Visual Plate Inspection' : 'Interactive 3D Viewport'}</h4>
                 </div>
 
@@ -934,44 +1343,49 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                       type="button"
                       className={`tool-pill ${isAutoRotating ? 'active' : ''}`}
                       onClick={() => setIsAutoRotating(!isAutoRotating)}
-                      title="Toggle auto-rotation"
+                      title={isAutoRotating ? 'Pause auto-rotation' : 'Start auto-rotation'}
                     >
-                      {isAutoRotating ? '⏸ Spin' : '▶ Spin'}
+                      {isAutoRotating ? <Pause size={12} /> : <Play size={12} />}
+                      <span>Spin</span>
                     </button>
                     <button
                       type="button"
                       className={`tool-pill ${viewMode === 'wireframe' ? 'active' : ''}`}
                       onClick={() => setViewMode(viewMode === 'solid' ? 'wireframe' : 'solid')}
-                      title="Toggle wireframe mode"
+                      title="Toggle wireframe / solid mode"
                     >
-                      {viewMode === 'solid' ? 'Mesh' : 'Solid'}
+                      <Grid3X3 size={12} />
+                      <span>{viewMode === 'solid' ? 'Mesh' : 'Solid'}</span>
                     </button>
                     <button
                       type="button"
-                      className="tool-pill"
+                      className="tool-pill icon-only"
                       onClick={() => setZoom((z) => Math.min(2.0, z + 0.15))}
                       title="Zoom In"
+                      aria-label="Zoom In"
                     >
-                      +
+                      <ZoomIn size={13} />
                     </button>
                     <button
                       type="button"
-                      className="tool-pill"
+                      className="tool-pill icon-only"
                       onClick={() => setZoom((z) => Math.max(0.6, z - 0.15))}
                       title="Zoom Out"
+                      aria-label="Zoom Out"
                     >
-                      -
+                      <ZoomOut size={13} />
                     </button>
                     <button
                       type="button"
-                      className="tool-pill reset-pill"
+                      className="tool-pill icon-only reset-pill"
                       onClick={() => {
                         setRotation({ x: 25, y: -35 });
                         setZoom(1.0);
                       }}
                       title="Reset 3D View"
+                      aria-label="Reset 3D View"
                     >
-                      ↺
+                      <RotateCcw size={13} />
                     </button>
                   </div>
                 )}
@@ -979,6 +1393,12 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
 
               {/* Viewport Canvas Body */}
               <div className="preview-display-body" ref={canvasContainerRef}>
+                {/* CAD Corner Reticles */}
+                <span className="c3d-reticle tl" aria-hidden="true" />
+                <span className="c3d-reticle tr" aria-hidden="true" />
+                <span className="c3d-reticle bl" aria-hidden="true" />
+                <span className="c3d-reticle br" aria-hidden="true" />
+
                 {fileType === 'image' && previewUrl ? (
                   <div className="image-preview-wrapper">
                     <img src={previewUrl} alt="Uploaded Reference" className="uploaded-image-preview" />
@@ -1001,19 +1421,31 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                     onTouchEnd={handleTouchEnd}
                     style={{ touchAction: 'none' }}
                   >
-                    <canvas ref={canvasRef} className="canvas-3d-element" />
+                    {canUseWebgl ? (
+                      <canvas key="webgl-3d" ref={webglCanvasRef} className="canvas-3d-element" />
+                    ) : (
+                      <canvas key="canvas-2d" ref={canvasRef} className="canvas-3d-element" />
+                    )}
 
-                    {/* Canvas Telemetry HUD */}
+                    {/* Top Orbit Hint Pill */}
+                    <div className="c3d-orbit-hint">
+                      <span>Drag to Orbit • {Math.round(zoom * 100)}% Zoom</span>
+                    </div>
+
+                    {/* Bottom Canvas Telemetry HUD */}
                     <div className="canvas-tech-overlay">
                       <div className="tech-badge-left">
-                        <span>X: {dimensions.x}mm</span>
-                        <span>Y: {dimensions.y}mm</span>
-                        <span>Z: {dimensions.z}mm</span>
+                        <span>X: {scaledDimensions.x}mm</span>
+                        <span>Y: {scaledDimensions.y}mm</span>
+                        <span>Z: {scaledDimensions.z}mm</span>
+                        <span className="hide-xs">• ~{priceCalculations.layerCount} layers</span>
+                        {stlData?.trianglesCount && (
+                          <span className="hide-xs">• {stlData.trianglesCount.toLocaleString()} tris</span>
+                        )}
                       </div>
                       <div className="tech-badge-right">
-                        <span>{selectedMaterial.name.split(' ')[0]}</span>
-                        <span style={{ color: selectedColor.hex }}>●</span>
-                        <span>{selectedColor.name}</span>
+                        <span className="c3d-color-dot" style={{ backgroundColor: selectedColor.hex }} />
+                        <span>{selectedMaterial.name.split(' ')[0]} • {nozzleDiameter}mm • {selectedResolution.value}mm</span>
                       </div>
                     </div>
                   </div>
@@ -1071,26 +1503,74 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               )}
             </div>
 
+            {/* 3. Read-Only Part Dimensions & Weight Panel */}
+            <div className="dimensions-control-card">
+              <div className="dim-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                  <Ruler size={15} color="#F97316" />
+                  <h5>Part Dimensions &amp; Weight</h5>
+                </div>
+              </div>
 
+              <div className="dim-inputs-grid">
+                <div className="dim-field">
+                  <span className="dim-field-label">Width (X)</span>
+                  <div className="dim-readonly-box">
+                    <span className="dim-readonly-val">{scaledDimensions.x}</span>
+                    <span className="unit">mm</span>
+                  </div>
+                </div>
+                <div className="dim-field">
+                  <span className="dim-field-label">Depth (Y)</span>
+                  <div className="dim-readonly-box">
+                    <span className="dim-readonly-val">{scaledDimensions.y}</span>
+                    <span className="unit">mm</span>
+                  </div>
+                </div>
+                <div className="dim-field">
+                  <span className="dim-field-label">Height (Z)</span>
+                  <div className="dim-readonly-box">
+                    <span className="dim-readonly-val">{scaledDimensions.z}</span>
+                    <span className="unit">mm</span>
+                  </div>
+                </div>
+                <div className="dim-field">
+                  <span className="dim-field-label">Est. Weight</span>
+                  <div className="dim-readonly-box">
+                    <span className="dim-readonly-val">~{estimatedWeight}</span>
+                    <span className="unit">g</span>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
 
-          {/* ================= RIGHT COLUMN: STEP-BY-STEP CONFIGURATOR ================= */}
+          {/* ================= RIGHT COLUMN: STEP-BY-STEP CONFIGURATOR & LIVE QUOTE ================= */}
           <div className="custom-3d-panel right-panel">
             {/* Step 1: Material Selection */}
             <div className="config-card">
               <div className="config-card-header">
-                <div className="step-number">1</div>
-                <div>
-                  <h4>Select 3D Material</h4>
+                <div className="step-number">01</div>
+                <div className="config-header-text">
+                  <div className="config-title-row">
+                    <h4>Engineering Material</h4>
+                    <span className="config-active-value">₹{selectedMaterial.ratePerGram.toFixed(1)}/g</span>
+                  </div>
                   <p className="config-desc">
-                    Active: <strong style={{ color: '#F97316' }}>{selectedMaterial.name}</strong> • ₹{selectedMaterial.ratePerGram.toFixed(1)}/g
+                    Selected: <strong>{selectedMaterial.name}</strong> • {selectedMaterial.tag}
                   </p>
                 </div>
               </div>
 
               <div className="materials-cards-grid">
-                {PRINT_MATERIALS.map((mat) => {
+                {studioMaterials.map((mat) => {
                   const isSelected = selectedMaterial.id === mat.id;
+                  const allEnabledColors = (Array.isArray(custom3dStudioSettings?.colors) && custom3dStudioSettings.colors.length > 0
+                    ? custom3dStudioSettings.colors
+                    : PRINT_COLORS).filter((c) => c && c.enabled !== false);
+                  const matColorsCount = Array.isArray(mat.colorIds)
+                    ? allEnabledColors.filter((c) => mat.colorIds.includes(c.id)).length
+                    : allEnabledColors.length;
                   return (
                     <button
                       key={mat.id}
@@ -1100,9 +1580,10 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                     >
                       <div className="mat-info-col">
                         <span className="mat-name">{mat.name}</span>
+                        <span className="mat-sub-tag">{mat.tag} • {Math.max(1, matColorsCount)} colors</span>
                       </div>
                       <div className="mat-price-tag">
-                        ₹{mat.ratePerGram.toFixed(1)} <span className="per-g">/ g</span>
+                        ₹{Number(mat.ratePerGram || 3.5).toFixed(1)} <span className="per-g">/g</span>
                       </div>
                     </button>
                   );
@@ -1113,17 +1594,24 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
             {/* Step 2: Print Color */}
             <div className="config-card">
               <div className="config-card-header">
-                <div className="step-number">2</div>
-                <div>
-                  <h4>Select Color</h4>
+                <div className="step-number">02</div>
+                <div className="config-header-text">
+                  <div className="config-title-row">
+                    <h4>Filament Color</h4>
+                    <span className="config-active-value">
+                      <span className="c3d-color-dot" style={{ backgroundColor: selectedColor.hex }} />
+                      <span>{selectedColor.name}</span>
+                      <span style={{ opacity: 0.72, fontWeight: 600 }}>({studioColors.length} shades)</span>
+                    </span>
+                  </div>
                   <p className="config-desc">
-                    Selected: <strong style={{ color: selectedColor.accent }}>{selectedColor.name}</strong> • Real-time 3D sync
+                    Showing available shades for <strong>{selectedMaterial.name}</strong> — synced with the 3D viewport above.
                   </p>
                 </div>
               </div>
 
               <div className="color-swatches-grid">
-                {PRINT_COLORS.map((col) => {
+                {studioColors.map((col) => {
                   const isSelected = selectedColor.id === col.id;
                   return (
                     <button
@@ -1137,14 +1625,10 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                         className="color-circle"
                         style={{
                           backgroundColor: col.hex,
-                          border: col.id === 'white' ? '1.5px solid #CBD5E1' : '1px solid rgba(255,255,255,0.25)'
+                          border: col.id === 'white' || col.id === 'clear' ? '1.5px solid #94A3B8' : '1px solid rgba(255,255,255,0.25)'
                         }}
                       >
-                        {isSelected && (
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={col.text} strokeWidth="3.5">
-                            <polyline points="20 6 9 17 4 12" />
-                          </svg>
-                        )}
+                        {isSelected && <Check size={12} strokeWidth={3.2} color={col.text} />}
                       </span>
                       <span className="color-label">{col.name}</span>
                     </button>
@@ -1153,22 +1637,169 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               </div>
             </div>
 
-            {/* Step 3: Infill & Layer Quality */}
+            {/* Step 3: OrcaSlicer Process & Strength */}
             <div className="config-card">
               <div className="config-card-header">
-                <div className="step-number">3</div>
-                <div>
-                  <h4>Infill Density &amp; Layer Precision</h4>
-                  <p className="config-desc">Fine-tune strength, weight, and surface quality.</p>
+                <div className="step-number">03</div>
+                <div className="config-header-text">
+                  <div className="config-title-row">
+                    <h4>OrcaSlicer Process &amp; Strength</h4>
+                    <span className={`orca-engine-pill ${priceCalculations.isVerifiedSlice ? 'verified' : ''}`}>
+                      <Cpu size={11} />
+                      <span>
+                        {isAnalyzingSlice
+                          ? 'Analyzing...'
+                          : `${selectedResolution.value}mm • ${nozzleDiameter}mm Nozzle`}
+                      </span>
+                    </span>
+                  </div>
+                  <p className="config-desc">
+                    OrcaSlicer-calibrated quality preset, nozzle, wall loops, infill &amp; supports.
+                  </p>
                 </div>
               </div>
 
-              {/* Infill Density Slider Line */}
-              <div className="infill-block">
+              {/* Layer Resolution Presets */}
+              <div
+                className={`resolution-block orca-block-gap ${processControls.layerHeightEnabled === false ? 'orca-box-locked' : ''}`}
+              >
                 <div className="infill-title-bar">
-                  <span className="setting-label">Infill Density:</span>
+                  <span className="setting-label">
+                    Process Layer Height
+                    {processControls.layerHeightEnabled === false && (
+                      <span className="orca-lock-chip"><Lock size={10} /> Locked</span>
+                    )}
+                  </span>
+                  <span className="setting-value">
+                    {selectedResolution.label} • ~{priceCalculations.layerCount} layers
+                  </span>
+                </div>
+                <div className="resolution-presets-row orca-preset-grid">
+                  {RESOLUTION_PRESETS.map((res) => {
+                    const isAllowed =
+                      processControls.layerHeightEnabled !== false &&
+                      isProcessOptEnabled('layerPresets', 'value', res.value);
+                    return (
+                      <button
+                        key={res.value}
+                        type="button"
+                        disabled={!isAllowed}
+                        aria-disabled={!isAllowed}
+                        className={`preset-pill ${selectedResolution.value === res.value ? 'active' : ''} ${!isAllowed ? 'orca-pill-locked' : ''}`}
+                        onClick={() => isAllowed && setSelectedResolution(res)}
+                      >
+                        <span className="pct">{res.value}mm</span>
+                        <span className="tag">{res.badge}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Nozzle Diameter & Support Mode */}
+              <div className="orca-nozzle-support-grid">
+                <div className={`orca-subpanel ${processControls.nozzleEnabled === false ? 'orca-box-locked' : ''}`}>
+                  <span className="setting-label">
+                    Nozzle Size
+                    {processControls.nozzleEnabled === false && (
+                      <span className="orca-lock-chip"><Lock size={10} /> Locked</span>
+                    )}
+                  </span>
+                  <div className="orca-pill-row">
+                    {ORCA_NOZZLES.map((nz) => {
+                      const isAllowed =
+                        processControls.nozzleEnabled !== false &&
+                        isProcessOptEnabled('nozzles', 'value', nz);
+                      return (
+                        <button
+                          key={nz}
+                          type="button"
+                          disabled={!isAllowed}
+                          aria-disabled={!isAllowed}
+                          className={`orca-compact-pill ${nozzleDiameter === nz ? 'active' : ''} ${!isAllowed ? 'orca-pill-locked' : ''}`}
+                          onClick={() => isAllowed && setNozzleDiameter(nz)}
+                        >
+                          {nz}mm
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className={`orca-subpanel ${processControls.supportsEnabled === false ? 'orca-box-locked' : ''}`}>
+                  <span className="setting-label">
+                    Supports
+                    {processControls.supportsEnabled === false && (
+                      <span className="orca-lock-chip"><Lock size={10} /> Locked</span>
+                    )}
+                  </span>
+                  <div className="orca-pill-row">
+                    {ORCA_SUPPORT_MODES.map((sup) => {
+                      const isAllowed =
+                        processControls.supportsEnabled !== false &&
+                        isProcessOptEnabled('supports', 'id', sup.id);
+                      return (
+                        <button
+                          key={sup.id}
+                          type="button"
+                          disabled={!isAllowed}
+                          aria-disabled={!isAllowed}
+                          className={`orca-compact-pill ${supportMode === sup.id ? 'active' : ''} ${!isAllowed ? 'orca-pill-locked' : ''}`}
+                          onClick={() => isAllowed && setSupportMode(sup.id)}
+                          title={sup.desc}
+                        >
+                          {sup.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Sparse Infill Density Slider (1% - 100% + Editable %) */}
+              <div className={`infill-block orca-block-gap ${processControls.infillEnabled === false ? 'orca-box-locked' : ''}`}>
+                <div className="infill-title-bar">
+                  <span className="setting-label">
+                    <SlidersHorizontal size={12} /> Sparse Infill Density
+                    {processControls.infillEnabled === false && (
+                      <span className="orca-lock-chip"><Lock size={10} /> Locked</span>
+                    )}
+                  </span>
                   <div className="slider-current-badge">
-                    <span className="badge-value">{infillPercent}%</span>
+                    <div className="infill-edit-pill">
+                      <input
+                        type="number"
+                        min="1"
+                        max="100"
+                        step="1"
+                        disabled={processControls.infillEnabled === false}
+                        value={infillDraft !== null ? infillDraft : infillPercent}
+                        onChange={(e) => {
+                          const raw = e.target.value;
+                          setInfillDraft(raw);
+                          if (raw !== '') {
+                            const parsed = Math.round(Number(raw));
+                            if (Number.isFinite(parsed)) {
+                              setInfillPercent(Math.max(1, Math.min(100, parsed)));
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          if (infillDraft !== null) {
+                            const parsed = Math.round(Number(infillDraft));
+                            setInfillPercent(
+                              infillDraft !== '' && Number.isFinite(parsed)
+                                ? Math.max(1, Math.min(100, parsed))
+                                : 1
+                            );
+                            setInfillDraft(null);
+                          }
+                        }}
+                        className="infill-percent-input"
+                        aria-label="Edit infill percentage 1 to 100"
+                      />
+                      <span className="infill-percent-unit">%</span>
+                    </div>
                     <span className="badge-tag">({selectedInfill.tag})</span>
                   </div>
                 </div>
@@ -1176,22 +1807,31 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                 <div className="range-slider-wrapper">
                   <input
                     type="range"
-                    min="5"
+                    min="1"
                     max="100"
                     step="1"
+                    disabled={processControls.infillEnabled === false}
                     value={infillPercent}
-                    onChange={(e) => setInfillPercent(Number(e.target.value))}
+                    onChange={(e) => {
+                      setInfillDraft(null);
+                      setInfillPercent(Number(e.target.value));
+                    }}
                     className="custom-range-slider"
+                    aria-label="Infill density percentage"
                     style={{
-                      background: `linear-gradient(to right, var(--primary, #F97316) 0%, var(--primary, #F97316) ${((infillPercent - 5) / 95) * 100}%, var(--border-color, rgba(255,255,255,0.15)) ${((infillPercent - 5) / 95) * 100}%, var(--border-color, rgba(255,255,255,0.15)) 100%)`
+                      background: `linear-gradient(to right, var(--primary, #F97316) 0%, var(--primary, #F97316) ${((infillPercent - 1) / 99) * 100}%, var(--border-color, rgba(255,255,255,0.15)) ${((infillPercent - 1) / 99) * 100}%, var(--border-color, rgba(255,255,255,0.15)) 100%)`
                     }}
                   />
-                  <div className="slider-tick-row">
-                    {[15, 30, 50, 75, 100].map((val) => (
+                  <div className="slider-tick-row slider-range-ends">
+                    {[1, 50, 100].map((val) => (
                       <span
                         key={val}
-                        onClick={() => setInfillPercent(val)}
-                        className={`slider-tick ${infillPercent === val ? 'tick-active' : ''}`}
+                        onClick={() => {
+                          if (processControls.infillEnabled === false) return;
+                          setInfillDraft(null);
+                          setInfillPercent(val);
+                        }}
+                        className={`slider-end-label slider-tick ${infillPercent === val ? 'tick-active' : ''}`}
                       >
                         {val}%
                       </span>
@@ -1200,13 +1840,18 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                 </div>
               </div>
 
-              {/* Wall Count (Perimeters) Slider Line */}
-              <div className="wall-count-block" style={{ marginTop: '16px' }}>
+              {/* Wall Loops Slider */}
+              <div className={`wall-count-block ${processControls.wallsEnabled === false ? 'orca-box-locked' : ''}`}>
                 <div className="infill-title-bar">
-                  <span className="setting-label">Wall Count (Perimeters):</span>
+                  <span className="setting-label">
+                    <Layers size={12} /> Wall Loops
+                    {processControls.wallsEnabled === false && (
+                      <span className="orca-lock-chip"><Lock size={10} /> Locked</span>
+                    )}
+                  </span>
                   <div className="slider-current-badge">
-                    <span className="badge-value">{wallCount} Walls</span>
-                    <span className="badge-tag">~{(wallCount * 0.4).toFixed(1)}mm shell</span>
+                    <span className="badge-value">{wallCount} Loops</span>
+                    <span className="badge-tag">~{(wallCount * nozzleDiameter).toFixed(1)}mm shell</span>
                   </div>
                 </div>
 
@@ -1216,9 +1861,11 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                     min="1"
                     max="8"
                     step="1"
+                    disabled={processControls.wallsEnabled === false}
                     value={wallCount}
                     onChange={(e) => setWallCount(Number(e.target.value))}
                     className="custom-range-slider"
+                    aria-label="Wall loops count"
                     style={{
                       background: `linear-gradient(to right, var(--primary, #F97316) 0%, var(--primary, #F97316) ${((wallCount - 1) / 7) * 100}%, var(--border-color, rgba(255,255,255,0.15)) ${((wallCount - 1) / 7) * 100}%, var(--border-color, rgba(255,255,255,0.15)) 100%)`
                     }}
@@ -1227,116 +1874,125 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                     {[1, 2, 3, 4, 5, 6, 8].map((w) => (
                       <span
                         key={w}
-                        onClick={() => setWallCount(w)}
+                        onClick={() => processControls.wallsEnabled !== false && setWallCount(w)}
                         className={`slider-tick ${wallCount === w ? 'tick-active' : ''}`}
                       >
-                        {w} {w === 1 ? 'wall' : 'walls'}
+                        {w} {w === 1 ? 'loop' : 'loops'}
                       </span>
                     ))}
                   </div>
                 </div>
               </div>
 
-              {/* Layer Resolution */}
-              <div className="resolution-block" style={{ marginTop: '16px' }}>
-                <div className="infill-title-bar">
-                  <span className="setting-label">Layer Height:</span>
-                  <span className="setting-value">{selectedResolution.label}</span>
-                </div>
-                <div className="resolution-presets-row">
-                  {RESOLUTION_PRESETS.map((res) => (
-                    <button
-                      key={res.value}
-                      type="button"
-                      className={`preset-pill ${selectedResolution.value === res.value ? 'active' : ''}`}
-                      onClick={() => setSelectedResolution(res)}
-                    >
-                      <span className="pct">{res.value}mm</span>
-                      <span className="tag">{res.badge}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Infill Pattern Choice */}
-              <div className="pattern-block" style={{ marginTop: '14px' }}>
-                <span className="setting-label">Infill Pattern:</span>
+              <div className={`pattern-block ${processControls.patternEnabled === false ? 'orca-box-locked' : ''}`}>
+                <span className="setting-label">
+                  Sparse Infill Pattern
+                  {processControls.patternEnabled === false && (
+                    <span className="orca-lock-chip"><Lock size={10} /> Locked</span>
+                  )}
+                </span>
                 <div className="pattern-pills">
-                  {['Gyroid (Best Dynamic Stress)', 'Honeycomb (Rigid)', 'Grid (Classic)'].map((pat) => (
-                    <button
-                      key={pat}
-                      type="button"
-                      className={`pattern-pill ${infillPattern.startsWith(pat.split(' ')[0]) ? 'active' : ''}`}
-                      onClick={() => setInfillPattern(pat.split(' ')[0])}
-                    >
-                      {pat}
-                    </button>
-                  ))}
+                  {ORCA_INFILL_PATTERNS.map((pat) => {
+                    const isAllowed =
+                      processControls.patternEnabled !== false &&
+                      isProcessOptEnabled('infillPatterns', 'id', pat.id);
+                    return (
+                      <button
+                        key={pat.id}
+                        type="button"
+                        disabled={!isAllowed}
+                        aria-disabled={!isAllowed}
+                        className={`pattern-pill ${infillPattern === pat.id ? 'active' : ''} ${!isAllowed ? 'orca-pill-locked' : ''}`}
+                        onClick={() => isAllowed && setInfillPattern(pat.id)}
+                        title={pat.sub}
+                      >
+                        {pat.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
 
-            {/* Step 4: Quantity & Rush Priority */}
+            {/* Step 4: Quantity, Dispatch & Engineering Notes */}
             <div className="config-card">
               <div className="config-card-header">
-                <div className="step-number">4</div>
-                <div>
-                  <h4>Quantity &amp; Turnaround</h4>
-                  <p className="config-desc">Automatic tiered discounts on bulk robotics runs.</p>
+                <div className="step-number">04</div>
+                <div className="config-header-text">
+                  <div className="config-title-row">
+                    <h4>Quantity &amp; Turnaround</h4>
+                    {priceCalculations.discountPercent > 0 && (
+                      <span className="config-active-value success">
+                        {priceCalculations.discountPercent}% Bulk OFF
+                      </span>
+                    )}
+                  </div>
+                  <p className="config-desc">Automatic tiered savings at 3+, 6+, and 10+ pieces.</p>
                 </div>
               </div>
 
               <div className="qty-dispatch-grid">
                 {/* Quantity Stepper */}
                 <div className="qty-counter-box">
-                  <span className="counter-label">Quantity:</span>
+                  <span className="counter-label">Quantity</span>
                   <div className="counter-controls">
                     <button
                       type="button"
                       className="qty-btn"
                       onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                      aria-label="Decrease quantity"
                     >
-                      -
+                      <Minus size={14} />
                     </button>
                     <span className="qty-display">{quantity}</span>
                     <button
                       type="button"
                       className="qty-btn"
                       onClick={() => setQuantity(quantity + 1)}
+                      aria-label="Increase quantity"
                     >
-                      +
+                      <Plus size={14} />
                     </button>
                   </div>
-                  {priceCalculations.discountPercent > 0 && (
-                    <span className="bulk-discount-tag" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Sparkles size={12} />
-                      <span>{priceCalculations.discountPercent}% Bulk Discount Applied!</span>
-                    </span>
-                  )}
                 </div>
 
                 {/* 24-hr Fast Track Toggle */}
-                <div
-                  className={`dispatch-toggle-card ${isRush ? 'active' : ''}`}
-                  onClick={() => setIsRush(!isRush)}
-                >
-                  <div className="dispatch-info" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Zap size={14} color="#F97316" />
-                    <strong>24h Rush Priority (+₹149)</strong>
+                {pricingConfig.rushEnabled !== false && (
+                  <div
+                    className={`dispatch-toggle-card ${isRush ? 'active' : ''}`}
+                    onClick={() => setIsRush(!isRush)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setIsRush(!isRush);
+                      }
+                    }}
+                  >
+                    <div className="dispatch-info">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Zap size={14} color="#F97316" />
+                        <strong>24h Rush Priority</strong>
+                      </div>
+                      <span>Jump queue (+₹{pricingConfig.rushFee ?? 149})</span>
+                    </div>
+                    <div className={`custom-checkbox ${isRush ? 'checked' : ''}`}>
+                      {isRush ? <Check size={12} strokeWidth={3} /> : ''}
+                    </div>
                   </div>
-                  <div className={`custom-checkbox ${isRush ? 'checked' : ''}`}>
-                    {isRush ? <Check size={13} /> : ''}
-                  </div>
-                </div>
+                )}
               </div>
 
               {/* Notes Input */}
-              <div className="special-notes-box" style={{ marginTop: '14px' }}>
-                <label className="notes-label">Engineering / Fitment Notes (Optional):</label>
+              <div className="special-notes-box">
+                <label className="notes-label" htmlFor="c3d-notes">Engineering / Fitment Notes (Optional)</label>
                 <textarea
+                  id="c3d-notes"
                   className="notes-textarea"
                   rows="2"
-                  placeholder="e.g. M3 screw holes must fit without reaming, press-fit motor shaft tolerance, no supports inside cavity..."
+                  placeholder="e.g. M3 screw holes fitment tolerance, press-fit motor shaft, no supports inside cavity..."
                   value={specialInstructions}
                   onChange={(e) => setSpecialInstructions(e.target.value)}
                 />
@@ -1347,7 +2003,22 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
             <div className="price-checkout-card">
               <div className="price-card-header">
                 <div className="header-text">
-                  <h3>Live Price Quotation</h3>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                    <FileCheck2 size={17} color="#F97316" />
+                    <h3>Live Price Quotation</h3>
+                    <span className={`orca-quote-badge ${priceCalculations.isVerifiedSlice ? 'verified' : ''}`}>
+                      {isAnalyzingSlice ? (
+                        <span>Syncing Orca...</span>
+                      ) : priceCalculations.isVerifiedSlice ? (
+                        <>
+                          <CheckCircle2 size={11} />
+                          <span>{priceCalculations.slicerSourceLabel}</span>
+                        </>
+                      ) : (
+                        <span>{priceCalculations.slicerSourceLabel}</span>
+                      )}
+                    </span>
+                  </div>
                   <span className="tax-tag">All GST Included • Ready to Manufacture</span>
                 </div>
                 <div className="total-price-display">
@@ -1359,20 +2030,34 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               {/* Cost Breakdown */}
               <div className="price-breakdown-table">
                 <div className="breakdown-row">
-                  <span>Part Weight &amp; Material ({selectedMaterial.name.split(' ')[0]}):</span>
+                  <span>Part Weight &amp; Material ({selectedMaterial.name.split(' ')[0]})</span>
                   <span>~{estimatedWeight}g @ ₹{selectedMaterial.ratePerGram}/g</span>
                 </div>
 
                 <div className="breakdown-row">
-                  <span>Material &amp; Infill ({selectedInfill.value}%):</span>
+                  <span>Orca Profile ({selectedResolution.value}mm • {selectedInfill.value}% {infillPattern})</span>
+                  <span>~{priceCalculations.layerCount} layers</span>
+                </div>
+
+                {supportMode !== 'none' && (
+                  <div className="breakdown-row">
+                    <span>Supports ({ORCA_SUPPORT_MODES.find((s) => s.id === supportMode)?.label})</span>
+                    <span>+{priceCalculations.supportWeightGrams}g est.</span>
+                  </div>
+                )}
+
+                <div className="breakdown-row">
+                  <span>Material &amp; Print Allocation</span>
                   <span>₹{priceCalculations.materialCost}</span>
                 </div>
 
                 <div className="breakdown-row">
-                  <span>Slicing &amp; Bed Calibration:</span>
+                  <span>Slicing &amp; Bed Calibration</span>
                   <span>
                     {priceCalculations.isSetupWaived ? (
-                      <strong style={{ color: '#10B981' }}>FREE (Waived on ₹450+)</strong>
+                      <strong style={{ color: '#10B981' }}>
+                        FREE (Waived on ₹{pricingConfig.setupWaiverThreshold ?? 450}+)
+                      </strong>
                     ) : (
                       `₹${priceCalculations.baseSetupFee}`
                     )}
@@ -1380,85 +2065,58 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                 </div>
 
                 <div className="breakdown-row">
-                  <span>Unit Base Price:</span>
+                  <span>Unit Base Price</span>
                   <span>₹{priceCalculations.unitPrice} / piece</span>
                 </div>
 
                 {priceCalculations.discountAmount > 0 && (
                   <div className="breakdown-row discount">
-                    <span>Bulk Quantity Savings ({priceCalculations.discountPercent}%):</span>
+                    <span>Bulk Quantity Savings ({priceCalculations.discountPercent}%)</span>
                     <span>-₹{priceCalculations.discountAmount}</span>
                   </div>
                 )}
 
-                {isRush && (
+                {isRush && pricingConfig.rushEnabled !== false && (
                   <div className="breakdown-row rush">
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       <Zap size={12} color="#F97316" />
-                      <span>24h Express Farm Priority:</span>
+                      <span>24h Express Farm Priority</span>
                     </span>
-                    <span>+₹149</span>
+                    <span>+₹{priceCalculations.rushFee}</span>
                   </div>
                 )}
 
                 <div className="breakdown-row timing">
-                  <span>Estimated Machine Run Time:</span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <Clock size={12} />
+                  <span>Estimated Machine Run Time</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <Clock size={12} color="#F97316" />
                     <span>{priceCalculations.printTimeText}</span>
                   </span>
                 </div>
               </div>
 
-              {/* Action Buttons */}
+              {/* Action Bar */}
               <div className="price-actions-group">
+                <div className="price-action-summary">
+                  <span className="summary-qty">{quantity} {quantity === 1 ? 'piece' : 'pieces'}</span>
+                  <span className="summary-unit">₹{priceCalculations.unitPrice} / pc</span>
+                </div>
                 <button
                   type="button"
                   className="btn btn-primary custom-3d-submit-btn"
-                  onClick={() => handleAddToCart(false)}
+                  onClick={handleAddToCart}
                   disabled={isUploadingCad}
                   style={{ opacity: isUploadingCad ? 0.75 : 1, cursor: isUploadingCad ? 'wait' : 'pointer' }}
                 >
                   {isUploadingCad ? (
                     <>
-                      <UploadCloud size={18} className="animate-pulse" />
-                      <span>Uploading 3D Model...</span>
+                      <UploadCloud size={14} className="animate-pulse" />
+                      <span>Uploading...</span>
                     </>
                   ) : (
                     <>
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                        <circle cx="9" cy="21" r="1" />
-                        <circle cx="20" cy="21" r="1" />
-                        <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-                      </svg>
-                      <span>Add to Cart (₹{priceCalculations.grandTotal.toLocaleString('en-IN')})</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  className="btn btn-accent custom-3d-instant-btn"
-                  onClick={() => handleAddToCart(true)}
-                  disabled={isUploadingCad}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: '8px',
-                    opacity: isUploadingCad ? 0.75 : 1,
-                    cursor: isUploadingCad ? 'wait' : 'pointer'
-                  }}
-                >
-                  {isUploadingCad ? (
-                    <>
-                      <UploadCloud size={18} className="animate-pulse" />
-                      <span>Saving 3D File...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap size={16} />
-                      <span>Instant 3D Checkout / Order Now</span>
+                      <ShoppingCart size={14} />
+                      <span>Add to Cart</span>
                     </>
                   )}
                 </button>
@@ -1467,22 +2125,16 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               {/* Quality & Trust Badges Strip */}
               <div className="trust-guarantee-strip">
                 <div className="trust-item">
-                  <span className="trust-icon" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <ShieldCheck size={15} color="#10B981" />
-                  </span>
+                  <ShieldCheck size={14} color="#10B981" />
                   <span>±0.05mm Precision</span>
                 </div>
                 <div className="trust-item">
-                  <span className="trust-icon" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <RotateCcw size={15} color="#3B82F6" />
-                  </span>
+                  <RotateCcw size={14} color="#3B82F6" />
                   <span>Free Reprint Guarantee</span>
                 </div>
                 <div className="trust-item">
-                  <span className="trust-icon" style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Lock size={15} color="#8B5CF6" />
-                  </span>
-                  <span>Strict NDA File Protection</span>
+                  <Lock size={14} color="#8B5CF6" />
+                  <span>NDA File Protection</span>
                 </div>
               </div>
             </div>
@@ -1503,9 +2155,11 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
           <button
             type="button"
             className="mobile-bar-btn"
-            onClick={() => handleAddToCart(false)}
+            onClick={handleAddToCart}
+            disabled={isUploadingCad}
           >
-            <span>Add to Cart</span>
+            <ShoppingCart size={15} />
+            <span>{isUploadingCad ? 'Saving...' : 'Add to Cart'}</span>
           </button>
         </div>
       </div>

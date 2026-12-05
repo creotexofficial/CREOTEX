@@ -7,7 +7,6 @@ import React, { useState, useEffect } from 'react';
 export const REAL_PRODUCT_IMAGE_URLS = {
   // 1. FASTENERS & HARDWARE
   "fasteners-m3-kit": "https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=600&auto=format&fit=crop&q=80",
-  "fasteners-brass-standoff": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
   "fasteners-m4-black": "https://images.unsplash.com/photo-1586864387967-d02ef85d93e8?w=600&auto=format&fit=crop&q=80",
   "fasteners-m5-washers": "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=600&auto=format&fit=crop&q=80",
 
@@ -24,20 +23,16 @@ export const REAL_PRODUCT_IMAGE_URLS = {
   "filament-asa": "/filaments/spool_asa_teal.jpg",
   "filament-tpu": "/filaments/spool_yellow_dragon.jpg",
   "filaments-tpu-orange": "/filaments/spool_petg_orange.jpg",
-  "nozzle-set": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
-  "filaments-steel-nozzles": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
 
   // 2B. READY-TO-SHIP 3D PRINT PRODUCTS
   "print-dragon-crystal": "/filaments/dragon_model_black.jpg",
   "print-headphone-stand": "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=600&auto=format&fit=crop&q=80",
   "print-voronoi-vase": "https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?w=600&auto=format&fit=crop&q=80",
   "print-cable-spine": "https://images.unsplash.com/photo-1588508065123-287b28e013da?w=600&auto=format&fit=crop&q=80",
-  "print-planetary-gearbox": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
   "print-lithophane-lamp": "https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?w=600&auto=format&fit=crop&q=80",
   "print-drone-canopy": "https://images.unsplash.com/photo-1527977966376-1c8408f9f108?w=600&auto=format&fit=crop&q=80",
   "print-cyber-gecko": "https://images.unsplash.com/photo-1563770660941-20978e870e26?w=600&auto=format&fit=crop&q=80",
   "print-fan-duct": "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&auto=format&fit=crop&q=80",
-  "print-bit-tower": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
   "print-ams-pods": "/filaments/refill_spool_pack.jpg",
   "print-hc-wall": "https://images.unsplash.com/photo-1586864387967-d02ef85d93e8?w=600&auto=format&fit=crop&q=80",
 
@@ -63,8 +58,6 @@ export const REAL_PRODUCT_IMAGE_URLS = {
   // 5. BEARINGS & LINEAR MOTION
   "bearing-608zz": "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=600&auto=format&fit=crop&q=80",
   "bearings-608zz": "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=600&auto=format&fit=crop&q=80",
-  "bearing-lm8uu": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
-  "bearings-lm8uu": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
   "motion-t8-screw": "https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=600&auto=format&fit=crop&q=80",
   "bearings-t8-leadscrew": "https://images.unsplash.com/photo-1504917599217-d4dc5ebe6122?w=600&auto=format&fit=crop&q=80",
   "bearing-kfl08": "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&auto=format&fit=crop&q=80",
@@ -83,8 +76,6 @@ export const REAL_PRODUCT_IMAGE_URLS = {
   "race-wheels-silicone": "https://images.unsplash.com/photo-1558981403-c5f9899a28bc?w=600&auto=format&fit=crop&q=80",
   "wheel-rubber-80": "https://images.unsplash.com/photo-1563770660941-20978e870e26?w=600&auto=format&fit=crop&q=80",
   "race-wheels-monster": "https://images.unsplash.com/photo-1563770660941-20978e870e26?w=600&auto=format&fit=crop&q=80",
-  "coupler-brass-hex": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
-  "race-hub-brass": "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=600&auto=format&fit=crop&q=80",
 
   // 8. SOCCER ROBOT CHASSIS & ACCESSORIES
   "chassis-soccer-omni": "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?w=600&auto=format&fit=crop&q=80",

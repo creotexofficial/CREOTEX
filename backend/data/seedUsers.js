@@ -20,6 +20,16 @@ export const seedUsers = [
     status: "Active"
   },
   {
+    name: "Kishan patel",
+    email: "kp885771@gmail.com",
+    password: "Kishan9914",
+    role: "super_admin",
+    tier: "Super Admin",
+    phone: "",
+    city: "",
+    status: "Active"
+  },
+  {
     name: "Aarav Sharma",
     email: "aarav.robo@iitb.ac.in",
     password: "maker123",

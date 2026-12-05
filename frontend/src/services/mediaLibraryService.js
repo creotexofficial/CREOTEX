@@ -1,81 +1,18 @@
 import { api } from './api';
 
-const DB_NAME = 'creotex_media_library_db';
-const DB_VERSION = 1;
-const STORE_NAME = 'assets';
-
-/**
- * Lightweight IndexedDB wrapper so uploaded/edited image binaries NEVER bloat localStorage
- * or slow down customer storefront loads.
- */
-const openMediaDb = () =>
-  new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB unavailable'));
-      return;
-    }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    req.onupgradeneeded = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
-      }
-    };
-    req.onsuccess = (e) => resolve(e.target.result);
-    req.onerror = (e) => reject(e.target.error || new Error('IndexedDB open failed'));
-  });
-
-const idbGetAll = async () => {
-  try {
-    const db = await openMediaDb();
-    return await new Promise((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readonly');
-      const store = tx.objectStore(STORE_NAME);
-      const req = store.getAll();
-      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
-      req.onerror = () => resolve([]);
-    });
-  } catch {
-    return [];
-  }
+const isRemoteAssetId = (id) => {
+  const s = String(id || '');
+  return Boolean(s && !s.startsWith('media-') && !s.startsWith('db-'));
 };
 
-const idbPutMany = async (items) => {
+// Clear any legacy local IndexedDB store so images are NEVER kept locally in the browser
+if (typeof indexedDB !== 'undefined') {
   try {
-    const db = await openMediaDb();
-    await new Promise((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      items.forEach((item) => {
-        if (item && item.id) store.put(item);
-      });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    });
+    indexedDB.deleteDatabase('creotex_media_library_db');
   } catch {
-    // ignore fallback errors
+    // ignore cleanup errors
   }
-};
-
-const idbDeleteByIdOrUrl = async (id, url) => {
-  try {
-    const all = await idbGetAll();
-    const db = await openMediaDb();
-    await new Promise((resolve) => {
-      const tx = db.transaction(STORE_NAME, 'readwrite');
-      const store = tx.objectStore(STORE_NAME);
-      all.forEach((item) => {
-        if ((id && item.id === id) || (url && item.url === url)) {
-          store.delete(item.id);
-        }
-      });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
-    });
-  } catch {
-    // ignore
-  }
-};
+}
 
 /**
  * Compress an image file cleanly using HTML5 canvas (max 960px dimension)
@@ -150,96 +87,117 @@ export const compressImageFile = (file, maxDim = 960, quality = 0.84) =>
     reader.readAsDataURL(file);
   });
 
+const mapServerAsset = (item) => ({
+  id: item._id || item.id,
+  name: item.name,
+  url: item.url,
+  width: item.width || 0,
+  height: item.height || 0,
+  sizeBytes: item.sizeBytes || (item.url ? item.url.length : 0),
+  mimeType: item.mimeType || 'image/jpeg',
+  source: item.source || 'Library',
+  createdAt: item.createdAt || new Date().toISOString()
+});
+
+let cachedAssets = null;
+let inFlightListPromise = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('creotex:clear-media-cache', () => {
+    cachedAssets = null;
+    inFlightListPromise = null;
+  });
+}
+
 export const mediaLibraryService = {
-  async list() {
-    const localAssets = await idbGetAll();
-    try {
-      const res = await api.media.getAll();
-      if (res?.success && Array.isArray(res.data)) {
-        const remote = res.data.map((item) => ({
-          id: item._id || item.id,
-          name: item.name,
-          url: item.url,
-          width: item.width || 0,
-          height: item.height || 0,
-          sizeBytes: item.sizeBytes || (item.url ? item.url.length : 0),
-          mimeType: item.mimeType || 'image/jpeg',
-          createdAt: item.createdAt || new Date().toISOString()
-        }));
-        const remoteUrls = new Set(remote.map((r) => r.url));
-        const localOnly = localAssets.filter((l) => !remoteUrls.has(l.url));
-        return [...remote, ...localOnly];
-      }
-    } catch {
-      // Fallback to IndexedDB when backend offline
-    }
-    return localAssets.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  getCached() {
+    return cachedAssets;
   },
 
-  async uploadBatch(items) {
-    const now = new Date().toISOString();
-    const localItems = items.map((item, idx) => ({
-      id: `media-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 7)}`,
-      name: item.name || `Image ${idx + 1}`,
-      url: item.url,
-      width: item.width || 0,
-      height: item.height || 0,
-      sizeBytes: item.sizeBytes || (item.url ? item.url.length : 0),
-      mimeType: item.mimeType || 'image/jpeg',
-      source: 'Library',
-      createdAt: now
-    }));
+  invalidateCache() {
+    cachedAssets = null;
+  },
 
-    try {
-      const res = await api.media.uploadBatch(items);
-      if (res?.success && Array.isArray(res.data)) {
-        const saved = res.data.map((d) => ({
-          id: d._id || d.id,
-          name: d.name,
-          url: d.url,
-          width: d.width || 0,
-          height: d.height || 0,
-          sizeBytes: d.sizeBytes || 0,
-          mimeType: d.mimeType || 'image/jpeg',
-          source: d.source || 'Library',
-          createdAt: d.createdAt || now
-        }));
-        await idbPutMany(saved);
-        return saved;
-      }
-    } catch {
-      // Save locally in IndexedDB so it works in hybrid offline mode too
+  // Fetch from MongoDB once per session and cache in memory across admin tab switches
+  async list({ forceRefresh = false } = {}) {
+    if (!forceRefresh && cachedAssets !== null) {
+      return cachedAssets;
     }
-    await idbPutMany(localItems);
-    return localItems;
+    if (!forceRefresh && inFlightListPromise) {
+      return inFlightListPromise;
+    }
+    inFlightListPromise = (async () => {
+      const res = await api.media.getAll();
+      if (!res?.success || !Array.isArray(res.data)) {
+        throw new Error(res?.message || 'Failed to load images from MongoDB.');
+      }
+      const mapped = res.data.map(mapServerAsset);
+      cachedAssets = mapped;
+      return mapped;
+    })();
+    try {
+      return await inFlightListPromise;
+    } finally {
+      inFlightListPromise = null;
+    }
+  },
+
+  // Upload strictly to MongoDB in small chunks of 3 (throws on failure, never saves locally only)
+  async uploadBatch(items) {
+    if (!Array.isArray(items) || items.length === 0) return [];
+    const savedAll = [];
+    for (let i = 0; i < items.length; i += 3) {
+      const chunk = items.slice(i, i + 3);
+      const res = await api.media.uploadBatch(chunk);
+      if (!res?.success || !Array.isArray(res.data)) {
+        throw new Error(res?.message || 'MongoDB image upload failed.');
+      }
+      savedAll.push(...res.data.map(mapServerAsset));
+    }
+    if (cachedAssets !== null && savedAll.length > 0) {
+      const existingKeys = new Set(cachedAssets.map((a) => a.id || a.url));
+      const fresh = savedAll.filter((a) => !existingKeys.has(a.id || a.url));
+      cachedAssets = [...fresh, ...cachedAssets];
+    }
+    return savedAll;
+  },
+
+  // Register any admin-uploaded image (Hero, Filament, Product, Library) in the unified MediaAsset DB
+  async saveSingleToDatabase(item) {
+    if (!item?.url) return null;
+    const saved = await this.uploadBatch([item]);
+    return saved[0] || null;
   },
 
   async updateAsset(id, oldUrl, patch) {
-    const existing = await idbGetAll();
-    const target = existing.find((a) => (id && a.id === id) || (oldUrl && a.url === oldUrl));
-    if (target) {
-      await idbPutMany([{ ...target, ...patch, id: target.id }]);
+    if (!isRemoteAssetId(id)) {
+      throw new Error('Missing database asset ID.');
     }
-    if (id && !String(id).startsWith('media-') && !String(id).startsWith('db-')) {
-      try {
-        await api.media.update(id, patch);
-      } catch {
-        // ignore if offline
-      }
+    const res = await api.media.update(id, patch);
+    if (!res?.success) {
+      throw new Error(res?.message || 'Failed to update image in MongoDB.');
     }
+    const updated = res.data ? mapServerAsset(res.data) : null;
+    if (cachedAssets !== null && updated) {
+      cachedAssets = cachedAssets.map((a) =>
+        a.id === id || (oldUrl && a.url === oldUrl) ? updated : a
+      );
+    }
+    return updated;
   },
 
   async deleteAsset(id, url) {
-    await idbDeleteByIdOrUrl(id, url);
-    try {
-      if (id && !String(id).startsWith('media-') && !String(id).startsWith('db-')) {
-        await api.media.delete(id);
-      } else if (url) {
-        await api.media.deleteByUrl(url);
-      }
-    } catch {
-      // ignore if offline
+    if (isRemoteAssetId(id)) {
+      await api.media.delete(id);
+    } else if (url) {
+      await api.media.deleteByUrl(url);
+    }
+    if (cachedAssets !== null) {
+      cachedAssets = cachedAssets.filter((a) => {
+        if (isRemoteAssetId(id) && a.id === id) return false;
+        if (url && a.url === url) return false;
+        return true;
+      });
     }
   }
 };
-

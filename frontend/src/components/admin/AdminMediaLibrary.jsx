@@ -22,6 +22,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { resolveImageUrl } from '../../data/productImages';
 import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 
 const STUDIO_FILAMENT_FILES = [
   { src: '/filaments/spool_petg_orange.jpg', label: 'PETG Orange Spool' },
@@ -70,6 +71,7 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
   const [cropBox, setCropBox] = useState({ x: 8, y: 8, w: 84, h: 84 }); // percentages 0-100
   const [cutMode, setCutMode] = useState('crop'); // 'crop' | 'cut-inner'
   const [cutBox, setCutBox] = useState({ x: 30, y: 30, w: 40, h: 40 }); // inner cutout %
+  const { requestGuardedAction } = useAdminUnsaved();
   const [editName, setEditName] = useState(imageItem?.label || 'Edited Image');
   const [isSaving, setIsSaving] = useState(false);
 
@@ -287,6 +289,7 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
         await onSaveCopy(imageItem, { ...result, name: `${editName} (Edited)` });
       }
       onClose();
+      return true;
     } catch (err) {
       showToast(
         err.message?.includes('Tainted') || err.name === 'SecurityError'
@@ -294,10 +297,29 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
           : 'Could not export edited image.',
         'error'
       );
+      return false;
     } finally {
       setIsSaving(false);
     }
   };
+
+  const isMediaEditDirty = Boolean(
+    zoom !== 1 ||
+    pan.x !== 0 ||
+    pan.y !== 0 ||
+    rotateDeg !== 0 ||
+    flipX ||
+    aspectId !== '1:1' ||
+    cutMode !== 'crop' ||
+    editName !== (imageItem?.label || 'Edited Image')
+  );
+
+  useAdminUnsavedGuard('media-editor-modal', {
+    isDirty: isMediaEditDirty,
+    title: 'Image Canvas Editor',
+    onSave: () => handleSave('replace'),
+    onDiscard: () => onClose?.()
+  });
 
   const resetTransforms = () => {
     setZoom(1);
@@ -311,14 +333,14 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
   };
 
   return (
-    <div className="admin-modal-overlay" onClick={onClose}>
+    <div className="admin-modal-overlay" onClick={() => requestGuardedAction(onClose, 'media-editor-modal')}>
       <div className="admin-modal-box" style={{ maxWidth: '820px' }} onClick={(e) => e.stopPropagation()}>
         <div className="admin-modal-header">
           <h3 className="admin-modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <Crop size={18} style={{ color: 'var(--primary)' }} />
             <span>Image Editor — Crop, Zoom &amp; Cut</span>
           </h3>
-          <button type="button" className="btn-table-icon" onClick={onClose} aria-label="Close">
+          <button type="button" className="btn-table-icon" onClick={() => requestGuardedAction(onClose, 'media-editor-modal')} aria-label="Close">
             <X size={16} />
           </button>
         </div>
@@ -555,7 +577,7 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
         </div>
 
         <div className="admin-modal-footer" style={{ flexWrap: 'wrap', gap: '8px' }}>
-          <button type="button" onClick={onClose} className="admin-action-pill-btn">
+          <button type="button" onClick={() => requestGuardedAction(onClose, 'media-editor-modal')} className="admin-action-pill-btn">
             Cancel
           </button>
           <button
@@ -596,8 +618,8 @@ export const AdminMediaLibrary = () => {
   } = useCart();
 
   const fileInputRef = useRef(null);
-  const [libraryAssets, setLibraryAssets] = useState([]);
-  const [isLoadingAssets, setIsLoadingAssets] = useState(true);
+  const [libraryAssets, setLibraryAssets] = useState(() => mediaLibraryService.getCached() || []);
+  const [isLoadingAssets, setIsLoadingAssets] = useState(() => mediaLibraryService.getCached() === null);
   const [uploadProgress, setUploadProgress] = useState(null); // { done, total }
   const [isDragging, setIsDragging] = useState(false);
 
@@ -607,19 +629,32 @@ export const AdminMediaLibrary = () => {
   const [selectedSrcs, setSelectedSrcs] = useState([]);
   const [editingItem, setEditingItem] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null); // { mode: 'single' | 'bulk', item?, step: 1 | 2, isDeleting?: boolean }
+  const [syncNotice, setSyncNotice] = useState(null); // { type: 'success' | 'warning' | 'error', text: string }
 
-  const loadLibrary = useCallback(async () => {
+  const loadLibrary = useCallback(async (forceRefresh = false) => {
+    const cached = mediaLibraryService.getCached();
+    if (!forceRefresh && cached !== null) {
+      setLibraryAssets(cached);
+      setIsLoadingAssets(false);
+      return;
+    }
     setIsLoadingAssets(true);
     try {
-      const items = await mediaLibraryService.list();
+      const items = await mediaLibraryService.list({ forceRefresh });
       setLibraryAssets(items);
+    } catch (err) {
+      if (cached === null) setLibraryAssets([]);
+      setSyncNotice({
+        type: 'error',
+        text: `Could not load images from MongoDB: ${err?.message || 'Please check login/server connection.'}`
+      });
     } finally {
       setIsLoadingAssets(false);
     }
   }, []);
 
   useEffect(() => {
-    loadLibrary();
+    loadLibrary(false);
   }, [loadLibrary]);
 
   // Build deduplicated catalog of ALL images across Database + Website
@@ -652,7 +687,7 @@ export const AdminMediaLibrary = () => {
       });
     };
 
-    // 1. Uploaded Media Library Assets
+    // 1. Uploaded Media Library Assets (strictly from MongoDB MediaAsset)
     (libraryAssets || []).forEach((item) => {
       addEntry(item.url, item.name || 'Uploaded Photo', 'Library', {
         id: item.id,
@@ -715,11 +750,11 @@ export const AdminMediaLibrary = () => {
 
   const displayedImages = filteredImages.slice(0, visibleLimit);
 
-  // Batch upload handler (supports 10, 20, 30+ images smoothly in chunks of 3)
+  // Batch upload handler (uploads directly to MongoDB only — zero local browser storage)
   const processMultiUpload = async (fileList) => {
     const files = Array.from(fileList || []).filter((f) => f.type?.startsWith('image/'));
     if (files.length === 0) {
-      showToast('Please choose valid image files (JPG, PNG, WEBP).', 'error');
+      setSyncNotice({ type: 'error', text: 'Please choose valid image files (JPG, PNG, WEBP).' });
       return;
     }
 
@@ -736,9 +771,21 @@ export const AdminMediaLibrary = () => {
     }
 
     if (compressedBatch.length > 0) {
-      const saved = await mediaLibraryService.uploadBatch(compressedBatch);
-      setLibraryAssets((prev) => [...saved, ...prev]);
-      showToast(`${saved.length} images uploaded to library!`, 'success');
+      try {
+        const saved = await mediaLibraryService.uploadBatch(compressedBatch);
+        const cached = mediaLibraryService.getCached();
+        setLibraryAssets(cached !== null ? cached : await mediaLibraryService.list());
+        setSyncNotice({
+          type: 'success',
+          text: `${saved.length} image(s) saved directly to MongoDB! Visible on both localhost and live website.`
+        });
+        showToast(`${saved.length} images saved to MongoDB!`, 'success');
+      } catch (err) {
+        setSyncNotice({
+          type: 'error',
+          text: `Database upload failed (${err?.message || 'please re-login as Super Admin'}). Image was NOT saved locally.`
+        });
+      }
     }
     setUploadProgress(null);
   };
@@ -786,25 +833,34 @@ export const AdminMediaLibrary = () => {
     setSelectedSrcs((prev) => (prev.includes(src) ? prev.filter((s) => s !== src) : [...prev, src]));
   };
 
-  // Save edited image (replace across site OR save as new copy)
+  // Save edited image to MongoDB (replace across site OR save as new copy)
   const handleSaveReplace = async (oldItem, edited) => {
-    replaceImageAcrossSite(oldItem.src, edited.url);
-    if (oldItem.id) {
-      await mediaLibraryService.updateAsset(oldItem.id, oldItem.src, edited);
-      setLibraryAssets((prev) =>
-        prev.map((a) => (a.id === oldItem.id ? { ...a, ...edited } : a))
-      );
-    } else {
-      const created = await mediaLibraryService.uploadBatch([edited]);
-      setLibraryAssets((prev) => [...created, ...prev]);
+    try {
+      replaceImageAcrossSite(oldItem.src, edited.url);
+      if (oldItem.id) {
+        await mediaLibraryService.updateAsset(oldItem.id, oldItem.src, edited);
+      } else {
+        await mediaLibraryService.uploadBatch([edited]);
+      }
+      const cached = mediaLibraryService.getCached();
+      setLibraryAssets(cached !== null ? cached : await mediaLibraryService.list());
+      setSyncNotice({ type: 'success', text: 'Edited image saved to MongoDB & updated across website!' });
+      showToast('Edited image saved & updated across website!', 'success');
+    } catch (err) {
+      setSyncNotice({ type: 'error', text: `Failed to save edit to MongoDB: ${err?.message || 'server error'}` });
     }
-    showToast('Edited image saved & updated across website!', 'success');
   };
 
   const handleSaveCopy = async (_oldItem, edited) => {
-    const created = await mediaLibraryService.uploadBatch([edited]);
-    setLibraryAssets((prev) => [...created, ...prev]);
-    showToast('Saved new edited copy to Image Library!', 'success');
+    try {
+      await mediaLibraryService.uploadBatch([edited]);
+      const cached = mediaLibraryService.getCached();
+      setLibraryAssets(cached !== null ? cached : await mediaLibraryService.list());
+      setSyncNotice({ type: 'success', text: 'Saved new edited copy directly to MongoDB!' });
+      showToast('Saved new edited copy to Image Library!', 'success');
+    } catch (err) {
+      setSyncNotice({ type: 'error', text: `Failed to save copy to MongoDB: ${err?.message || 'server error'}` });
+    }
   };
 
   const copyImageUrl = async (url) => {
@@ -858,6 +914,29 @@ export const AdminMediaLibrary = () => {
         </div>
 
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            onClick={() => loadLibrary(true)}
+            disabled={isLoadingAssets}
+            title="Sync latest images from MongoDB"
+            style={{
+              background: 'var(--bg-surface)',
+              color: 'var(--text-primary)',
+              border: '1px solid var(--border-color)',
+              borderRadius: '8px',
+              padding: '8px 12px',
+              fontSize: '12.5px',
+              fontWeight: '700',
+              cursor: isLoadingAssets ? 'wait' : 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px'
+            }}
+          >
+            <RefreshCw size={14} className={isLoadingAssets ? 'animate-spin' : ''} />
+            <span>Sync</span>
+          </button>
+
           {selectedSrcs.length > 0 && (
             <button
               type="button"
@@ -904,6 +983,51 @@ export const AdminMediaLibrary = () => {
           </button>
         </div>
       </div>
+
+      {/* Sync / Upload Status Banner */}
+      {syncNotice && (
+        <div
+          style={{
+            marginBottom: '14px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            fontSize: '12.5px',
+            fontWeight: '600',
+            background:
+              syncNotice.type === 'success'
+                ? 'rgba(16, 185, 129, 0.12)'
+                : syncNotice.type === 'warning'
+                ? 'rgba(245, 158, 11, 0.14)'
+                : 'rgba(239, 68, 68, 0.12)',
+            border:
+              syncNotice.type === 'success'
+                ? '1px solid rgba(16, 185, 129, 0.4)'
+                : syncNotice.type === 'warning'
+                ? '1px solid rgba(245, 158, 11, 0.45)'
+                : '1px solid rgba(239, 68, 68, 0.45)',
+            color:
+              syncNotice.type === 'success'
+                ? '#10B981'
+                : syncNotice.type === 'warning'
+                ? '#F59E0B'
+                : '#EF4444'
+          }}
+        >
+          <span>{syncNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => setSyncNotice(null)}
+            style={{ background: 'none', border: 'none', color: 'inherit', cursor: 'pointer', padding: '2px' }}
+            aria-label="Dismiss notice"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Multi-Image Dropzone */}
       <input
@@ -962,7 +1086,7 @@ export const AdminMediaLibrary = () => {
                 Drag &amp; drop 10, 20 or more images here, or click to select multiple files
               </div>
               <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)' }}>
-                Auto-compressed for fast website speed · Stored safely in MongoDB / IndexedDB without slowing down storefront
+                Auto-compressed &amp; stored strictly in MongoDB (one shared image database for local &amp; live website — zero browser storage)
               </div>
             </div>
           </div>
@@ -1145,6 +1269,21 @@ export const AdminMediaLibrary = () => {
                           {tag}
                         </span>
                       ))}
+                      {item.usages.includes('Library') && (
+                        <span
+                          style={{
+                            fontSize: '10px',
+                            fontWeight: '700',
+                            padding: '2px 6px',
+                            borderRadius: '4px',
+                            background: 'rgba(16, 185, 129, 0.14)',
+                            color: '#10B981',
+                            border: '1px solid rgba(16, 185, 129, 0.4)'
+                          }}
+                        >
+                          MongoDB
+                        </span>
+                      )}
                     </div>
 
                     <div style={{ display: 'flex', gap: '6px', marginTop: 'auto', paddingTop: '6px', borderTop: '1px solid var(--border-color)' }}>

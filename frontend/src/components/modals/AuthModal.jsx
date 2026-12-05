@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X } from 'lucide-react';
+import { X, CheckCircle2 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
 export const AuthModal = () => {
@@ -10,14 +10,12 @@ export const AuthModal = () => {
     currentUser,
     login,
     signup,
-    logout,
-    updateProfile,
     theme
   } = useCart();
 
   const isDark = theme === 'dark';
 
-  const [activeTab, setActiveTab] = useState('signup'); // 'login' | 'signup' | 'profile'
+  const [activeTab, setActiveTab] = useState('signup'); // 'login' | 'signup'
   const [showPassword, setShowPassword] = useState(false);
   const [isShaking, setIsShaking] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -30,20 +28,12 @@ export const AuthModal = () => {
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
 
-  // Profile edit state
-  const [profileData, setProfileData] = useState({
-    name: '',
-    phone: '',
-    city: '',
-    tier: 'Maker Pro'
-  });
-
   const canvasRef = useRef(null);
   const mousePos = useRef({ x: -1000, y: -1000 });
 
   // Neural Particle Canvas Web in Auth Backdrop
   useEffect(() => {
-    if (!isAuthModalOpen) return;
+    if (!isAuthModalOpen || currentUser) return;
 
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -129,25 +119,17 @@ export const AuthModal = () => {
       window.removeEventListener('mousemove', handleMouseMove);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [isAuthModalOpen, isDark]);
+  }, [isAuthModalOpen, isDark, currentUser]);
 
   useEffect(() => {
-    if (currentUser) {
-      setActiveTab('profile');
-      setProfileData({
-        name: currentUser.name || '',
-        phone: currentUser.phone || '',
-        city: currentUser.city || '',
-        tier: currentUser.tier || 'Maker Pro'
-      });
-    } else {
-      setActiveTab(authModalMode === 'login' ? 'login' : 'signup');
+    if (!currentUser) {
+      setActiveTab(authModalMode === 'signup' ? 'signup' : 'login');
       setErrorMessage('');
       setSuccessMessage('');
     }
   }, [currentUser, authModalMode, isAuthModalOpen]);
 
-  if (!isAuthModalOpen) return null;
+  if (!isAuthModalOpen || currentUser) return null;
 
   const triggerShake = () => {
     setIsShaking(true);
@@ -196,7 +178,14 @@ export const AuthModal = () => {
         tier: 'Maker Pro'
       });
       setIsLoading(false);
-      if (!res?.success) {
+      if (res?.success) {
+        setFullName('');
+        setPhone('');
+        setPassword('');
+        setShowPassword(false);
+        setActiveTab('login');
+        setSuccessMessage(res.message || 'Account created successfully! Please login with your email and password.');
+      } else {
         setErrorMessage(res?.message || 'Registration failed.');
         triggerShake();
       }
@@ -205,13 +194,6 @@ export const AuthModal = () => {
       setErrorMessage(err.message || 'Registration failed.');
       triggerShake();
     }
-  };
-
-  const handleProfileSave = (e) => {
-    e.preventDefault();
-    updateProfile(profileData);
-    setSuccessMessage('Profile details saved successfully!');
-    setTimeout(() => setSuccessMessage(''), 3000);
   };
 
   return (
@@ -462,7 +444,7 @@ export const AuthModal = () => {
               </button>
               <button
                 type="button"
-                onClick={() => { setActiveTab('signup'); setErrorMessage(''); }}
+                onClick={() => { setActiveTab('signup'); setErrorMessage(''); setSuccessMessage(''); }}
                 style={{
                   flex: 1,
                   padding: '11px 16px',
@@ -479,6 +461,26 @@ export const AuthModal = () => {
                 Signup
               </button>
             </div>
+
+            {/* Success Message after Signup */}
+            {successMessage && (
+              <div style={{
+                background: isDark ? 'rgba(34, 197, 94, 0.14)' : '#F0FDF4',
+                border: '1px solid rgba(34, 197, 94, 0.45)',
+                color: isDark ? '#86EFAC' : '#16A34A',
+                padding: '11px 14px',
+                borderRadius: '12px',
+                fontSize: '0.84rem',
+                fontWeight: '600',
+                marginBottom: '18px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px'
+              }}>
+                <CheckCircle2 size={18} style={{ flexShrink: 0 }} />
+                <span>{successMessage}</span>
+              </div>
+            )}
 
             {/* Error Message if any */}
             {errorMessage && (
@@ -1034,152 +1036,6 @@ export const AuthModal = () => {
                 </div>
               </form>
             )}
-          </div>
-        )}
-
-        {/* 2. PROFILE VIEW (WHEN LOGGED IN) */}
-        {currentUser && (
-          <div>
-            {/* Top User Header */}
-            <div style={{ textAlign: 'center', marginBottom: '22px' }}>
-              <div style={{
-                width: '68px',
-                height: '68px',
-                borderRadius: '50%',
-                background: 'linear-gradient(135deg, #6366F1, #8B5CF6)',
-                color: '#FFFFFF',
-                fontSize: '1.45rem',
-                fontWeight: '800',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                margin: '0 auto 12px',
-                boxShadow: '0 0 24px rgba(99, 102, 241, 0.45)'
-              }}>
-                {currentUser.name ? currentUser.name.substring(0, 2).toUpperCase() : 'U'}
-              </div>
-              <h3 style={{ margin: '0 0 4px', fontSize: '1.35rem', fontWeight: '800', color: isDark ? '#FFFFFF' : '#18181B' }}>
-                {currentUser.name}
-              </h3>
-              <p style={{ margin: '0 0 8px', fontSize: '0.88rem', color: isDark ? '#A1A1AA' : '#71717A' }}>
-                {currentUser.email}
-              </p>
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                background: isDark ? 'rgba(249, 115, 22, 0.12)' : '#FFF7ED',
-                border: '1px solid rgba(249, 115, 22, 0.3)',
-                padding: '4px 12px',
-                borderRadius: '20px',
-                fontSize: '0.78rem',
-                fontWeight: '700',
-                color: '#F97316'
-              }}>
-                ⭐ {currentUser.tier || 'Maker Pro'}
-              </div>
-            </div>
-
-            {/* Success Message if any */}
-            {successMessage && (
-              <div style={{
-                background: isDark ? 'rgba(34, 197, 94, 0.14)' : '#F0FDF4',
-                border: '1px solid rgba(34, 197, 94, 0.4)',
-                color: isDark ? '#86EFAC' : '#16A34A',
-                padding: '10px 14px',
-                borderRadius: '10px',
-                fontSize: '0.82rem',
-                marginBottom: '16px',
-                textAlign: 'center'
-              }}>
-                {successMessage}
-              </div>
-            )}
-
-            {/* Profile Edit Form */}
-            <form onSubmit={handleProfileSave}>
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '600', color: isDark ? '#D4D4D8' : '#374151', marginBottom: '6px' }}>
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  value={profileData.name}
-                  onChange={e => setProfileData({ ...profileData, name: e.target.value })}
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    background: isDark ? 'rgba(10, 10, 14, 0.85)' : '#F4F4F5',
-                    border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
-                    borderRadius: '12px',
-                    color: isDark ? '#FFFFFF' : '#18181B',
-                    fontSize: '0.92rem',
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
-                />
-              </div>
-
-              <div style={{ marginBottom: '22px' }}>
-                <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '600', color: isDark ? '#D4D4D8' : '#374151', marginBottom: '6px' }}>
-                  Phone Number
-                </label>
-                <input
-                  type="text"
-                  value={profileData.phone}
-                  onChange={e => setProfileData({ ...profileData, phone: e.target.value })}
-                  style={{
-                    width: '100%',
-                    padding: '12px 14px',
-                    background: isDark ? 'rgba(10, 10, 14, 0.85)' : '#F4F4F5',
-                    border: isDark ? '1px solid rgba(255, 255, 255, 0.12)' : '1px solid #D4D4D8',
-                    borderRadius: '12px',
-                    color: isDark ? '#FFFFFF' : '#18181B',
-                    fontSize: '0.92rem',
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
-                />
-              </div>
-
-              <div style={{ display: 'flex', gap: '12px', marginTop: '18px' }}>
-                <button
-                  type="submit"
-                  style={{
-                    flex: 1,
-                    padding: '13px',
-                    border: 'none',
-                    borderRadius: '12px',
-                    color: '#FFFFFF',
-                    fontSize: '0.94rem',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
-                    boxShadow: '0 4px 14px rgba(249, 115, 22, 0.35)'
-                  }}
-                >
-                  Save Profile
-                </button>
-
-                <button
-                  type="button"
-                  style={{
-                    background: isDark ? 'rgba(239, 68, 68, 0.12)' : '#FEF2F2',
-                    border: '1px solid rgba(239, 68, 68, 0.4)',
-                    color: '#EF4444',
-                    padding: '13px 20px',
-                    borderRadius: '12px',
-                    fontSize: '0.94rem',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s'
-                  }}
-                  onClick={logout}
-                >
-                  Sign Out
-                </button>
-              </div>
-            </form>
           </div>
         )}
       </div>

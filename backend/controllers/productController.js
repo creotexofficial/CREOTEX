@@ -88,6 +88,7 @@ export const getProducts = asyncHandler(async (req, res) => {
     id: p.customId || (p._id ? p._id.toString() : '')
   }));
 
+  res.set('Cache-Control', 'public, max-age=0, must-revalidate');
   res.json({
     success: true,
     count: products.length,
