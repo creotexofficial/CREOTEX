@@ -1,3 +1,4 @@
+import bcrypt from 'bcryptjs';
 import asyncHandler from '../utils/asyncHandler.js';
 import generateToken from '../utils/generateToken.js';
 import User from '../models/User.js';
@@ -65,8 +66,10 @@ export const loginUser = asyncHandler(async (req, res) => {
     throw new Error('Please provide email and password');
   }
 
-  // Find user including password, loginAttempts, and lockUntil
-  const user = await User.findOne({ email: email.toLowerCase() }).select('+password +loginAttempts +lockUntil');
+  // Find user including password, loginAttempts, and lockUntil (lean for fast auth)
+  const user = await User.findOne({ email: email.toLowerCase() })
+    .select('+password +loginAttempts +lockUntil')
+    .lean();
 
   if (!user) {
     res.status(401);
@@ -76,8 +79,8 @@ export const loginUser = asyncHandler(async (req, res) => {
   const isAdmin = user.role === 'super_admin' || user.role === 'admin';
 
   // 1. Check Admin Panel Lockout (Applies strictly to Admin accounts only)
-  if (isAdmin && user.lockUntil && user.lockUntil > Date.now()) {
-    const remainingMins = Math.ceil((user.lockUntil.getTime() - Date.now()) / (60 * 1000));
+  if (isAdmin && user.lockUntil && new Date(user.lockUntil).getTime() > Date.now()) {
+    const remainingMins = Math.ceil((new Date(user.lockUntil).getTime() - Date.now()) / (60 * 1000));
     res.status(429);
     throw new Error(`Admin Panel Lockout: Access is locked due to 10 consecutive failed attempts. Please retry in ${remainingMins} minute(s).`);
   }
@@ -87,21 +90,24 @@ export const loginUser = asyncHandler(async (req, res) => {
     throw new Error('Account has been suspended. Please contact Creotex Support.');
   }
 
-  const isMatch = await user.matchPassword(password);
+  const isMatch = await bcrypt.compare(password, user.password);
 
   if (!isMatch) {
     // If it's an admin account, enforce 10-attempt 1-hour lockout
     if (isAdmin) {
       const attempts = (user.loginAttempts || 0) + 1;
       if (attempts >= 10) {
-        user.lockUntil = new Date(Date.now() + 60 * 60 * 1000); // 1 hour lockout
-        user.loginAttempts = 0;
-        await user.save({ validateBeforeSave: false });
+        await User.updateOne(
+          { _id: user._id },
+          { $set: { lockUntil: new Date(Date.now() + 60 * 60 * 1000), loginAttempts: 0 } }
+        );
         res.status(429);
         throw new Error('Admin Panel Lockout: 10 failed login attempts reached. Admin panel access is locked for 1 hour.');
       } else {
-        user.loginAttempts = attempts;
-        await user.save({ validateBeforeSave: false });
+        await User.updateOne(
+          { _id: user._id },
+          { $set: { loginAttempts: attempts } }
+        );
         const remaining = 10 - attempts;
         res.status(401);
         throw new Error(`Invalid admin credentials. (${remaining} attempts remaining before 1-hour admin panel lockout)`);
@@ -113,13 +119,12 @@ export const loginUser = asyncHandler(async (req, res) => {
     throw new Error('Invalid email address or password');
   }
 
-  // Login successful: reset admin attempts if admin
-  if (isAdmin) {
-    user.loginAttempts = 0;
-    user.lockUntil = null;
-  }
-  user.lastLogin = Date.now();
-  await user.save({ validateBeforeSave: false });
+  // Login successful: update lastLogin & reset admin attempts with fast atomic updateOne
+  const now = new Date();
+  const loginUpdate = isAdmin
+    ? { loginAttempts: 0, lockUntil: null, lastLogin: now }
+    : { lastLogin: now };
+  await User.updateOne({ _id: user._id }, { $set: loginUpdate });
 
   res.json({
     success: true,
@@ -134,7 +139,7 @@ export const loginUser = asyncHandler(async (req, res) => {
       phone: user.phone,
       city: user.city,
       status: user.status,
-      lastLogin: user.lastLogin,
+      lastLogin: now,
       token: generateToken(user._id, user.role)
     }
   });

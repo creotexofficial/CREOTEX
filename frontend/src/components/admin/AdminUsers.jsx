@@ -26,7 +26,7 @@ export const AdminUsers = () => {
     showToast
   } = useCart();
 
-  const { requestGuardedAction } = useAdminUnsaved();
+  const { requestGuardedAction, requestTwoStepDelete } = useAdminUnsaved();
   const [search, setSearch] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [copiedKey, setCopiedKey] = useState(null);
@@ -423,11 +423,16 @@ export const AdminUsers = () => {
                         {!isCurrentUser && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (window.confirm(`Delete user ${user.email}?`)) {
-                                deleteUser(user.id);
-                              }
-                            }}
+                            onClick={() =>
+                              requestTwoStepDelete({
+                                title: 'Delete User Account',
+                                itemName: user.email,
+                                description: `You are about to permanently remove user "${user.email}".`,
+                                warningText: 'This account will immediately lose access to the store and admin portal.',
+                                confirmLabel: 'Confirm Delete User',
+                                onConfirm: () => deleteUser(user.id)
+                              })
+                            }
                             title="Delete user"
                             style={{
                               background: 'rgba(239, 68, 68, 0.1)',

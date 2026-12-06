@@ -19,7 +19,8 @@ export const CartDrawer = () => {
     removeCoupon,
     updateQuantity,
     removeItem,
-    openCheckoutModal
+    openCheckoutModal,
+    currentUser
   } = useCart();
 
   const [couponCode, setCouponCode] = useState('');
@@ -268,12 +269,28 @@ export const CartDrawer = () => {
             </div>
           </div>
 
+          {!currentUser && (
+            <div style={{
+              fontSize: '0.76rem',
+              fontWeight: 600,
+              color: '#F59E0B',
+              background: 'rgba(245, 158, 11, 0.1)',
+              border: '1px solid rgba(245, 158, 11, 0.3)',
+              borderRadius: '8px',
+              padding: '7px 10px',
+              marginBottom: '10px',
+              textAlign: 'center'
+            }}>
+              Login is required before placing an order.
+            </div>
+          )}
+
           <button
             className="btn btn-primary btn-block btn-lg"
             id="btn-checkout-drawer"
             onClick={openCheckoutModal}
           >
-            <span>Proceed to Secure Checkout →</span>
+            <span>{currentUser ? 'Proceed to Secure Checkout →' : 'Login to Checkout →'}</span>
           </button>
         </div>
       </div>

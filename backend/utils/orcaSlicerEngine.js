@@ -492,6 +492,8 @@ export function computeHybridOrcaEstimate(geometry, params = {}) {
   ) || 'Gyroid';
   const pattern = PROFILES.infillPatterns[patternKey];
   const support = PROFILES.supportModes[params.supportMode] || PROFILES.supportModes.none;
+  const autoOrientRaw = String(params.autoOrient ?? 'true').trim().toLowerCase();
+  const autoOrient = params.autoOrient !== false && autoOrientRaw !== 'false' && autoOrientRaw !== '0' && autoOrientRaw !== 'off';
 
   // Use true mesh volume if parsed, else approximate 42% fill factor inside bounding box
   const rawVolumeCm3 = geometry?.volumeCm3 > 0
@@ -506,7 +508,9 @@ export function computeHybridOrcaEstimate(geometry, params = {}) {
   const effectiveFillRatio = Math.min(1.0, shellFraction + infillFraction);
 
   const partWeightGrams = Math.max(5, rawVolumeCm3 * effectiveFillRatio * material.density);
-  const supportWeightGrams = partWeightGrams * support.weightOverhead;
+  // Disabling Auto-Orientation preserves uploaded overhang posture, requiring slightly higher support allowance when supports are enabled
+  const orientSupportFactor = autoOrient ? 1.0 : 1.15;
+  const supportWeightGrams = partWeightGrams * support.weightOverhead * orientSupportFactor;
   const totalWeightGrams = Math.max(6, Math.round((partWeightGrams + supportWeightGrams) * 10) / 10);
 
   // Print time calibrated to modern Bambu X1-C / Voron print farm throughput
@@ -536,6 +540,7 @@ export function computeHybridOrcaEstimate(geometry, params = {}) {
       infillPercent: infillPct,
       infillPattern: pattern.orcaKey,
       supportType: support.orcaType,
+      autoOrient,
     },
   };
 }
@@ -551,14 +556,74 @@ async function tryHeadlessOrcaCli(filePath, params) {
   activeCliJobs++;
 
   try {
-    await new Promise((resolve, reject) => {
-      execFile(
-        binPath,
-        ['--slice', '0', '--outputdir', outDir, filePath],
-        { timeout: CLI_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
-        (err) => (err ? reject(err) : resolve())
-      );
-    });
+    const layerKey = String(params.layerHeight || '0.20');
+    const processPreset = PROFILES.processPresets[layerKey] || PROFILES.processPresets['0.20'];
+    const rawInfill = Number(params.infillPercent);
+    const infillPct = Math.max(0, Math.min(100, Number.isFinite(rawInfill) ? rawInfill : 30));
+    const wallLoops = Math.max(1, Math.min(8, Number(params.wallLoops) || 3));
+    const patternKey = Object.keys(PROFILES.infillPatterns).find((k) =>
+      String(params.infillPattern || 'Gyroid').toLowerCase().startsWith(k.toLowerCase())
+    ) || 'Gyroid';
+    const pattern = PROFILES.infillPatterns[patternKey];
+    const support = PROFILES.supportModes[params.supportMode] || PROFILES.supportModes.none;
+    const autoOrientRaw = String(params.autoOrient ?? 'true').trim().toLowerCase();
+    const autoOrient = params.autoOrient !== false && autoOrientRaw !== 'false' && autoOrientRaw !== '0' && autoOrientRaw !== 'off';
+
+    const overrideSettingsPath = path.join(outDir, 'creotex-process.json');
+    fs.writeFileSync(
+      overrideSettingsPath,
+      JSON.stringify(
+        {
+          type: 'process',
+          from: 'system',
+          name: 'Creotex Dynamic Studio',
+          layer_height: String(processPreset.layerHeight),
+          wall_loops: String(wallLoops),
+          sparse_infill_density: `${infillPct}%`,
+          sparse_infill_pattern: pattern.orcaKey,
+          enable_support: support.orcaEnable ? '1' : '0',
+          support_type: support.orcaType,
+        },
+        null,
+        2
+      )
+    );
+
+    const exported3mfPath = path.join(outDir, 'sliced.gcode.3mf');
+    const cliArgs = [
+      '--load-settings',
+      overrideSettingsPath,
+      '--orient',
+      autoOrient ? '1' : '0',
+      '--slice',
+      '0',
+      '--export-3mf',
+      exported3mfPath,
+      '--outputdir',
+      outDir,
+      filePath,
+    ];
+
+    try {
+      await new Promise((resolve, reject) => {
+        execFile(
+          binPath,
+          cliArgs,
+          { timeout: CLI_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
+          (err) => (err ? reject(err) : resolve())
+        );
+      });
+    } catch {
+      // Fallback if the local binary rejects partial standalone JSON settings
+      await new Promise((resolve, reject) => {
+        execFile(
+          binPath,
+          ['--orient', autoOrient ? '1' : '0', '--slice', '0', '--outputdir', outDir, filePath],
+          { timeout: CLI_TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024 },
+          (err) => (err ? reject(err) : resolve())
+        );
+      });
+    }
 
     const outFiles = fs.readdirSync(outDir);
     const gcodeFile = outFiles.find((f) => f.toLowerCase().endsWith('.gcode'));
@@ -625,7 +690,7 @@ export async function analyzeCadWithOrcaHybrid(filePath, originalName, params = 
 
     return {
       source: 'orca-3mf-metadata',
-      sourceLabel: 'OrcaSlicer .3MF Verified',
+      sourceLabel: '.3MF Mesh Verified',
       dimensions: scaledDims,
       trianglesCount: geometry?.trianglesCount || 0,
       volumeCm3: geometry?.volumeCm3 || Math.round((weight / 1.24) * 10) / 10,
@@ -646,7 +711,7 @@ export async function analyzeCadWithOrcaHybrid(filePath, originalName, params = 
       const estimate = computeHybridOrcaEstimate(cliResult.geometry || geometry, params);
       return {
         source: 'orca-cli',
-        sourceLabel: 'OrcaSlicer Engine Sliced',
+        sourceLabel: '3D Slicer Verified',
         dimensions: estimate.dimensions,
         trianglesCount: geometry?.trianglesCount || 0,
         volumeCm3: estimate.volumeCm3,
@@ -667,7 +732,7 @@ export async function analyzeCadWithOrcaHybrid(filePath, originalName, params = 
 
   return {
     source: hasRealMesh ? 'hybrid-mesh-engine' : 'parametric-estimate',
-    sourceLabel: hasRealMesh ? 'OrcaSlicer Hybrid Profile' : 'CAD Parametric Profile',
+    sourceLabel: hasRealMesh ? 'Hybrid 3D Profile' : 'CAD Parametric Profile',
     dimensions: estimate.dimensions,
     trianglesCount: geometry?.trianglesCount || 0,
     volumeCm3: estimate.volumeCm3,

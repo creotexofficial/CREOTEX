@@ -79,7 +79,7 @@ const INITIAL_DEFAULT_PRODUCT = {
 };
 
 export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
-  const { requestGuardedAction } = useAdminUnsaved();
+  const { requestGuardedAction, requestTwoStepDelete } = useAdminUnsaved();
   const [savedProductSnapshot, setSavedProductSnapshot] = useState('');
   const [formData, setFormData] = useState({
     name: '',
@@ -218,20 +218,27 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
 
   // Reset form to completely fresh defaults
   const handleResetForm = () => {
-    if (window.confirm('Reset this form to blank defaults?')) {
-      try {
-        localStorage.removeItem(PRODUCT_DRAFT_KEY);
-      } catch {}
-      setFormData({
-        ...INITIAL_DEFAULT_PRODUCT,
-        sku: `CTX-${Math.floor(1000 + Math.random() * 9000)}`
-      });
-      setImageSourceTab('file');
-      setLiveUrlInput('');
-      setUploadedFileName('');
-      setUploadedFileSize('');
-      setImageError('');
-    }
+    requestTwoStepDelete({
+      title: 'Reset Product Form',
+      itemName: formData.name || 'Current Product Draft',
+      description: 'Reset this product editor form back to blank defaults.',
+      warningText: 'All unsaved edits, images, specs, and color entries in this form will be cleared.',
+      confirmLabel: 'Confirm Reset Form',
+      onConfirm: () => {
+        try {
+          localStorage.removeItem(PRODUCT_DRAFT_KEY);
+        } catch {}
+        setFormData({
+          ...INITIAL_DEFAULT_PRODUCT,
+          sku: `CTX-${Math.floor(1000 + Math.random() * 9000)}`
+        });
+        setImageSourceTab('file');
+        setLiveUrlInput('');
+        setUploadedFileName('');
+        setUploadedFileSize('');
+        setImageError('');
+      }
+    });
   };
 
 
@@ -363,10 +370,19 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
   };
 
   const handleRemoveSpec = (keyToRemove) => {
-    setFormData(prev => {
-      const nextSpecs = { ...prev.specs };
-      delete nextSpecs[keyToRemove];
-      return { ...prev, specs: nextSpecs };
+    requestTwoStepDelete({
+      title: 'Remove Technical Spec',
+      itemName: keyToRemove,
+      description: `Remove specification "${keyToRemove}" from this product?`,
+      warningText: 'This specification property and value will be removed from the product draft.',
+      confirmLabel: 'Confirm Remove Spec',
+      onConfirm: () => {
+        setFormData(prev => {
+          const nextSpecs = { ...prev.specs };
+          delete nextSpecs[keyToRemove];
+          return { ...prev, specs: nextSpecs };
+        });
+      }
     });
   };
 
@@ -426,14 +442,24 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
   };
 
   const handleDeleteColor = (index) => {
-    const updated = (formData.colors || []).filter((_, i) => i !== index);
-    setFormData(prev => ({ ...prev, colors: updated }));
-    if (colorEditingIndex === index) {
-      setColorEditingIndex(null);
-      setNewColorName('');
-      setNewColorImage('');
-      setColorFileName('');
-    }
+    const colorName = (formData.colors || [])[index]?.name || `Color #${index + 1}`;
+    requestTwoStepDelete({
+      title: 'Delete Color Variant',
+      itemName: colorName,
+      description: `Remove color "${colorName}" from this product's color variants?`,
+      warningText: 'This color variant and its dedicated product image link will be removed from the product draft.',
+      confirmLabel: 'Confirm Delete Color',
+      onConfirm: () => {
+        const updated = (formData.colors || []).filter((_, i) => i !== index);
+        setFormData(prev => ({ ...prev, colors: updated }));
+        if (colorEditingIndex === index) {
+          setColorEditingIndex(null);
+          setNewColorName('');
+          setNewColorImage('');
+          setColorFileName('');
+        }
+      }
+    });
   };
 
   const handleLoadDefaultColors = () => {

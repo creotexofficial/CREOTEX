@@ -19,23 +19,24 @@ import {
   Menu,
   X,
   Printer,
-  AlertCircle
+  AlertCircle,
+  RefreshCw
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { AdminDashboard } from './AdminDashboard';
-import { AdminProducts } from './AdminProducts';
-import { AdminOrders } from './AdminOrders';
-import { AdminCoupons } from './AdminCoupons';
-import { AdminUsers } from './AdminUsers';
-import { AdminCustomers } from './AdminCustomers';
-import { AdminSettings } from './AdminSettings';
-import { AdminCategories } from './AdminCategories';
-import { AdminHeroBanners } from './AdminHeroBanners';
-import { AdminFilamentHub } from './AdminFilamentHub';
-import { AdminCustom3DStudio } from './AdminCustom3DStudio';
 import { AdminUnsavedProvider, useAdminUnsaved } from './AdminUnsavedContext';
 
-// Lazy-loaded so Image Library adds zero bundle/runtime overhead until opened
+// Lazy-loaded admin tabs so post-login initial load is minimal, then idle-prefetched for zero tab-switch lag
+const AdminProducts = lazy(() => import('./AdminProducts').then(m => ({ default: m.AdminProducts })));
+const AdminOrders = lazy(() => import('./AdminOrders').then(m => ({ default: m.AdminOrders })));
+const AdminCoupons = lazy(() => import('./AdminCoupons').then(m => ({ default: m.AdminCoupons })));
+const AdminUsers = lazy(() => import('./AdminUsers').then(m => ({ default: m.AdminUsers })));
+const AdminCustomers = lazy(() => import('./AdminCustomers').then(m => ({ default: m.AdminCustomers })));
+const AdminSettings = lazy(() => import('./AdminSettings').then(m => ({ default: m.AdminSettings })));
+const AdminCategories = lazy(() => import('./AdminCategories').then(m => ({ default: m.AdminCategories })));
+const AdminHeroBanners = lazy(() => import('./AdminHeroBanners').then(m => ({ default: m.AdminHeroBanners })));
+const AdminFilamentHub = lazy(() => import('./AdminFilamentHub').then(m => ({ default: m.AdminFilamentHub })));
+const AdminCustom3DStudio = lazy(() => import('./AdminCustom3DStudio').then(m => ({ default: m.AdminCustom3DStudio })));
 const AdminMediaLibrary = lazy(() => import('./AdminMediaLibrary'));
 
 const AdminLayoutContent = () => {
@@ -48,8 +49,32 @@ const AdminLayoutContent = () => {
     toggleTheme,
     currentUser,
     openAuthModal,
-    logout
+    logout,
+    isAdminSyncing,
+    refreshAdminData
   } = useCart();
+
+  // Quietly prefetch secondary admin tab chunks during browser idle time so tab switches are instant
+  useEffect(() => {
+    const prefetchTabs = () => {
+      import('./AdminOrders').catch(() => {});
+      import('./AdminProducts').catch(() => {});
+      import('./AdminFilamentHub').catch(() => {});
+      import('./AdminCustom3DStudio').catch(() => {});
+      import('./AdminHeroBanners').catch(() => {});
+      import('./AdminCategories').catch(() => {});
+      import('./AdminCoupons').catch(() => {});
+      import('./AdminCustomers').catch(() => {});
+      import('./AdminUsers').catch(() => {});
+      import('./AdminSettings').catch(() => {});
+    };
+    if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+      const idleId = window.requestIdleCallback(prefetchTabs, { timeout: 2000 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timer = setTimeout(prefetchTabs, 700);
+    return () => clearTimeout(timer);
+  }, []);
 
   const { hasUnsavedChanges, requestGuardedAction } = useAdminUnsaved();
   const hasUnsavedRef = useRef(hasUnsavedChanges);
@@ -279,6 +304,27 @@ const AdminLayoutContent = () => {
               {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
             </button>
 
+            {/* Manual Cache Refresh Button */}
+            <button
+              type="button"
+              className="admin-action-pill-btn"
+              onClick={() => refreshAdminData?.()}
+              disabled={isAdminSyncing}
+              title="Refresh live data from server"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                opacity: isAdminSyncing ? 0.7 : 1
+              }}
+            >
+              <RefreshCw
+                size={14}
+                style={isAdminSyncing ? { animation: 'spinClockwise 0.9s linear infinite' } : undefined}
+              />
+              <span>{isAdminSyncing ? 'Syncing...' : 'Sync'}</span>
+            </button>
+
             {/* Switch to Storefront Button */}
             <button
               className="admin-action-pill-btn"
@@ -316,7 +362,9 @@ const AdminLayoutContent = () => {
         </header>
 
         {/* Content Body */}
-        {renderActiveView()}
+        <Suspense fallback={<div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>Loading section...</div>}>
+          {renderActiveView()}
+        </Suspense>
       </div>
     </div>
   );

@@ -23,7 +23,8 @@ import {
   Plus,
   Minus,
   Cpu,
-  CheckCircle2
+  CheckCircle2,
+  Calculator
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { api } from '../../services/api';
@@ -273,12 +274,18 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
     };
   }, [infillPercent]);
   const [infillPattern, setInfillPattern] = useState(() => initialSavedState?.infillPattern || 'Gyroid');
+  const [autoOrient, setAutoOrient] = useState(() =>
+    initialSavedState?.autoOrient !== undefined ? Boolean(initialSavedState.autoOrient) : true
+  );
   const [quantity, setQuantity] = useState(() =>
     Math.max(1, Number(initialSavedState?.quantity) || 1)
   );
   const [isRush, setIsRush] = useState(() => Boolean(initialSavedState?.isRush));
-  const [specialInstructions, setSpecialInstructions] = useState(() => initialSavedState?.specialInstructions || '');
+  const [specialInstructions] = useState(() => initialSavedState?.specialInstructions || '');
   const [imageServiceMode, setImageServiceMode] = useState(() => initialSavedState?.imageServiceMode || 'lithophane');
+  const [isCalculated, setIsCalculated] = useState(false);
+  const quoteCardRef = useRef(null);
+  const calcResetInitRef = useRef(false);
 
   // Dimensions & Weight (editable / auto-calculated)
   const [dimensions, setDimensions] = useState(() =>
@@ -389,6 +396,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
       supportMode,
       resolutionValue: selectedResolution.value,
       infillPattern,
+      autoOrient,
       quantity,
       isRush,
       specialInstructions,
@@ -416,12 +424,37 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
     supportMode,
     selectedResolution.value,
     infillPattern,
+    autoOrient,
     quantity,
     isRush,
     specialInstructions,
     imageServiceMode,
     backendAnalysis,
     stlData
+  ]);
+
+  useEffect(() => {
+    if (!calcResetInitRef.current) {
+      calcResetInitRef.current = true;
+      return;
+    }
+    setIsCalculated(false);
+  }, [
+    uploadedFile,
+    fileType,
+    scalePercent,
+    selectedMaterial.id,
+    selectedColor.id,
+    infillPercent,
+    wallCount,
+    nozzleDiameter,
+    supportMode,
+    selectedResolution.value,
+    infillPattern,
+    autoOrient,
+    quantity,
+    isRush,
+    imageServiceMode
   ]);
 
   // Parse .STL, .STEP/.STP, .3MF, or .OBJ geometry cleanly in browser for real 3D preview & bounds
@@ -545,8 +578,13 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
     };
   }, []);
 
-  // Hybrid Backend OrcaSlicer Analysis (non-blocking; syncs exact .3mf metadata or server CLI when available)
-  const runHybridSliceAnalysis = async (file, sessionSeq, hasClientMesh = false) => {
+  // Hybrid Backend Slicer Analysis (syncs .3mf metadata or slices with active Studio parameters)
+  const runHybridSliceAnalysis = async (
+    file,
+    sessionSeq,
+    hasClientMesh = false,
+    { applyDetectedProfile = true } = {}
+  ) => {
     const seqId = ++analyzeSeqRef.current;
     setIsAnalyzingSlice(true);
     try {
@@ -556,11 +594,12 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
         nozzleDiameter,
         wallLoops: wallCount,
         infillPercent,
-        infillPattern: infillPattern,
+        infillPattern,
         supportMode,
+        autoOrient,
         scalePercent
       });
-      if (seqId !== analyzeSeqRef.current || sessionSeq !== fileSessionSeqRef.current || !res?.analysis) return;
+      if (seqId !== analyzeSeqRef.current || sessionSeq !== fileSessionSeqRef.current || !res?.analysis) return null;
 
       const analysis = res.analysis;
       setBackendAnalysis(analysis);
@@ -571,10 +610,15 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
         analysis.source === 'hybrid-mesh-engine';
 
       if (
+        applyDetectedProfile &&
         analysis.dimensions?.x &&
         analysis.dimensions?.y &&
         analysis.dimensions?.z &&
-        (!hasClientMesh && !stlDataRef.current?.isRealMesh ? true : (analysis.source === 'orca-3mf-metadata' || analysis.source === 'orca-cli' || hasVerifiedBackendDims && !hasClientMesh))
+        (!hasClientMesh && !stlDataRef.current?.isRealMesh
+          ? true
+          : analysis.source === 'orca-3mf-metadata' ||
+            analysis.source === 'orca-cli' ||
+            (hasVerifiedBackendDims && !hasClientMesh))
       ) {
         const invScale = 100 / Math.max(25, scalePercent);
         setDimensions({
@@ -592,8 +636,8 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
         }));
       }
 
-      // Auto-sync OrcaSlicer .3mf project settings when detected
-      const det = analysis.detectedProfile;
+      // Auto-sync .3mf project defaults only on initial file upload, never overwriting user Calculation params
+      const det = applyDetectedProfile ? analysis.detectedProfile : null;
       if (det) {
         if (det.layerHeight) {
           const matchedPreset = RESOLUTION_PRESETS.find((p) => Number(p.value) === Number(det.layerHeight));
@@ -603,7 +647,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
           setNozzleDiameter(Number(det.nozzleDiameter));
         }
         if (det.wallLoops) setWallCount(Math.max(1, Math.min(8, Number(det.wallLoops))));
-        if (det.infillPercent) setInfillPercent(Math.max(5, Math.min(100, Math.round(det.infillPercent))));
+        if (det.infillPercent) setInfillPercent(Math.max(1, Math.min(100, Math.round(det.infillPercent))));
         if (det.supportMode) {
           const mode = det.supportMode.toLowerCase().includes('tree')
             ? 'tree'
@@ -620,16 +664,47 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
         }
       }
 
-      if (analysis.source === 'orca-3mf-metadata' || analysis.source === 'orca-cli') {
-        showToast?.(`${analysis.sourceLabel}: ${analysis.estimatedWeightGrams}g • ${analysis.printTimeText}`, 'success');
+      if (applyDetectedProfile && (analysis.source === 'orca-3mf-metadata' || analysis.source === 'orca-cli')) {
+        showToast?.(`${analysis.sourceLabel}: ${analysis.estimatedWeightGrams}g`, 'success');
       }
+      return analysis;
     } catch {
-      // Safe silent fallback to instant client-side OrcaSlicer geometry profile
+      // Safe silent fallback to client-side geometry profile
+      return null;
     } finally {
       if (seqId === analyzeSeqRef.current) {
         setIsAnalyzingSlice(false);
       }
     }
+  };
+
+  // Trigger full slicing calculation with current Infill %, Process Controls, & Auto Orientation ON/OFF
+  const handleCalculateQuote = async () => {
+    if (isAnalyzingSlice) return;
+    if (fileType === '3d') {
+      let cadFile = uploadedFile?.rawFile || null;
+      if (!cadFile && uploadedFile?.name) {
+        try {
+          const dataUrl = createClientSideSTL(uploadedFile.name);
+          const b64 = dataUrl.split(',')[1] || '';
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          cadFile = new File([bytes], uploadedFile.name, { type: 'application/octet-stream' });
+        } catch {
+          cadFile = null;
+        }
+      }
+      if (cadFile) {
+        await runHybridSliceAnalysis(cadFile, fileSessionSeqRef.current, Boolean(stlDataRef.current?.isRealMesh), {
+          applyDetectedProfile: false
+        });
+      }
+    }
+    setIsCalculated(true);
+    setTimeout(() => {
+      quoteCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 40);
   };
 
   // Process uploaded file
@@ -763,6 +838,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
         nozzleDiameter,
         infillPatternId: infillPattern,
         supportModeId: supportMode,
+        autoOrient,
         quantity,
         isRush,
         pricingConfig
@@ -780,6 +856,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
       nozzleDiameter,
       infillPattern,
       supportMode,
+      autoOrient,
       quantity,
       isRush,
       pricingConfig
@@ -1178,6 +1255,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
       resolution: `${selectedResolution.value}mm`,
       nozzleDiameter: `${nozzleDiameter}mm`,
       supportMode: ORCA_SUPPORT_MODES.find((s) => s.id === supportMode)?.label || 'None',
+      autoOrientation: autoOrient ? 'ON' : 'OFF',
       layerCount: priceCalculations.layerCount,
       volumeCm3: priceCalculations.volumeCm3,
       orcaProfile: `${selectedResolution.label} • ${nozzleDiameter}mm Nozzle`,
@@ -1217,7 +1295,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                 Custom 3D Printing <span>Studio</span>
               </h1>
               <p className="c3d-banner-sub">
-                Upload <strong>.STL / .3MF (OrcaSlicer) / .STEP</strong> CAD models or 2D images, tune OrcaSlicer print profiles, inspect in 3D, and get instant automated pricing.
+                Upload <strong>.STL / .3MF / .STEP</strong> CAD models or 2D images, tune precision print profiles, inspect in 3D, and get instant automated pricing.
               </p>
             </div>
           </div>
@@ -1251,7 +1329,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                   <div className="dropzone-copy">
                     <h3 className="dropzone-heading">Drop CAD (.STL, .3MF, .STEP, .OBJ) or Image</h3>
                     <p className="dropzone-sub">
-                      Hybrid OrcaSlicer quoting for <strong>.STL, .3MF, .STEP, .OBJ</strong> &amp; images (Max 50MB)
+                      Instant automated quoting for <strong>.STL, .3MF, .STEP, .OBJ</strong> &amp; images (Max 50MB)
                     </p>
                   </div>
                   <button
@@ -1503,12 +1581,12 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               )}
             </div>
 
-            {/* 3. Read-Only Part Dimensions & Weight Panel */}
+            {/* 3. Read-Only Part Dimensions Panel */}
             <div className="dimensions-control-card">
               <div className="dim-header">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
                   <Ruler size={15} color="#F97316" />
-                  <h5>Part Dimensions &amp; Weight</h5>
+                  <h5>Part Dimensions</h5>
                 </div>
               </div>
 
@@ -1532,13 +1610,6 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                   <div className="dim-readonly-box">
                     <span className="dim-readonly-val">{scaledDimensions.z}</span>
                     <span className="unit">mm</span>
-                  </div>
-                </div>
-                <div className="dim-field">
-                  <span className="dim-field-label">Est. Weight</span>
-                  <div className="dim-readonly-box">
-                    <span className="dim-readonly-val">~{estimatedWeight}</span>
-                    <span className="unit">g</span>
                   </div>
                 </div>
               </div>
@@ -1637,13 +1708,13 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               </div>
             </div>
 
-            {/* Step 3: OrcaSlicer Process & Strength */}
+            {/* Step 3: Process & Strength */}
             <div className="config-card">
               <div className="config-card-header">
                 <div className="step-number">03</div>
                 <div className="config-header-text">
                   <div className="config-title-row">
-                    <h4>OrcaSlicer Process &amp; Strength</h4>
+                    <h4>Process &amp; Strength</h4>
                     <span className={`orca-engine-pill ${priceCalculations.isVerifiedSlice ? 'verified' : ''}`}>
                       <Cpu size={11} />
                       <span>
@@ -1654,7 +1725,7 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                     </span>
                   </div>
                   <p className="config-desc">
-                    OrcaSlicer-calibrated quality preset, nozzle, wall loops, infill &amp; supports.
+                    Calibrated quality preset, nozzle, wall loops, infill, auto orientation &amp; supports.
                   </p>
                 </div>
               </div>
@@ -1913,6 +1984,43 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                   })}
                 </div>
               </div>
+
+              {/* Auto Orientation Choice */}
+              <div className={`pattern-block ${processControls.autoOrientEnabled === false ? 'orca-box-locked' : ''}`}>
+                <span className="setting-label">
+                  Auto Orientation
+                  {processControls.autoOrientEnabled === false && (
+                    <span className="orca-lock-chip"><Lock size={10} /> Locked</span>
+                  )}
+                </span>
+                <div className="c3d-orient-row">
+                  <div className="pattern-pills">
+                    {[
+                      { id: true, label: 'ON' },
+                      { id: false, label: 'OFF' }
+                    ].map((opt) => {
+                      const isAllowed = processControls.autoOrientEnabled !== false;
+                      return (
+                        <button
+                          key={opt.label}
+                          type="button"
+                          disabled={!isAllowed}
+                          aria-disabled={!isAllowed}
+                          className={`pattern-pill ${autoOrient === opt.id ? 'active' : ''} ${!isAllowed ? 'orca-pill-locked' : ''}`}
+                          onClick={() => isAllowed && setAutoOrient(opt.id)}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className={`c3d-orient-bracket ${autoOrient ? 'on' : 'off'}`}>
+                    {autoOrient
+                      ? '(Optimal configuration orientation will be applied, and price will be calculated accordingly.)'
+                      : '(Will be printed and calculated in the exact orientation as uploaded.)'}
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* Step 4: Quantity, Dispatch & Engineering Notes */}
@@ -1985,182 +2093,261 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                 )}
               </div>
 
-              {/* Notes Input */}
-              <div className="special-notes-box">
-                <label className="notes-label" htmlFor="c3d-notes">Engineering / Fitment Notes (Optional)</label>
-                <textarea
-                  id="c3d-notes"
-                  className="notes-textarea"
-                  rows="2"
-                  placeholder="e.g. M3 screw holes fitment tolerance, press-fit motor shaft, no supports inside cavity..."
-                  value={specialInstructions}
-                  onChange={(e) => setSpecialInstructions(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* Step 5: Live Price Quotation Card */}
-            <div className="price-checkout-card">
-              <div className="price-card-header">
-                <div className="header-text">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-                    <FileCheck2 size={17} color="#F97316" />
-                    <h3>Live Price Quotation</h3>
-                    <span className={`orca-quote-badge ${priceCalculations.isVerifiedSlice ? 'verified' : ''}`}>
-                      {isAnalyzingSlice ? (
-                        <span>Syncing Orca...</span>
-                      ) : priceCalculations.isVerifiedSlice ? (
-                        <>
-                          <CheckCircle2 size={11} />
-                          <span>{priceCalculations.slicerSourceLabel}</span>
-                        </>
-                      ) : (
-                        <span>{priceCalculations.slicerSourceLabel}</span>
-                      )}
-                    </span>
-                  </div>
-                  <span className="tax-tag">All GST Included • Ready to Manufacture</span>
-                </div>
-                <div className="total-price-display">
-                  <span className="currency">₹</span>
-                  <span className="amount">{priceCalculations.grandTotal.toLocaleString('en-IN')}</span>
-                </div>
-              </div>
-
-              {/* Cost Breakdown */}
-              <div className="price-breakdown-table">
-                <div className="breakdown-row">
-                  <span>Part Weight &amp; Material ({selectedMaterial.name.split(' ')[0]})</span>
-                  <span>~{estimatedWeight}g @ ₹{selectedMaterial.ratePerGram}/g</span>
-                </div>
-
-                <div className="breakdown-row">
-                  <span>Orca Profile ({selectedResolution.value}mm • {selectedInfill.value}% {infillPattern})</span>
-                  <span>~{priceCalculations.layerCount} layers</span>
-                </div>
-
-                {supportMode !== 'none' && (
-                  <div className="breakdown-row">
-                    <span>Supports ({ORCA_SUPPORT_MODES.find((s) => s.id === supportMode)?.label})</span>
-                    <span>+{priceCalculations.supportWeightGrams}g est.</span>
-                  </div>
-                )}
-
-                <div className="breakdown-row">
-                  <span>Material &amp; Print Allocation</span>
-                  <span>₹{priceCalculations.materialCost}</span>
-                </div>
-
-                <div className="breakdown-row">
-                  <span>Slicing &amp; Bed Calibration</span>
+              {/* Calculation Trigger Bar (Unlocks Live Price Quotation below) */}
+              <div className={`c3d-calc-bar ${isCalculated ? 'calculated' : ''}`}>
+                <div className="c3d-calc-info">
+                  <strong>Price Calculation</strong>
                   <span>
-                    {priceCalculations.isSetupWaived ? (
-                      <strong style={{ color: '#10B981' }}>
-                        FREE (Waived on ₹{pricingConfig.setupWaiverThreshold ?? 450}+)
-                      </strong>
-                    ) : (
-                      `₹${priceCalculations.baseSetupFee}`
-                    )}
+                    {isAnalyzingSlice
+                      ? 'Calculating actual slice weight & price...'
+                      : isCalculated
+                        ? 'Actual quote calculated & active below'
+                        : 'Apply selected settings to calculate live price'}
                   </span>
-                </div>
-
-                <div className="breakdown-row">
-                  <span>Unit Base Price</span>
-                  <span>₹{priceCalculations.unitPrice} / piece</span>
-                </div>
-
-                {priceCalculations.discountAmount > 0 && (
-                  <div className="breakdown-row discount">
-                    <span>Bulk Quantity Savings ({priceCalculations.discountPercent}%)</span>
-                    <span>-₹{priceCalculations.discountAmount}</span>
-                  </div>
-                )}
-
-                {isRush && pricingConfig.rushEnabled !== false && (
-                  <div className="breakdown-row rush">
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <Zap size={12} color="#F97316" />
-                      <span>24h Express Farm Priority</span>
-                    </span>
-                    <span>+₹{priceCalculations.rushFee}</span>
-                  </div>
-                )}
-
-                <div className="breakdown-row timing">
-                  <span>Estimated Machine Run Time</span>
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    <Clock size={12} color="#F97316" />
-                    <span>{priceCalculations.printTimeText}</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Action Bar */}
-              <div className="price-actions-group">
-                <div className="price-action-summary">
-                  <span className="summary-qty">{quantity} {quantity === 1 ? 'piece' : 'pieces'}</span>
-                  <span className="summary-unit">₹{priceCalculations.unitPrice} / pc</span>
                 </div>
                 <button
                   type="button"
-                  className="btn btn-primary custom-3d-submit-btn"
-                  onClick={handleAddToCart}
-                  disabled={isUploadingCad}
-                  style={{ opacity: isUploadingCad ? 0.75 : 1, cursor: isUploadingCad ? 'wait' : 'pointer' }}
+                  disabled={isAnalyzingSlice}
+                  className={`c3d-calc-btn ${isCalculated ? 'calculated' : ''}`}
+                  onClick={handleCalculateQuote}
+                  style={isAnalyzingSlice ? { opacity: 0.75, cursor: 'wait' } : undefined}
                 >
-                  {isUploadingCad ? (
-                    <>
-                      <UploadCloud size={14} className="animate-pulse" />
-                      <span>Uploading...</span>
-                    </>
+                  {isAnalyzingSlice ? (
+                    <UploadCloud size={15} className="animate-pulse" />
+                  ) : isCalculated ? (
+                    <CheckCircle2 size={15} />
                   ) : (
-                    <>
-                      <ShoppingCart size={14} />
-                      <span>Add to Cart</span>
-                    </>
+                    <Calculator size={15} />
                   )}
+                  <span>
+                    {isAnalyzingSlice
+                      ? 'Calculating...'
+                      : isCalculated
+                        ? 'Calculated'
+                        : 'Calculation'}
+                  </span>
                 </button>
               </div>
+            </div>
 
-              {/* Quality & Trust Badges Strip */}
-              <div className="trust-guarantee-strip">
-                <div className="trust-item">
-                  <ShieldCheck size={14} color="#10B981" />
-                  <span>±0.05mm Precision</span>
+            {/* Step 5: Live Price Quotation Card (Active only after clicking Calculation) */}
+            <div
+              ref={quoteCardRef}
+              className="price-checkout-card"
+              style={{
+                opacity: isCalculated ? 1 : 0.62,
+                transition: 'opacity 0.25s ease, filter 0.25s ease',
+                pointerEvents: isCalculated ? 'auto' : 'none'
+              }}
+            >
+              <div className="price-card-header">
+                <div className="header-text">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+                    <FileCheck2 size={17} color={isCalculated ? '#F97316' : '#94A3B8'} />
+                    <h3>Live Price Quotation</h3>
+                    {!isCalculated ? (
+                      <span className="orca-lock-chip">
+                        <Lock size={10} /> Click Calculation
+                      </span>
+                    ) : (
+                      <span className={`orca-quote-badge ${priceCalculations.isVerifiedSlice ? 'verified' : ''}`}>
+                        {isAnalyzingSlice ? (
+                          <span>Analyzing...</span>
+                        ) : priceCalculations.isVerifiedSlice ? (
+                          <>
+                            <CheckCircle2 size={11} />
+                            <span>{priceCalculations.slicerSourceLabel}</span>
+                          </>
+                        ) : (
+                          <span>{priceCalculations.slicerSourceLabel}</span>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                  <span className="tax-tag">
+                    {isCalculated
+                      ? 'All GST Included • Ready to Manufacture'
+                      : 'Complete settings above & click Calculation to view price'}
+                  </span>
                 </div>
-                <div className="trust-item">
-                  <RotateCcw size={14} color="#3B82F6" />
-                  <span>Free Reprint Guarantee</span>
-                </div>
-                <div className="trust-item">
-                  <Lock size={14} color="#8B5CF6" />
-                  <span>NDA File Protection</span>
-                </div>
+                {isCalculated && (
+                  <div className="total-price-display">
+                    <span className="currency">₹</span>
+                    <span className="amount">{priceCalculations.grandTotal.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
               </div>
+
+              {!isCalculated ? (
+                <div
+                  style={{
+                    padding: '18px 14px',
+                    textAlign: 'center',
+                    color: 'var(--text-muted)',
+                    fontSize: '0.82rem',
+                    fontWeight: 600,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <Calculator size={20} color="#F97316" style={{ opacity: 0.75 }} />
+                  <span>Click the &ldquo;Calculation&rdquo; button above to activate Live Price Quotation &amp; Add to Cart.</span>
+                </div>
+              ) : (
+                <>
+                  {/* Cost Breakdown */}
+                  <div className="price-breakdown-table">
+                    <div className="breakdown-row">
+                      <span>Part Weight &amp; Material ({selectedMaterial.name.split(' ')[0]})</span>
+                      <span>~{estimatedWeight}g @ ₹{selectedMaterial.ratePerGram}/g</span>
+                    </div>
+
+                    <div className="breakdown-row">
+                      <span>
+                        Print Profile ({selectedResolution.value}mm • {selectedInfill.value}% {infillPattern} • Auto-Orient {autoOrient ? 'ON' : 'OFF'})
+                      </span>
+                      <span>~{priceCalculations.layerCount} layers</span>
+                    </div>
+
+                    {supportMode !== 'none' && (
+                      <div className="breakdown-row">
+                        <span>Supports ({ORCA_SUPPORT_MODES.find((s) => s.id === supportMode)?.label})</span>
+                        <span>+{priceCalculations.supportWeightGrams}g est.</span>
+                      </div>
+                    )}
+
+                    <div className="breakdown-row">
+                      <span>Material &amp; Print Allocation</span>
+                      <span>₹{priceCalculations.materialCost}</span>
+                    </div>
+
+                    <div className="breakdown-row">
+                      <span>Slicing &amp; Bed Calibration</span>
+                      <span>
+                        {priceCalculations.isSetupWaived ? (
+                          <strong style={{ color: '#10B981' }}>
+                            FREE (Waived on ₹{pricingConfig.setupWaiverThreshold ?? 450}+)
+                          </strong>
+                        ) : (
+                          `₹${priceCalculations.baseSetupFee}`
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="breakdown-row">
+                      <span>Unit Base Price</span>
+                      <span>₹{priceCalculations.unitPrice} / piece</span>
+                    </div>
+
+                    {priceCalculations.discountAmount > 0 && (
+                      <div className="breakdown-row discount">
+                        <span>Bulk Quantity Savings ({priceCalculations.discountPercent}%)</span>
+                        <span>-₹{priceCalculations.discountAmount}</span>
+                      </div>
+                    )}
+
+                    {isRush && pricingConfig.rushEnabled !== false && (
+                      <div className="breakdown-row rush">
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          <Zap size={12} color="#F97316" />
+                          <span>24h Express Farm Priority</span>
+                        </span>
+                        <span>+₹{priceCalculations.rushFee}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Action Bar */}
+                  <div className="price-actions-group">
+                    <div className="price-action-summary">
+                      <span className="summary-qty">{quantity} {quantity === 1 ? 'piece' : 'pieces'}</span>
+                      <span className="summary-unit">₹{priceCalculations.unitPrice} / pc</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary custom-3d-submit-btn"
+                      onClick={handleAddToCart}
+                      disabled={isUploadingCad}
+                      style={{ opacity: isUploadingCad ? 0.75 : 1, cursor: isUploadingCad ? 'wait' : 'pointer' }}
+                    >
+                      {isUploadingCad ? (
+                        <>
+                          <UploadCloud size={14} className="animate-pulse" />
+                          <span>Uploading...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ShoppingCart size={14} />
+                          <span>Add to Cart</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Quality & Trust Badges Strip */}
+                  <div className="trust-guarantee-strip">
+                    <div className="trust-item">
+                      <ShieldCheck size={14} color="#10B981" />
+                      <span>±0.05mm Precision</span>
+                    </div>
+                    <div className="trust-item">
+                      <RotateCcw size={14} color="#3B82F6" />
+                      <span>Free Reprint Guarantee</span>
+                    </div>
+                    <div className="trust-item">
+                      <Lock size={14} color="#8B5CF6" />
+                      <span>NDA File Protection</span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
 
         {/* Mobile Floating Bottom Bar for Quick Ordering */}
         <div className="custom-3d-mobile-bar">
-          <div className="mobile-bar-summary">
-            <div className="mobile-bar-price">
-              <span className="curr">₹</span>
-              <span className="amt">{priceCalculations.grandTotal.toLocaleString('en-IN')}</span>
-            </div>
-            <span className="mobile-bar-meta">
-              ~{estimatedWeight}g • {quantity} pcs • {selectedMaterial.name.split(' ')[0]}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="mobile-bar-btn"
-            onClick={handleAddToCart}
-            disabled={isUploadingCad}
-          >
-            <ShoppingCart size={15} />
-            <span>{isUploadingCad ? 'Saving...' : 'Add to Cart'}</span>
-          </button>
+          {!isCalculated ? (
+            <>
+              <div className="mobile-bar-summary">
+                <span className="mobile-bar-meta" style={{ fontWeight: 700 }}>
+                  {quantity} pcs • {selectedMaterial.name.split(' ')[0]} • Click Calculation
+                </span>
+              </div>
+              <button
+                type="button"
+                className="mobile-bar-btn"
+                disabled={isAnalyzingSlice}
+                onClick={handleCalculateQuote}
+              >
+                {isAnalyzingSlice ? <UploadCloud size={15} className="animate-pulse" /> : <Calculator size={15} />}
+                <span>{isAnalyzingSlice ? 'Calculating...' : 'Calculation'}</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="mobile-bar-summary">
+                <div className="mobile-bar-price">
+                  <span className="curr">₹</span>
+                  <span className="amt">{priceCalculations.grandTotal.toLocaleString('en-IN')}</span>
+                </div>
+                <span className="mobile-bar-meta">
+                  ~{estimatedWeight}g • {quantity} pcs • {selectedMaterial.name.split(' ')[0]}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="mobile-bar-btn"
+                onClick={handleAddToCart}
+                disabled={isUploadingCad}
+              >
+                <ShoppingCart size={15} />
+                <span>{isUploadingCad ? 'Saving...' : 'Add to Cart'}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     </section>

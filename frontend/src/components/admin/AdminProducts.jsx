@@ -14,9 +14,11 @@ import { useCart } from '../../context/CartContext';
 import { CATEGORIES_METADATA } from '../../data/productsData';
 import { ProductImage } from '../../data/productImages';
 import { AdminProductModal } from './AdminProductModal';
+import { useAdminUnsaved } from './AdminUnsavedContext';
 
 export const AdminProducts = () => {
   const { products, addProduct, updateProduct, deleteProduct, updateStock, setAdminActiveTab } = useCart();
+  const { requestTwoStepDelete } = useAdminUnsaved();
 
   const [search, setSearch] = useState('');
   const [selectedCat, setSelectedCat] = useState('all');
@@ -64,9 +66,14 @@ export const AdminProducts = () => {
   };
 
   const handleDelete = (id, name) => {
-    if (window.confirm(`Are you sure you want to delete "${name}"?`)) {
-      deleteProduct(id);
-    }
+    requestTwoStepDelete({
+      title: 'Delete Product',
+      itemName: name,
+      description: `You are about to remove product "${name}" from the catalog.`,
+      warningText: 'This product will be permanently deleted from the store catalog and cannot be recovered.',
+      confirmLabel: 'Confirm Delete Product',
+      onConfirm: () => deleteProduct(id)
+    });
   };
 
   const handleQuickStockSave = (id) => {

@@ -3,6 +3,21 @@ import { PRODUCTS_DATA, COUPON_CODES, FILAMENT_SUBCATEGORIES, DEFAULT_FILAMENT_C
 import { resolveImageUrl } from '../data/productImages';
 import { api } from '../services/api';
 
+const DEFAULT_PAYMENT_SETTINGS = {
+  upiEnabled: true,
+  upiId: '',
+  upiMerchantName: 'CreotexShop',
+  gpayBusinessId: '',
+  razorpayEnabled: false,
+  razorpayMode: 'test',
+  razorpayKeyId: '',
+  cardEnabled: true,
+  netbankingEnabled: true,
+  codEnabled: true,
+  codMaxAmount: 0,
+  gatewayNote: ''
+};
+
 const DEFAULT_STORE_SETTINGS = {
   storeName: "Creotex 3D Printing & Filament Superstore",
   storeTagline: "3D Filament Spools, 3D Printed Products & Custom Manufacturing Studio",
@@ -14,35 +29,75 @@ const DEFAULT_STORE_SETTINGS = {
   currencySymbol: "₹",
   announcementBanner: "Free Express Shipping on all 3D Filament Spools & Print Orders over ₹999 across India!",
   bannerActive: true,
-  maintenanceMode: false
+  maintenanceMode: false,
+  paymentSettings: DEFAULT_PAYMENT_SETTINGS
 };
 
 const STOREFRONT_CACHE_KEY = 'creotex_storefront_cache_ts';
 const ADMIN_CACHE_KEY = 'creotex_admin_cache_ts';
+const ADMIN_ORDERS_CACHE_KEY = 'creotex_admin_orders_cache_ts';
+const ADMIN_CUSTOMERS_CACHE_KEY = 'creotex_admin_customers_cache_ts';
+const ADMIN_USERS_CACHE_KEY = 'creotex_admin_users_cache_ts';
+const ADMIN_COUPONS_CACHE_KEY = 'creotex_admin_coupons_cache_ts';
+const ADMIN_USERS_SESSION_KEY = 'creotex_admin_users_session';
 const PROFILE_CACHE_KEY = 'creotex_profile_cache_ts';
-const SESSION_CACHE_TTL_MS = 10 * 60 * 1000;
+const SESSION_CACHE_TTL_MS = 15 * 60 * 1000;
 
-const isSessionCacheFresh = (key) => {
-  if (typeof sessionStorage === 'undefined') return false;
+const ADMIN_TAB_REQUIRED_DATASETS = {
+  dashboard: ['orders', 'customers', 'users', 'coupons'],
+  orders: ['orders'],
+  customers: ['customers'],
+  users: ['users'],
+  coupons: ['coupons']
+};
+
+const isSessionCacheFresh = (key, storage = 'local') => {
   try {
-    const ts = Number(sessionStorage.getItem(key) || '0');
+    const store = storage === 'session'
+      ? (typeof sessionStorage !== 'undefined' ? sessionStorage : null)
+      : (typeof localStorage !== 'undefined' ? localStorage : null);
+    const fallbackStore = typeof sessionStorage !== 'undefined' ? sessionStorage : null;
+    const raw = (store && store.getItem(key)) || (fallbackStore && fallbackStore.getItem(key)) || '0';
+    const ts = Number(raw);
     return ts > 0 && (Date.now() - ts < SESSION_CACHE_TTL_MS);
   } catch {
     return false;
   }
 };
 
-const markSessionCacheFresh = (key) => {
-  if (typeof sessionStorage === 'undefined') return;
+const markSessionCacheFresh = (key, storage = 'local') => {
+  const now = String(Date.now());
   try {
-    sessionStorage.setItem(key, String(Date.now()));
+    if (storage !== 'session' && typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, now);
+    }
+  } catch {}
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(key, now);
+    }
   } catch {}
 };
 
 const clearSessionCache = (key) => {
-  if (typeof sessionStorage === 'undefined') return;
   try {
-    sessionStorage.removeItem(key);
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key);
+  } catch {}
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+  } catch {}
+};
+
+const clearAllAdminCaches = () => {
+  clearSessionCache(ADMIN_CACHE_KEY);
+  clearSessionCache(ADMIN_ORDERS_CACHE_KEY);
+  clearSessionCache(ADMIN_CUSTOMERS_CACHE_KEY);
+  clearSessionCache(ADMIN_USERS_CACHE_KEY);
+  clearSessionCache(ADMIN_COUPONS_CACHE_KEY);
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.removeItem(ADMIN_USERS_SESSION_KEY);
+    }
   } catch {}
 };
 
@@ -205,6 +260,7 @@ export const DEFAULT_CUSTOM_3D_STUDIO_SETTINGS = {
     infillEnabled: true,
     wallsEnabled: true,
     patternEnabled: true,
+    autoOrientEnabled: true,
     layerPresets: [
       { value: '0.12', enabled: true },
       { value: '0.16', enabled: true },
@@ -397,7 +453,18 @@ export const CartProvider = ({ children }) => {
   });
 
   // Auth & User State
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState(() => {
+    try {
+      const savedToken = typeof window !== 'undefined' ? localStorage.getItem('creotex_auth_token') : null;
+      if (!savedToken || typeof sessionStorage === 'undefined') return [];
+      const raw = sessionStorage.getItem(ADMIN_USERS_SESSION_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isAdminSyncing, setIsAdminSyncing] = useState(false);
   const [currentUser, setCurrentUser] = useState(() => {
     const savedUser = load(authKey, null);
     const savedToken = typeof window !== 'undefined' ? localStorage.getItem('creotex_auth_token') : null;
@@ -413,18 +480,24 @@ export const CartProvider = ({ children }) => {
   const getViewFromLocation = () => {
     if (typeof window !== 'undefined') {
       try {
-        const p = window.location.pathname.toLowerCase();
+        const p = (window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/');
         const h = window.location.hash.toLowerCase();
+        if (p === '/404' || h === '#404' || h === '#/404') {
+          return "404";
+        }
         if (p.includes('super') || h.includes('super') || p.includes('admin') || h.includes('admin')) {
           return "admin";
         }
-        if (p.includes('custom-3d') || h.includes('custom-3d')) {
+        if (p === '/custom-3d-print' || p.startsWith('/custom-3d-print/') || h.includes('custom-3d')) {
           return "custom-3d-print";
         }
-        if (p.includes('filaments') || h.includes('filaments')) {
+        if (p === '/filaments' || p.startsWith('/filaments/') || h.includes('filaments')) {
           return "filaments";
         }
-        return "storefront";
+        if (p === '/' || p === '/index.html') {
+          return "storefront";
+        }
+        return "404";
       } catch {}
     }
     return "storefront";
@@ -554,6 +627,8 @@ export const CartProvider = ({ children }) => {
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState(1);
+  const [isTrackOrderOpen, setIsTrackOrderOpen] = useState(false);
+  const [trackOrderInitialQuery, setTrackOrderInitialQuery] = useState('');
 
   // Filter & Search state (Storefront)
   const [currentCategory, setCurrentCategory] = useState("all");
@@ -634,7 +709,15 @@ export const CartProvider = ({ children }) => {
     safeSave(custom3dStudioSettingsKey, custom3dStudioSettings);
   }, [custom3dStudioSettings]);
 
-  // Users list is managed on the server and never persisted to localStorage
+  // Persist admin users list in sessionStorage (memory for active tab/reload, cleared on logout)
+  useEffect(() => {
+    if (typeof sessionStorage === 'undefined') return;
+    try {
+      if (currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin') && Array.isArray(users) && users.length > 0) {
+        sessionStorage.setItem(ADMIN_USERS_SESSION_KEY, JSON.stringify(users));
+      }
+    } catch {}
+  }, [users, currentUser]);
 
   useEffect(() => {
     if (currentUser) {
@@ -671,6 +754,8 @@ export const CartProvider = ({ children }) => {
         localStorage.removeItem(authKey);
         localStorage.removeItem('creotex_auth_token');
         localStorage.removeItem('creotex_admin_session_start');
+        clearAllAdminCaches();
+        clearSessionCache(PROFILE_CACHE_KEY);
         setCurrentView('admin');
         showToast('Super Admin session expired (1 hour limit reached). Please sign in again.', 'warning');
       }
@@ -684,6 +769,8 @@ export const CartProvider = ({ children }) => {
       localStorage.removeItem(authKey);
       localStorage.removeItem('creotex_auth_token');
       localStorage.removeItem('creotex_admin_session_start');
+      clearAllAdminCaches();
+      clearSessionCache(PROFILE_CACHE_KEY);
       setCurrentView('admin');
       showToast('Super Admin session expired. Please sign in again.', 'warning');
     };
@@ -744,9 +831,16 @@ export const CartProvider = ({ children }) => {
     } catch (_) {}
   }, [theme]);
 
-  const adminDataLoadedRef = useRef(false);
+  const inFlightAdminSyncRef = useRef(new Set());
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
-  // Initial Sync with Live Backend API (Skipped when session cache is fresh and not modified)
+  // Initial Sync with Live Backend API (Skipped when local cache is fresh and not modified)
   useEffect(() => {
     let isMounted = true;
 
@@ -771,8 +865,7 @@ export const CartProvider = ({ children }) => {
 
     const shouldSkipStorefrontFetch =
       isSessionCacheFresh(STOREFRONT_CACHE_KEY) &&
-      hasLocalStorefront &&
-      currentViewRef.current !== 'admin';
+      hasLocalStorefront;
 
     if (!shouldSkipStorefrontFetch) {
       Promise.allSettled([
@@ -797,7 +890,15 @@ export const CartProvider = ({ children }) => {
             if (!isMounted) return false;
             if (res && res.data) {
               setStoreSettings(prev => {
-                const merged = { ...prev, ...res.data };
+                const merged = {
+                  ...prev,
+                  ...res.data,
+                  paymentSettings: {
+                    ...DEFAULT_PAYMENT_SETTINGS,
+                    ...(prev?.paymentSettings || {}),
+                    ...(res.data?.paymentSettings || {})
+                  }
+                };
                 try {
                   if (JSON.stringify(prev) === JSON.stringify(merged)) return prev;
                 } catch {}
@@ -853,11 +954,10 @@ export const CartProvider = ({ children }) => {
       });
     }
 
-    // 3. Verify JWT token via /api/auth/profile only when needed (no admin API calls on storefront)
+    // 3. Verify JWT token via /api/auth/profile only when profile cache is stale
     const token = localStorage.getItem('creotex_auth_token');
     if (token) {
       const skipProfileCheck =
-        currentViewRef.current !== 'admin' &&
         Boolean(load(authKey, null)) &&
         isSessionCacheFresh(PROFILE_CACHE_KEY);
 
@@ -877,7 +977,7 @@ export const CartProvider = ({ children }) => {
               localStorage.removeItem('creotex_auth_token');
               localStorage.removeItem('creotex_admin_session_start');
               clearSessionCache(PROFILE_CACHE_KEY);
-              clearSessionCache(ADMIN_CACHE_KEY);
+              clearAllAdminCaches();
             }
           });
       }
@@ -891,66 +991,133 @@ export const CartProvider = ({ children }) => {
     };
   }, []);
 
-  // Load Super Admin datasets ONLY when entering Admin Panel, and cache across tab switches/reloads
+  // Helper to sync only requested admin datasets if not already fresh in cache
+  const syncAdminDatasets = useCallback(async (datasets = [], { force = false } = {}) => {
+    const token = typeof window !== 'undefined' ? localStorage.getItem('creotex_auth_token') : null;
+    if (!token || !Array.isArray(datasets) || datasets.length === 0) return;
+
+    const hasLocalKey = (key) => {
+      try {
+        return typeof localStorage !== 'undefined' && localStorage.getItem(key) !== null;
+      } catch {
+        return false;
+      }
+    };
+
+    const hasSessionKey = (key) => {
+      try {
+        return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(key) !== null;
+      } catch {
+        return false;
+      }
+    };
+
+    const tasks = [];
+
+    for (const name of datasets) {
+      if (inFlightAdminSyncRef.current.has(name)) continue;
+
+      if (name === 'orders') {
+        if (!force && isSessionCacheFresh(ADMIN_ORDERS_CACHE_KEY) && hasLocalKey(ordersKey)) continue;
+        inFlightAdminSyncRef.current.add('orders');
+        tasks.push(
+          api.orders.getAll()
+            .then(res => {
+              if (isMountedRef.current && res?.data && Array.isArray(res.data)) {
+                setOrders(res.data);
+                markSessionCacheFresh(ADMIN_ORDERS_CACHE_KEY);
+              }
+            })
+            .finally(() => inFlightAdminSyncRef.current.delete('orders'))
+        );
+      } else if (name === 'customers') {
+        if (!force && isSessionCacheFresh(ADMIN_CUSTOMERS_CACHE_KEY) && hasLocalKey(customersKey)) continue;
+        inFlightAdminSyncRef.current.add('customers');
+        tasks.push(
+          api.customers.getAll()
+            .then(res => {
+              if (isMountedRef.current && res?.data && Array.isArray(res.data)) {
+                setCustomers(res.data);
+                markSessionCacheFresh(ADMIN_CUSTOMERS_CACHE_KEY);
+              }
+            })
+            .finally(() => inFlightAdminSyncRef.current.delete('customers'))
+        );
+      } else if (name === 'users') {
+        if (!force && isSessionCacheFresh(ADMIN_USERS_CACHE_KEY, 'session') && hasSessionKey(ADMIN_USERS_SESSION_KEY)) continue;
+        inFlightAdminSyncRef.current.add('users');
+        tasks.push(
+          api.auth.getAllUsers()
+            .then(res => {
+              if (isMountedRef.current && res?.data && Array.isArray(res.data)) {
+                setUsers(res.data);
+                markSessionCacheFresh(ADMIN_USERS_CACHE_KEY, 'session');
+              }
+            })
+            .finally(() => inFlightAdminSyncRef.current.delete('users'))
+        );
+      } else if (name === 'coupons') {
+        if (!force && isSessionCacheFresh(ADMIN_COUPONS_CACHE_KEY) && hasLocalKey(couponsKey)) continue;
+        inFlightAdminSyncRef.current.add('coupons');
+        tasks.push(
+          api.coupons.getAll()
+            .then(res => {
+              if (isMountedRef.current && res?.data && Array.isArray(res.data)) {
+                const mapped = {};
+                res.data.forEach(c => {
+                  if (!c?.code) return;
+                  const code = String(c.code).toUpperCase();
+                  mapped[code] = {
+                    id: c.id || c._id,
+                    code,
+                    discountPercent: c.discountType === 'percentage' ? Number(c.discountValue) || 0 : 0,
+                    flatDiscount: c.discountType === 'fixed' ? Number(c.discountValue) || 0 : 0,
+                    maxDiscount: c.maxDiscount || null,
+                    minOrder: Number(c.minOrderValue) || 0,
+                    label: c.description || (c.discountType === 'percentage' ? `${c.discountValue}% OFF` : `₹${c.discountValue} OFF`),
+                    isActive: c.isActive !== false,
+                    usedCount: c.usedCount || 0
+                  };
+                });
+                setCoupons(mapped);
+                markSessionCacheFresh(ADMIN_COUPONS_CACHE_KEY);
+              }
+            })
+            .finally(() => inFlightAdminSyncRef.current.delete('coupons'))
+        );
+      }
+    }
+
+    if (tasks.length === 0) return;
+
+    setIsAdminSyncing(true);
+    try {
+      await Promise.allSettled(tasks);
+      markSessionCacheFresh(ADMIN_CACHE_KEY);
+    } finally {
+      if (isMountedRef.current) {
+        setIsAdminSyncing(false);
+      }
+    }
+  }, [ordersKey, customersKey, couponsKey]);
+
+  const refreshAdminData = useCallback(async () => {
+    const required = ADMIN_TAB_REQUIRED_DATASETS[adminActiveTab] || ['orders', 'customers', 'users', 'coupons'];
+    await syncAdminDatasets(required, { force: true });
+  }, [adminActiveTab, syncAdminDatasets]);
+
+  // Load ONLY the datasets needed for the active Admin tab, using cache when fresh
   useEffect(() => {
     if (currentView !== 'admin') return;
     const isAdminUser = currentUser?.role === 'super_admin' || currentUser?.role === 'admin';
     const token = typeof window !== 'undefined' ? localStorage.getItem('creotex_auth_token') : null;
     if (!isAdminUser || !token) return;
 
-    if (adminDataLoadedRef.current && isSessionCacheFresh(ADMIN_CACHE_KEY)) {
-      return;
+    const requiredDatasets = ADMIN_TAB_REQUIRED_DATASETS[adminActiveTab] || [];
+    if (requiredDatasets.length > 0) {
+      syncAdminDatasets(requiredDatasets, { force: false });
     }
-
-    let isMounted = true;
-
-    Promise.allSettled([
-      api.orders.getAll().then(res => {
-        if (isMounted && res?.data && Array.isArray(res.data)) {
-          setOrders(res.data);
-        }
-      }),
-      api.customers.getAll().then(res => {
-        if (isMounted && res?.data && Array.isArray(res.data)) {
-          setCustomers(res.data);
-        }
-      }),
-      api.auth.getAllUsers().then(res => {
-        if (isMounted && res?.data && Array.isArray(res.data)) {
-          setUsers(res.data);
-        }
-      }),
-      api.coupons.getAll().then(res => {
-        if (isMounted && res?.data && Array.isArray(res.data)) {
-          const mapped = {};
-          res.data.forEach(c => {
-            if (!c?.code) return;
-            const code = String(c.code).toUpperCase();
-            mapped[code] = {
-              id: c.id || c._id,
-              code,
-              discountPercent: c.discountType === 'percentage' ? Number(c.discountValue) || 0 : 0,
-              flatDiscount: c.discountType === 'fixed' ? Number(c.discountValue) || 0 : 0,
-              maxDiscount: c.maxDiscount || null,
-              minOrder: Number(c.minOrderValue) || 0,
-              label: c.description || (c.discountType === 'percentage' ? `${c.discountValue}% OFF` : `₹${c.discountValue} OFF`),
-              isActive: c.isActive !== false,
-              usedCount: c.usedCount || 0
-            };
-          });
-          setCoupons(mapped);
-        }
-      })
-    ]).then(() => {
-      if (!isMounted) return;
-      adminDataLoadedRef.current = true;
-      markSessionCacheFresh(ADMIN_CACHE_KEY);
-    });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [currentView, currentUser?.role]);
+  }, [currentView, currentUser?.role, adminActiveTab, syncAdminDatasets]);
 
   const persistDelete = async (request, updateLocalState, itemLabel) => {
     try {
@@ -1004,7 +1171,8 @@ export const CartProvider = ({ children }) => {
   const navigateToStorefront = useCallback(() => {
     setCurrentView("storefront");
     try {
-      if (window.location.pathname.toLowerCase().includes('super') || window.location.hash.toLowerCase().includes('super') || window.location.search.toLowerCase().includes('tab=')) {
+      const p = window.location.pathname.toLowerCase();
+      if (p !== '/' || window.location.hash.toLowerCase().includes('super') || window.location.hash.toLowerCase().includes('404') || window.location.search.toLowerCase().includes('tab=')) {
         window.history.pushState({ view: 'storefront' }, '', '/');
       }
     } catch {
@@ -1019,7 +1187,7 @@ export const CartProvider = ({ children }) => {
     try {
       const p = window.location.pathname.toLowerCase();
       const h = window.location.hash.toLowerCase();
-      if (p !== '/' || h.includes('custom-3d') || h.includes('filaments')) {
+      if (p !== '/' || h.includes('custom-3d') || h.includes('filaments') || h.includes('404')) {
         window.history.pushState({ view: 'storefront' }, '', '/');
       }
     } catch {}
@@ -1268,6 +1436,8 @@ export const CartProvider = ({ children }) => {
     api.settings.update({ filamentSubcategories: FILAMENT_SUBCATEGORIES }).catch(err => console.warn('[CartContext] Could not reset filament subcategories in MongoDB:', err.message));
   }, [filamentSubcategoriesKey]);
 
+  const pendingCheckoutRef = useRef(false);
+
   // Auth Handlers
   const openAuthModal = useCallback((mode = 'login') => {
     if (currentUser) return;
@@ -1276,16 +1446,27 @@ export const CartProvider = ({ children }) => {
   }, [currentUser]);
 
   const closeAuthModal = useCallback(() => {
+    pendingCheckoutRef.current = false;
     setIsAuthModalOpen(false);
   }, []);
 
   const login = useCallback(async (email, password, directUserData = null) => {
+    const resumePendingCheckout = () => {
+      const shouldResume = pendingCheckoutRef.current;
+      pendingCheckoutRef.current = false;
+      setIsAuthModalOpen(false);
+      if (shouldResume) {
+        setCheckoutStep(1);
+        setIsCheckoutOpen(true);
+      }
+    };
+
     if (directUserData) {
       if (directUserData.token) {
         localStorage.setItem('creotex_auth_token', directUserData.token);
       }
       setCurrentUser(directUserData);
-      closeAuthModal();
+      resumePendingCheckout();
       return { success: true };
     }
 
@@ -1297,14 +1478,14 @@ export const CartProvider = ({ children }) => {
           localStorage.setItem('creotex_auth_token', u.token);
         }
         setCurrentUser(u);
-        closeAuthModal();
+        resumePendingCheckout();
         return { success: true };
       }
       return { success: false, message: 'Authentication failed.' };
     } catch (apiErr) {
       return { success: false, message: apiErr.message || 'Invalid email address or password.' };
     }
-  }, [closeAuthModal]);
+  }, []);
 
   const signup = useCallback(async (formData) => {
     try {
@@ -1335,12 +1516,12 @@ export const CartProvider = ({ children }) => {
 
   const logout = useCallback(() => {
     setCurrentUser(null);
+    setUsers([]);
     localStorage.removeItem(authKey);
     localStorage.removeItem('creotex_auth_token');
     localStorage.removeItem('creotex_admin_session_start');
-    clearSessionCache(ADMIN_CACHE_KEY);
+    clearAllAdminCaches();
     clearSessionCache(PROFILE_CACHE_KEY);
-    adminDataLoadedRef.current = false;
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('creotex:clear-media-cache'));
     }
@@ -1587,12 +1768,28 @@ export const CartProvider = ({ children }) => {
 
   const openCheckoutModal = useCallback(() => {
     if (items.length === 0) return;
+    const hasToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('creotex_auth_token'));
+    if (!currentUser || !hasToken) {
+      pendingCheckoutRef.current = true;
+      setIsCartOpen(false);
+      openAuthModal('login');
+      return;
+    }
     setIsCartOpen(false);
     setCheckoutStep(1);
     setIsCheckoutOpen(true);
-  }, [items.length]);
+  }, [items.length, currentUser, openAuthModal]);
 
   const closeCheckoutModal = useCallback(() => setIsCheckoutOpen(false), []);
+
+  const openTrackOrderModal = useCallback((initialQuery = '') => {
+    setIsCheckoutOpen(false);
+    setIsCartOpen(false);
+    setTrackOrderInitialQuery(String(initialQuery || '').trim());
+    setIsTrackOrderOpen(true);
+  }, []);
+
+  const closeTrackOrderModal = useCallback(() => setIsTrackOrderOpen(false), []);
 
   // Product CRUD
   const addProduct = useCallback(async (productData) => {
@@ -1662,6 +1859,10 @@ export const CartProvider = ({ children }) => {
 
   // Order CRUD
   const createOrder = useCallback(async (orderData) => {
+    const hasToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('creotex_auth_token'));
+    if (!currentUser || !hasToken) {
+      throw new Error('Please login to place an order.');
+    }
     const response = await api.orders.create(orderData);
     if (response && response.data) {
       const o = response.data;
@@ -1670,17 +1871,56 @@ export const CartProvider = ({ children }) => {
         id: o.orderId || o.id || `ORD-${Date.now().toString().slice(-4)}`
       };
       setOrders(prev => [normalized, ...prev]);
+      try {
+        const recentRaw = localStorage.getItem('creotex_recent_orders');
+        const recentList = recentRaw ? JSON.parse(recentRaw) : [];
+        const updatedRecent = [
+          {
+            orderId: normalized.id,
+            trackingNumber: normalized.trackingNumber || '',
+            totalAmount: normalized.totalAmount || 0,
+            createdAt: normalized.createdAt || new Date().toISOString()
+          },
+          ...(Array.isArray(recentList) ? recentList.filter(r => r?.orderId !== normalized.id) : [])
+        ].slice(0, 6);
+        localStorage.setItem('creotex_recent_orders', JSON.stringify(updatedRecent));
+      } catch {}
       clearCart();
       return normalized;
     }
     throw new Error('Failed to create order on server');
-  }, [clearCart]);
+  }, [clearCart, currentUser]);
 
-  const updateOrderStatus = useCallback(async (orderId, newStatus) => {
-    setOrders(prev => prev.map(o => (o.id === orderId ? { ...o, orderStatus: newStatus } : o)));
+  const updateOrderStatus = useCallback(async (orderId, newStatus, trackingNumber, trackingCarrier, note) => {
+    setOrders(prev => prev.map(o => {
+      if (o.id !== orderId && o.orderId !== orderId) return o;
+      const nextTimeline = Array.isArray(o.timeline) ? [...o.timeline] : [];
+      if (newStatus || trackingNumber !== undefined || note) {
+        nextTimeline.push({
+          status: newStatus || o.orderStatus,
+          timestamp: new Date().toISOString(),
+          note: note || (trackingNumber !== undefined && trackingNumber !== o.trackingNumber
+            ? `Tracking AWB updated to ${trackingNumber}`
+            : `Status updated to ${newStatus || o.orderStatus}`)
+        });
+      }
+      return {
+        ...o,
+        ...(newStatus ? { orderStatus: newStatus } : {}),
+        ...(trackingNumber !== undefined ? { trackingNumber } : {}),
+        ...(trackingCarrier !== undefined ? { trackingCarrier } : {}),
+        timeline: nextTimeline
+      };
+    }));
 
     try {
-      await api.orders.updateStatus(orderId, { status: newStatus });
+      const payload = {
+        ...(newStatus ? { orderStatus: newStatus } : {}),
+        ...(trackingNumber !== undefined ? { trackingNumber } : {}),
+        ...(trackingCarrier !== undefined ? { trackingCarrier } : {}),
+        ...(note !== undefined ? { note } : {})
+      };
+      await api.orders.updateStatus(orderId, payload);
     } catch (err) {
       console.warn('[CartContext] Could not update order status in MongoDB:', err.message);
     }
@@ -1797,9 +2037,8 @@ export const CartProvider = ({ children }) => {
     localStorage.removeItem(navbarSettingsKey);
     localStorage.removeItem(filamentSectionSettingsKey);
     clearSessionCache(STOREFRONT_CACHE_KEY);
-    clearSessionCache(ADMIN_CACHE_KEY);
+    clearAllAdminCaches();
     clearSessionCache(PROFILE_CACHE_KEY);
-    adminDataLoadedRef.current = false;
 
     const demo = await import('../data/adminDemoData');
     setProducts(PRODUCTS_DATA);
@@ -2234,6 +2473,10 @@ export const CartProvider = ({ children }) => {
     setCheckoutStep,
     openCheckoutModal,
     closeCheckoutModal,
+    isTrackOrderOpen,
+    trackOrderInitialQuery,
+    openTrackOrderModal,
+    closeTrackOrderModal,
 
     // Storefront Filters
     currentCategory,
@@ -2345,7 +2588,9 @@ export const CartProvider = ({ children }) => {
     resetCustom3dStudioDefaults,
     deletedMediaUrls,
     deleteImageAcrossSite,
-    replaceImageAcrossSite
+    replaceImageAcrossSite,
+    isAdminSyncing,
+    refreshAdminData
   }), [
     currentUser,
     users,
@@ -2380,6 +2625,10 @@ export const CartProvider = ({ children }) => {
     checkoutStep,
     openCheckoutModal,
     closeCheckoutModal,
+    isTrackOrderOpen,
+    trackOrderInitialQuery,
+    openTrackOrderModal,
+    closeTrackOrderModal,
     currentCategory,
     currentTag,
     maxPrice,
@@ -2460,7 +2709,9 @@ export const CartProvider = ({ children }) => {
     resetCustom3dStudioDefaults,
     deletedMediaUrls,
     deleteImageAcrossSite,
-    replaceImageAcrossSite
+    replaceImageAcrossSite,
+    isAdminSyncing,
+    refreshAdminData
   ]);
 
   return (

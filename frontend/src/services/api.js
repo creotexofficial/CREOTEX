@@ -96,22 +96,33 @@ const request = async (endpoint, options = {}) => {
       throw error;
     }
 
-    // Invalidate session caches only when mutating API calls succeed
+    // Invalidate cached timestamps only when mutating API calls succeed
     const method = (options.method || 'GET').toUpperCase();
-    if (method !== 'GET' && typeof sessionStorage !== 'undefined') {
-      try {
-        if (endpoint.startsWith('/products') || endpoint.startsWith('/settings') || endpoint.startsWith('/media')) {
-          sessionStorage.removeItem('creotex_storefront_cache_ts');
-        }
-        if (
-          endpoint.startsWith('/orders') ||
-          endpoint.startsWith('/customers') ||
-          endpoint.startsWith('/auth/users') ||
-          endpoint.startsWith('/coupons')
-        ) {
-          sessionStorage.removeItem('creotex_admin_cache_ts');
-        }
-      } catch {}
+    if (method !== 'GET') {
+      const clearCacheKey = (key) => {
+        try {
+          if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key);
+        } catch {}
+        try {
+          if (typeof localStorage !== 'undefined') localStorage.removeItem(key);
+        } catch {}
+      };
+      if (endpoint.startsWith('/products') || endpoint.startsWith('/settings') || endpoint.startsWith('/media')) {
+        clearCacheKey('creotex_storefront_cache_ts');
+      }
+      if (endpoint.startsWith('/orders')) {
+        clearCacheKey('creotex_admin_orders_cache_ts');
+        clearCacheKey('creotex_admin_cache_ts');
+      } else if (endpoint.startsWith('/customers')) {
+        clearCacheKey('creotex_admin_customers_cache_ts');
+        clearCacheKey('creotex_admin_cache_ts');
+      } else if (endpoint.startsWith('/auth/users')) {
+        clearCacheKey('creotex_admin_users_cache_ts');
+        clearCacheKey('creotex_admin_cache_ts');
+      } else if (endpoint.startsWith('/coupons')) {
+        clearCacheKey('creotex_admin_coupons_cache_ts');
+        clearCacheKey('creotex_admin_cache_ts');
+      }
     }
 
     return data;
@@ -196,6 +207,7 @@ export const api = {
         body: JSON.stringify(orderData)
       }),
     getMyOrders: () => request('/orders/my-orders'),
+    track: (query) => request(`/orders/track/${encodeURIComponent(String(query || '').trim())}`),
     getAll: (params = {}) => {
       const query = new URLSearchParams(params).toString();
       return request(`/orders${query ? `?${query}` : ''}`);

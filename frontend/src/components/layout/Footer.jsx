@@ -36,7 +36,7 @@ const ChevronRightIcon = () => (
 );
 
 export const Footer = () => {
-  const { setCurrentCategory, showToast, navigateToCustom3DPrint } = useCart();
+  const { setCurrentCategory, showToast, navigateToCustom3DPrint, openTrackOrderModal } = useCart();
 
   const handleCategoryNav = (catId) => {
     setCurrentCategory(catId);
@@ -138,7 +138,7 @@ export const Footer = () => {
                 </a>
               </li>
               <li>
-                <a href="#" onClick={(e) => { e.preventDefault(); showToast("Tracking dispatch updates via BlueDart/Delhivery", "info"); }}>
+                <a href="#track-order" onClick={(e) => { e.preventDefault(); openTrackOrderModal(); }}>
                   <ChevronRightIcon />
                   Track Order
                 </a>

@@ -60,14 +60,19 @@ router.post('/analyze', uploadLimiter, upload.single('cadFile'), async (req, res
       });
     }
 
+    const rawInfill = Number(req.body.infillPercent);
+    const autoOrientRaw = String(req.body.autoOrient ?? 'true').trim().toLowerCase();
+    const autoOrient = autoOrientRaw !== 'false' && autoOrientRaw !== '0' && autoOrientRaw !== 'off';
+
     const params = {
       materialId: req.body.materialId || 'pla-hyper',
       layerHeight: req.body.layerHeight || '0.20',
       nozzleDiameter: Number(req.body.nozzleDiameter) || 0.4,
       wallLoops: Number(req.body.wallLoops) || 3,
-      infillPercent: Number(req.body.infillPercent) || 30,
+      infillPercent: Number.isFinite(rawInfill) ? Math.max(0, Math.min(100, rawInfill)) : 30,
       infillPattern: req.body.infillPattern || 'Gyroid',
       supportMode: req.body.supportMode || 'none',
+      autoOrient,
       scalePercent: Number(req.body.scalePercent) || 100,
     };
 

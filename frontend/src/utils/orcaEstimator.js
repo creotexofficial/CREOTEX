@@ -23,7 +23,7 @@ export const ORCA_PROCESS_PRESETS = [
     value: '0.20',
     label: '0.20mm Standard',
     badge: 'Recommended',
-    desc: 'Standard Orca farm profile',
+    desc: 'Standard farm profile',
     multiplier: 1.0,
     speedFactor: 1.0
   },
@@ -39,14 +39,14 @@ export const ORCA_PROCESS_PRESETS = [
 
 export const ORCA_INFILL_PATTERNS = [
   { id: 'Gyroid', label: 'Gyroid', sub: 'Isotropic Stress', densityFactor: 1.04, timeFactor: 1.06 },
-  { id: 'Cross', label: 'Cross Hatch', sub: 'Orca Balanced', densityFactor: 1.02, timeFactor: 1.03 },
+  { id: 'Cross', label: 'Cross Hatch', sub: 'Balanced Mesh', densityFactor: 1.02, timeFactor: 1.03 },
   { id: 'Honeycomb', label: 'Honeycomb', sub: 'Rigid Core', densityFactor: 1.08, timeFactor: 1.1 },
   { id: 'Grid', label: 'Grid', sub: 'Fast Classic', densityFactor: 1.0, timeFactor: 0.96 }
 ];
 
 export const ORCA_SUPPORT_MODES = [
   { id: 'none', label: 'None', desc: 'Flat / No Overhangs', weightOverhead: 0, timeOverhead: 0 },
-  { id: 'tree', label: 'Tree (Auto)', desc: 'Orca Organic Breakaway', weightOverhead: 0.11, timeOverhead: 0.14 },
+  { id: 'tree', label: 'Tree (Auto)', desc: 'Organic Breakaway', weightOverhead: 0.11, timeOverhead: 0.14 },
   { id: 'normal', label: 'Normal (Auto)', desc: 'Classic Grid Pillars', weightOverhead: 0.15, timeOverhead: 0.18 }
 ];
 
@@ -728,6 +728,7 @@ export function computeOrcaSlicerQuote({
   nozzleDiameter = 0.4,
   infillPatternId = 'Gyroid',
   supportModeId = 'none',
+  autoOrient = true,
   quantity = 1,
   isRush = false,
   pricingConfig = null
@@ -762,19 +763,22 @@ export function computeOrcaSlicerQuote({
 
   const density = material?.density || 1.25;
   const basePartGrams = Math.max(8, effectiveVolume * density);
-  const supportGrams = Math.round(basePartGrams * supportObj.weightOverhead);
+  const orientSupportFactor = autoOrient !== false ? 1.0 : 1.15;
+  const supportGrams = Math.round(basePartGrams * supportObj.weightOverhead * orientSupportFactor);
   const calculatedWeight = Math.max(10, Math.round(basePartGrams + supportGrams));
 
-  // If backend parsed exact OrcaSlicer .3mf or CLI slice output and user didn't override weight manually, prefer verified baseline
+  // If backend sliced via real CLI or parsed verified .3mf / hybrid mesh engine
   const isVerifiedSlice = Boolean(
     backendAnalysis && (backendAnalysis.source === 'orca-3mf-metadata' || backendAnalysis.source === 'orca-cli')
   );
 
   const estimatedWeight = manualWeightGrams !== null && manualWeightGrams > 0
     ? manualWeightGrams
-    : isVerifiedSlice
-      ? Math.max(6, Math.round(backendAnalysis.estimatedWeightGrams * (1 + supportObj.weightOverhead)))
-      : calculatedWeight;
+    : backendAnalysis?.source === 'orca-cli' && backendAnalysis?.estimatedWeightGrams > 0
+      ? Math.max(6, Math.round(backendAnalysis.estimatedWeightGrams))
+      : backendAnalysis?.source === 'orca-3mf-metadata' && backendAnalysis?.estimatedWeightGrams > 0
+        ? Math.max(6, Math.round(backendAnalysis.estimatedWeightGrams * (1 + supportObj.weightOverhead * orientSupportFactor)))
+        : calculatedWeight;
 
   const rate = material?.ratePerGram || 3.5;
   const infillMult = 0.85 + (safeInfill / 100) * 0.7;
@@ -837,7 +841,7 @@ export function computeOrcaSlicerQuote({
     grandTotal,
     printTimeText: `${hours}h ${mins}m`,
     materialCost: Math.round(materialCost),
-    slicerSourceLabel: backendAnalysis?.sourceLabel || 'OrcaSlicer Hybrid Profile',
+    slicerSourceLabel: backendAnalysis?.sourceLabel || 'Hybrid 3D Profile',
     isVerifiedSlice
   };
 }

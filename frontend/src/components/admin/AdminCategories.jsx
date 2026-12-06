@@ -76,7 +76,7 @@ export const AdminCategories = () => {
     showToast
   } = useCart();
 
-  const { requestGuardedAction } = useAdminUnsaved();
+  const { requestGuardedAction, requestTwoStepDelete } = useAdminUnsaved();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCatId, setEditingCatId] = useState(null);
   const [savedCategorySnapshot, setSavedCategorySnapshot] = useState('');
@@ -180,10 +180,17 @@ export const AdminCategories = () => {
 
   // Delete Category
   const handleDeleteCategory = (cat) => {
-    if (window.confirm(`Are you sure you want to remove category "${cat.name}"?`)) {
-      deleteNavbarCategory(cat.id);
-      showToast(`Category "${cat.name}" removed`, 'info');
-    }
+    requestTwoStepDelete({
+      title: 'Delete Navbar Category',
+      itemName: cat.name,
+      description: `You are about to remove navbar category "${cat.name}".`,
+      warningText: 'This navigation link will be removed from the storefront menu bar.',
+      confirmLabel: 'Confirm Delete Category',
+      onConfirm: () => {
+        deleteNavbarCategory(cat.id);
+        showToast(`Category "${cat.name}" removed`, 'info');
+      }
+    });
   };
 
   // Move Order Up
@@ -290,12 +297,19 @@ export const AdminCategories = () => {
           {/* Reset Defaults */}
           <button
             type="button"
-            onClick={() => {
-              if (window.confirm('Reset all navbar categories back to factory defaults?')) {
-                resetNavbarCategoriesDefaults();
-                showToast('Navbar categories reset to defaults', 'info');
-              }
-            }}
+            onClick={() =>
+              requestTwoStepDelete({
+                title: 'Reset Navbar Categories',
+                itemName: 'All Storefront Navbar Categories',
+                description: 'Reset all navbar categories back to factory defaults.',
+                warningText: 'Any custom navbar links, ordering, or icons will be replaced by the factory defaults.',
+                confirmLabel: 'Confirm Reset Categories',
+                onConfirm: () => {
+                  resetNavbarCategoriesDefaults();
+                  showToast('Navbar categories reset to defaults', 'info');
+                }
+              })
+            }
             className="admin-action-pill-btn"
             style={{
               padding: '8px 14px',

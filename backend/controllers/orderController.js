@@ -9,13 +9,22 @@ import { escapeRegex } from '../utils/escapeRegex.js';
 
 // @desc    Create a new order
 // @route   POST /api/orders
-// @access  Public / Private (supports guests and authenticated users)
+// @access  Private (Logged-in users only)
 export const createOrder = asyncHandler(async (req, res) => {
+  if (!req.user) {
+    res.status(401);
+    throw new Error('Please login to place an order');
+  }
+
   const {
     customer,
     items,
     couponApplied,
-    paymentMethod
+    paymentMethod,
+    trackingNumber,
+    trackingCarrier,
+    notes,
+    gstin
   } = req.body;
 
   if (!Array.isArray(items) || items.length === 0) {
@@ -23,9 +32,35 @@ export const createOrder = asyncHandler(async (req, res) => {
     throw new Error('Order must contain at least one item');
   }
 
-  if (!customer || !customer.name || !customer.email || !customer.phone || !customer.address) {
+  const cleanCustomer = {
+    name: String(customer?.name || '').trim(),
+    email: String(customer?.email || '').trim().toLowerCase(),
+    phone: String(customer?.phone || '').trim(),
+    address: String(customer?.address || '').trim(),
+    city: String(customer?.city || '').trim(),
+    state: String(customer?.state || '').trim(),
+    pincode: String(customer?.pincode || '').trim()
+  };
+
+  if (!cleanCustomer.name || !cleanCustomer.email || !cleanCustomer.phone || !cleanCustomer.address || !cleanCustomer.city || !cleanCustomer.pincode) {
     res.status(400);
-    throw new Error('Customer information (name, email, phone, address, pincode) is required');
+    throw new Error('Customer information (name, email, phone, address, city, pincode) is required');
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanCustomer.email)) {
+    res.status(400);
+    throw new Error('Please provide a valid email address');
+  }
+
+  const phoneDigits = cleanCustomer.phone.replace(/\D/g, '');
+  if (phoneDigits.length < 10) {
+    res.status(400);
+    throw new Error('Please provide a valid 10-digit mobile number');
+  }
+
+  if (!/^[1-9]\d{5}$/.test(cleanCustomer.pincode)) {
+    res.status(400);
+    throw new Error('Please provide a valid 6-digit Indian PIN code');
   }
 
   // Load StoreSettings once for filament option multipliers, shipping & tax
@@ -156,10 +191,21 @@ export const createOrder = asyncHandler(async (req, res) => {
   const isCod = pmLower.includes('cash on delivery') || pmLower.includes('cod');
   const safePaymentMethod = paymentMethod || (isCod ? 'Cash on Delivery' : 'UPI (Google Pay)');
 
+  const safeTrackingNumber = String(trackingNumber || '').trim() || `CRX-${Math.floor(10000000 + Math.random() * 90000000)}`;
+  const safeTrackingCarrier =
+    String(trackingCarrier || '').trim() ||
+    (safeTrackingNumber.toUpperCase().startsWith('BLUEDART') ? 'BlueDart Express' : 'Creotex Express');
+  const combinedNotes = [
+    String(notes || '').trim(),
+    gstin ? `GSTIN: ${String(gstin).trim().toUpperCase()}` : ''
+  ]
+    .filter(Boolean)
+    .join(' | ');
+
   // Create Order in DB
   const order = new Order({
     user: req.user ? req.user._id : null,
-    customer,
+    customer: cleanCustomer,
     items: verifiedItems,
     subtotal: computedSubtotal,
     discount: computedDiscount,
@@ -170,10 +216,17 @@ export const createOrder = asyncHandler(async (req, res) => {
     paymentMethod: safePaymentMethod,
     paymentStatus: 'Pending',
     orderStatus: 'Processing',
+    trackingNumber: safeTrackingNumber,
+    trackingCarrier: safeTrackingCarrier,
+    notes: combinedNotes,
     timeline: [
       {
         status: 'Order Placed',
         note: `Order received via ${safePaymentMethod}`
+      },
+      {
+        status: 'Processing',
+        note: `AWB assigned (${safeTrackingCarrier}: ${safeTrackingNumber})`
       }
     ]
   });
@@ -190,16 +243,17 @@ export const createOrder = asyncHandler(async (req, res) => {
     }
 
     // Update or create Customer CRM entry
-    if (customer.email) {
+    if (cleanCustomer.email) {
       await Customer.findOneAndUpdate(
-        { email: String(customer.email).toLowerCase() },
+        { email: cleanCustomer.email },
         {
           $set: {
-            name: customer.name,
-            phone: customer.phone,
-            city: customer.city || '',
-            address: customer.address,
-            pincode: customer.pincode
+            name: cleanCustomer.name,
+            phone: cleanCustomer.phone,
+            city: cleanCustomer.city,
+            state: cleanCustomer.state,
+            address: cleanCustomer.address,
+            pincode: cleanCustomer.pincode
           },
           $inc: {
             totalOrders: 1,
@@ -318,12 +372,70 @@ export const getOrderById = asyncHandler(async (req, res) => {
   });
 });
 
+// @desc    Public order tracking lookup by Order ID or Tracking AWB (returns non-sensitive tracking details)
+// @route   GET /api/orders/track/:query
+// @access  Public
+export const trackOrderPublic = asyncHandler(async (req, res) => {
+  const raw = String(req.params.query || '').trim();
+  if (!raw) {
+    res.status(400);
+    throw new Error('Order ID or Tracking AWB number is required');
+  }
+
+  const normalizedUpper = raw.toUpperCase();
+  const safeRegex = new RegExp(`^${escapeRegex(raw)}$`, 'i');
+
+  const conditions = [
+    { orderId: normalizedUpper },
+    { trackingNumber: safeRegex }
+  ];
+  if (mongoose.Types.ObjectId.isValid(raw)) {
+    conditions.push({ _id: raw });
+  }
+
+  const order = await Order.findOne({ $or: conditions }).lean();
+  if (!order) {
+    res.status(404);
+    throw new Error('No order found matching that Order ID or AWB number');
+  }
+
+  res.json({
+    success: true,
+    data: {
+      id: order.orderId || (order._id ? order._id.toString() : ''),
+      orderId: order.orderId || (order._id ? order._id.toString() : ''),
+      orderStatus: order.orderStatus || 'Processing',
+      paymentMethod: order.paymentMethod || 'UPI (Google Pay)',
+      paymentStatus: order.paymentStatus || 'Pending',
+      trackingNumber: order.trackingNumber || '',
+      trackingCarrier: order.trackingCarrier || 'Creotex Express',
+      timeline: Array.isArray(order.timeline) ? order.timeline : [],
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+      totalAmount: order.totalAmount || 0,
+      destination: {
+        city: order.customer?.city || '',
+        state: order.customer?.state || '',
+        pincode: order.customer?.pincode || ''
+      },
+      items: (order.items || []).map((it) => ({
+        name: it.name,
+        quantity: it.quantity,
+        price: it.price,
+        image: it.image,
+        customConfig: it.customConfig || null
+      }))
+    }
+  });
+});
+
 // @desc    Update order status, shipping & tracking
 // @route   PUT /api/orders/:id/status
 // @access  Private/Admin
 export const updateOrderStatus = asyncHandler(async (req, res) => {
   const { id } = req.params;
-  const { orderStatus, trackingNumber, trackingCarrier, note, paymentStatus } = req.body;
+  const { orderStatus, status, trackingNumber, trackingCarrier, note, paymentStatus } = req.body;
+  const nextStatus = orderStatus || status;
 
   let order;
   if (mongoose.Types.ObjectId.isValid(id)) {
@@ -338,16 +450,20 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
     throw new Error('Order not found');
   }
 
-  if (orderStatus) order.orderStatus = orderStatus;
+  if (nextStatus) order.orderStatus = nextStatus;
   if (trackingNumber !== undefined) order.trackingNumber = trackingNumber;
   if (trackingCarrier !== undefined) order.trackingCarrier = trackingCarrier;
   if (paymentStatus !== undefined) order.paymentStatus = paymentStatus;
 
-  if (orderStatus || note) {
+  if (nextStatus || note || trackingNumber !== undefined) {
     order.timeline.push({
-      status: orderStatus || order.orderStatus,
+      status: nextStatus || order.orderStatus,
       timestamp: new Date(),
-      note: note || `Status updated to ${orderStatus}`
+      note:
+        note ||
+        (trackingNumber !== undefined && !nextStatus
+          ? `Tracking AWB updated to ${trackingNumber}`
+          : `Status updated to ${nextStatus || order.orderStatus}`)
     });
   }
 

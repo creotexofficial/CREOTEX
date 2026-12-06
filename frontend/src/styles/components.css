@@ -967,6 +967,10 @@
   margin-bottom: 16px;
 }
 
+.form-grid > div {
+  min-width: 0;
+}
+
 .form-group-full {
   grid-column: span 2;
 }
@@ -981,6 +985,9 @@
 
 .form-input {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   background: var(--bg-input);
   border: 1px solid var(--border-color);
   padding: 10px 14px;
@@ -1649,14 +1656,14 @@
 
 .dim-inputs-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 0;
 }
 
 @media (max-width: 600px) {
   .dim-inputs-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1932,16 +1939,45 @@
   }
 }
 
-/* Infill, Wall & Quality Controls */
+/* Infill, Wall & Quality Controls (Distinct Visual Sub-Cards & Dividers in Step 3) */
 .infill-block,
 .wall-count-block,
 .resolution-block,
 .pattern-block {
-  margin-top: 12px;
+  position: relative;
+  margin-top: 0;
+  margin-bottom: 18px;
+  padding: 11px 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
 }
 
-.infill-block {
-  margin-top: 0;
+.pattern-block:last-child {
+  margin-bottom: 0;
+}
+
+.resolution-block::after,
+.infill-block::after,
+.wall-count-block::after,
+.pattern-block:not(:last-child)::after,
+.orca-nozzle-support-grid::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -10px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(249, 115, 22, 0.32) 25%,
+    var(--border-color) 50%,
+    rgba(249, 115, 22, 0.32) 75%,
+    transparent 100%
+  );
+  pointer-events: none;
 }
 
 .infill-title-bar {
@@ -2061,7 +2097,7 @@
 }
 
 .preset-pill {
-  background: var(--bg-surface);
+  background: var(--bg-card);
   border: 1.5px solid var(--border-color);
   border-radius: var(--radius-md);
   padding: 8px 6px;
@@ -2107,7 +2143,7 @@
 }
 
 .pattern-pill {
-  background: var(--bg-surface);
+  background: var(--bg-card);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   font-size: 0.74rem;
@@ -2127,6 +2163,44 @@
 
 [data-theme="light"] .pattern-pill.active {
   background: #FFF7ED;
+}
+
+.c3d-orient-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+  flex-wrap: wrap;
+}
+
+.c3d-orient-row .pattern-pills {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+.c3d-orient-bracket {
+  flex: 1;
+  min-width: 210px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.c3d-orient-bracket.on {
+  color: var(--text-secondary);
+}
+
+.c3d-orient-bracket.off {
+  color: #EF4444;
+}
+
+[data-theme="light"] .c3d-orient-bracket.off {
+  color: #DC2626;
 }
 
 /* ================= ORCASLICER PROCESS CONTROLS & TELEMETRY ================= */
@@ -2153,7 +2227,7 @@
 }
 
 .orca-block-gap {
-  margin-bottom: 12px;
+  margin-bottom: 18px;
 }
 
 .orca-preset-grid {
@@ -2167,10 +2241,11 @@
 }
 
 .orca-nozzle-support-grid {
+  position: relative;
   display: grid;
   grid-template-columns: 0.85fr 1.15fr;
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
 }
 
 @media (max-width: 560px) {
@@ -2410,33 +2485,99 @@
   border-color: var(--primary);
 }
 
-.special-notes-box {
+/* Calculation Action Bar */
+.c3d-calc-bar {
   margin-top: 10px;
+  background: var(--bg-surface);
+  border: 1.5px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
 
-.special-notes-box label {
-  display: block;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  margin-bottom: 5px;
+.c3d-calc-bar.calculated {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.05);
 }
 
-.notes-textarea {
-  width: 100%;
-  background: var(--bg-input);
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius-sm);
-  color: var(--text-primary);
-  padding: 8px 10px;
+.c3d-calc-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.c3d-calc-info strong {
   font-size: 0.78rem;
-  font-family: inherit;
-  resize: vertical;
+  font-weight: 700;
+  color: var(--text-primary);
 }
 
-.notes-textarea:focus {
-  outline: none;
-  border-color: var(--primary);
+.c3d-calc-info span {
+  font-size: 0.69rem;
+  color: var(--text-muted);
+}
+
+.c3d-calc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  background: #1E293B;
+  color: #F8FAFC;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  transition: all 0.18s ease;
+}
+
+.c3d-calc-btn:hover {
+  background: #334155;
+  border-color: rgba(148, 163, 184, 0.45);
+  transform: translateY(-1px);
+}
+
+[data-theme="light"] .c3d-calc-btn {
+  background: #0F172A;
+  color: #FFFFFF;
+  border-color: #0F172A;
+}
+
+[data-theme="light"] .c3d-calc-btn:hover {
+  background: #1E293B;
+}
+
+.c3d-calc-btn.calculated {
+  background: rgba(16, 185, 129, 0.12);
+  color: #10B981;
+  border-color: rgba(16, 185, 129, 0.4);
+}
+
+[data-theme="light"] .c3d-calc-btn.calculated {
+  background: #ECFDF5;
+  color: #059669;
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+@media (max-width: 540px) {
+  .c3d-calc-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .c3d-calc-btn {
+    width: 100%;
+  }
 }
 
 /* ================= LIVE PRICE QUOTATION & CHECKOUT CARD ================= */

@@ -157,7 +157,7 @@ export const AdminFilamentHub = () => {
   // Mode: null = Subcategories Grid View, 'string' = Active Subcategory Key for Studio Editor
   const [activeSubKey, setActiveSubKey] = useState(null);
   const [savedSubSnapshot, setSavedSubSnapshot] = useState('');
-  const { requestGuardedAction } = useAdminUnsaved();
+  const { requestGuardedAction, requestTwoStepDelete } = useAdminUnsaved();
 
   // Filter tab on the overview list: 'all' | 'published' | 'draft' | 'pla' | 'petg' | 'engineering'
   const [overviewFilter, setOverviewFilter] = useState('all');
@@ -332,15 +332,22 @@ export const AdminFilamentHub = () => {
     requestGuardedAction(closeSubEditor, 'filament-editor');
   };
 
-  // Handle Delete Subcategory with confirmation
+  // Handle Delete Subcategory with 2-step verification
   const handleDeleteSubcategory = (subKey, displayName, e) => {
     if (e) e.stopPropagation();
-    if (window.confirm(`Are you sure you want to permanently delete subcategory "${displayName || subKey}" and remove its products from the store?`)) {
-      deleteFilamentSubcategory(subKey);
-      if (activeSubKey && activeSubKey.toLowerCase() === subKey.toLowerCase()) {
-        setActiveSubKey(null);
+    requestTwoStepDelete({
+      title: 'Delete Filament Subcategory',
+      itemName: displayName || subKey,
+      description: `You are about to permanently delete subcategory "${displayName || subKey}" and remove its products from the store.`,
+      warningText: 'All colors, photos, specs, and storefront listings inside this filament subcategory will be permanently removed.',
+      confirmLabel: 'Confirm Delete Subcategory',
+      onConfirm: () => {
+        deleteFilamentSubcategory(subKey);
+        if (activeSubKey && activeSubKey.toLowerCase() === subKey.toLowerCase()) {
+          setActiveSubKey(null);
+        }
       }
-    }
+    });
   };
 
   // Handle Create Subcategory Form Submit
@@ -664,11 +671,21 @@ export const AdminFilamentHub = () => {
 
   // Remove single image from active color's gallery
   const handleRemoveColorImage = (imgIndex) => {
-    const currentImgs = [...activeColorImages];
-    const updated = currentImgs.filter((_, idx) => idx !== imgIndex);
-    handleUpdateActiveColorImages(updated);
-    setActiveStudioImageIndex(prev => Math.max(0, Math.min(prev, updated.length - 1)));
-    showToast(`Photo #${imgIndex + 1} removed from ${activeColor.name}`, 'info');
+    const colorName = activeColor?.name || 'Color';
+    requestTwoStepDelete({
+      title: 'Remove Product Photo',
+      itemName: `${colorName} — Photo #${imgIndex + 1}`,
+      description: `Remove Photo #${imgIndex + 1} from ${colorName}?`,
+      warningText: 'This photo will be removed from the color gallery once you save your changes.',
+      confirmLabel: 'Confirm Remove Photo',
+      onConfirm: () => {
+        const currentImgs = [...activeColorImages];
+        const updated = currentImgs.filter((_, idx) => idx !== imgIndex);
+        handleUpdateActiveColorImages(updated);
+        setActiveStudioImageIndex(prev => Math.max(0, Math.min(prev, updated.length - 1)));
+        showToast(`Photo #${imgIndex + 1} removed from ${colorName}`, 'info');
+      }
+    });
   };
 
   // Set any image as #1 (Primary Cover Image)
@@ -723,16 +740,23 @@ export const AdminFilamentHub = () => {
   // Delete a color variant
   const handleDeleteColor = (index, e) => {
     if (e) e.stopPropagation();
-    const colName = subForm.colors[index]?.name;
-    if (window.confirm(`Delete color "${colName}"?`)) {
-      setSubForm(prev => {
-        const next = prev.colors.filter((_, i) => i !== index);
-        return { ...prev, colors: next };
-      });
-      if (selectedColorIndex >= subForm.colors.length - 1) {
-        setSelectedColorIndex(Math.max(0, subForm.colors.length - 2));
+    const colName = subForm.colors[index]?.name || `Color #${index + 1}`;
+    requestTwoStepDelete({
+      title: 'Delete Color Variant',
+      itemName: colName,
+      description: `You are about to remove color "${colName}" from this filament subcategory.`,
+      warningText: 'All images and color swatch settings for this color variant will be removed.',
+      confirmLabel: 'Confirm Delete Color',
+      onConfirm: () => {
+        setSubForm(prev => {
+          const next = prev.colors.filter((_, i) => i !== index);
+          return { ...prev, colors: next };
+        });
+        if (selectedColorIndex >= subForm.colors.length - 1) {
+          setSelectedColorIndex(Math.max(0, subForm.colors.length - 2));
+        }
       }
-    }
+    });
   };
 
   // Add new color to the subcategory
@@ -2252,7 +2276,19 @@ export const AdminFilamentHub = () => {
             <button
               type="button"
               className="admin-action-pill-btn secondary"
-              onClick={resetFilamentSubcategoriesDefaults}
+              onClick={() =>
+                requestTwoStepDelete({
+                  title: 'Reset All Filament Subcategories',
+                  itemName: 'Factory Filament Subcategories & Colors',
+                  description: 'Reset all filament subcategories and default colors back to system factory defaults.',
+                  warningText: 'Custom subcategories, custom color swatches, and edited pricing/gallery overrides will be replaced by factory defaults.',
+                  confirmLabel: 'Confirm Reset Filament Hub',
+                  onConfirm: () => {
+                    resetFilamentSubcategoriesDefaults();
+                    showToast('Filament Hub subcategories reset to factory defaults.', 'info');
+                  }
+                })
+              }
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               title="Reset all subcategories and default colors to system factory defaults"
             >
@@ -2349,9 +2385,19 @@ export const AdminFilamentHub = () => {
         };
 
         const handleDeleteWeight = (idx) => {
-          const updated = weightOpts.filter((_, i) => i !== idx);
-          updateFilamentSectionSettings({ netWeightOptions: updated });
-          showToast('Removed weight option!', 'info');
+          const weightName = weightOpts[idx]?.label || `Weight Option #${idx + 1}`;
+          requestTwoStepDelete({
+            title: 'Delete Net Weight Option',
+            itemName: weightName,
+            description: `You are about to remove net weight option "${weightName}".`,
+            warningText: 'This weight option will no longer appear in Filament Hub product cards.',
+            confirmLabel: 'Confirm Delete Weight',
+            onConfirm: () => {
+              const updated = weightOpts.filter((_, i) => i !== idx);
+              updateFilamentSectionSettings({ netWeightOptions: updated });
+              showToast('Removed weight option!', 'info');
+            }
+          });
         };
 
         const handleAddCustomType = (e) => {
@@ -2484,7 +2530,19 @@ export const AdminFilamentHub = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => updateFilamentSectionSettings({ customTypeOptions: customTypes.filter((_, i) => i !== idx) })}
+                          onClick={() =>
+                            requestTwoStepDelete({
+                              title: 'Delete Custom Filament Type',
+                              itemName: ct.label || `Custom Type #${idx + 1}`,
+                              description: `You are about to remove custom filament type "${ct.label || `Custom Type #${idx + 1}`}".`,
+                              warningText: 'This type option will no longer be selectable in Filament Hub.',
+                              confirmLabel: 'Confirm Delete Type',
+                              onConfirm: () =>
+                                updateFilamentSectionSettings({
+                                  customTypeOptions: customTypes.filter((_, i) => i !== idx)
+                                })
+                            })
+                          }
                           title="Delete custom type"
                           style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', padding: '4px', display: 'inline-flex' }}
                         >

@@ -8,25 +8,37 @@ import {
   FileCode
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { useAdminUnsaved } from './AdminUnsavedContext';
 import { api } from '../../services/api';
 import { AdminOrderDetailModal } from './AdminOrderDetailModal';
 
 export const AdminOrders = () => {
   const { orders, updateOrderStatus, deleteOrder } = useCart();
+  const { requestTwoStepDelete } = useAdminUnsaved();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [orderViewTab, setOrderViewTab] = useState('custom3d'); // 'custom3d' | 'standard'
 
+  const isCustom3dOrder = (order) =>
+    Boolean(
+      Array.isArray(order?.items) &&
+      order.items.some(
+        (it) =>
+          Boolean(it?.customConfig?.fileName || it?.customConfig?.fileType) ||
+          String(it?.id || '').startsWith('custom-3d-')
+      )
+    );
+
   // Dynamic counts for tabs
-  const custom3dOrdersCount = orders.filter(o => o?.items?.some(it => Boolean(it?.customConfig))).length;
-  const standardOrdersCount = orders.filter(o => !o?.items?.some(it => Boolean(it?.customConfig))).length;
+  const custom3dOrdersCount = orders.filter(isCustom3dOrder).length;
+  const standardOrdersCount = orders.filter(o => !isCustom3dOrder(o)).length;
 
   const filteredOrders = orders.filter(o => {
     if (!o) return false;
 
     // 1. Tab filter
-    const hasCustomConfig = Boolean(Array.isArray(o.items) && o.items.some(it => Boolean(it?.customConfig)));
+    const hasCustomConfig = isCustom3dOrder(o);
     if (orderViewTab === 'standard' && hasCustomConfig) {
       return false;
     }
@@ -390,11 +402,16 @@ export const AdminOrders = () => {
                             <button
                               className="btn-table-icon danger"
                               title="Delete Order Record"
-                              onClick={() => {
-                                if (window.confirm(`Delete Custom 3D Order #${ord.id}?`)) {
-                                  deleteOrder(ord.id);
-                                }
-                              }}
+                              onClick={() =>
+                                requestTwoStepDelete({
+                                  title: 'Delete Custom 3D Order',
+                                  itemName: `Order #${ord.id}`,
+                                  description: `You are about to permanently remove Custom 3D Order #${ord.id}.`,
+                                  warningText: 'All order records and printing details for this order will be permanently removed.',
+                                  confirmLabel: 'Confirm Delete Order',
+                                  onConfirm: () => deleteOrder(ord.id)
+                                })
+                              }
                             >
                               <Trash2 size={14} />
                             </button>
@@ -493,11 +510,16 @@ export const AdminOrders = () => {
                           <button
                             className="btn-table-icon danger"
                             title="Delete Order Record"
-                            onClick={() => {
-                              if (window.confirm(`Delete order record #${ord.id}?`)) {
-                                deleteOrder(ord.id);
-                              }
-                            }}
+                            onClick={() =>
+                              requestTwoStepDelete({
+                                title: 'Delete Order Record',
+                                itemName: `Order #${ord.id}`,
+                                description: `You are about to permanently remove order record #${ord.id}.`,
+                                warningText: 'This order record will be permanently removed from your order history.',
+                                confirmLabel: 'Confirm Delete Order',
+                                onConfirm: () => deleteOrder(ord.id)
+                              })
+                            }
                           >
                             <Trash2 size={14} />
                           </button>

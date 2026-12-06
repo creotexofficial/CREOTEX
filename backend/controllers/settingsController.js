@@ -45,7 +45,7 @@ export const updateSettings = asyncHandler(async (req, res) => {
     'gstRate', 'freeShippingThreshold', 'standardShippingCost',
     'currencySymbol', 'announcementBanner', 'bannerActive', 'maintenanceMode',
     'navbarCategories', 'navbarSettings', 'heroSlides', 'heroSideBanners', 'filamentSubcategories',
-    'flashDealsSettings', 'filamentSectionSettings', 'custom3dStudioSettings'
+    'flashDealsSettings', 'filamentSectionSettings', 'custom3dStudioSettings', 'paymentSettings'
   ];
 
   fields.forEach(f => {

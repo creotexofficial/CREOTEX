@@ -165,7 +165,7 @@ export const AdminHeroBanners = () => {
   const [libraryAssets, setLibraryAssets] = useState([]);
   const fileInputRef = useRef(null);
 
-  const { requestGuardedAction } = useAdminUnsaved();
+  const { requestGuardedAction, requestTwoStepDelete } = useAdminUnsaved();
 
   // Slide Modal State
   const [isSlideModalOpen, setIsSlideModalOpen] = useState(false);
@@ -251,10 +251,17 @@ export const AdminHeroBanners = () => {
   };
 
   const handleResetDefaults = () => {
-    if (window.confirm('Reset all Hero Slides and Side Cards back to default demo banners?')) {
-      resetHeroDefaults();
-      showToast('Hero banners reset to defaults.', 'info');
-    }
+    requestTwoStepDelete({
+      title: 'Reset Hero Banners to Defaults',
+      itemName: 'All Hero Slides & Side Banners',
+      description: 'Reset all Hero Slides and Side Cards back to default demo banners.',
+      warningText: 'Any custom banner images, titles, and CTA links you added will be replaced by the factory defaults.',
+      confirmLabel: 'Confirm Reset Hero Banners',
+      onConfirm: () => {
+        resetHeroDefaults();
+        showToast('Hero banners reset to defaults.', 'info');
+      }
+    });
   };
 
   // Image Upload (Device -> Compressed Data URL so localStorage & MongoDB always persist)
@@ -828,11 +835,16 @@ export const AdminHeroBanners = () => {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      if (window.confirm(`Delete slide "${slide.titleHighlight || slide.title}"?`)) {
-                        deleteHeroSlide(slide.id);
-                      }
-                    }}
+                    onClick={() =>
+                      requestTwoStepDelete({
+                        title: 'Delete Hero Slide',
+                        itemName: slide.titleHighlight || slide.title || 'Hero Slide',
+                        description: `You are about to delete hero slide "${slide.titleHighlight || slide.title}".`,
+                        warningText: 'This slide and its promotional layout will be permanently removed from the home carousel.',
+                        confirmLabel: 'Confirm Delete Slide',
+                        onConfirm: () => deleteHeroSlide(slide.id)
+                      })
+                    }
                     style={{
                       background: 'rgba(239, 68, 68, 0.12)',
                       color: '#EF4444',
@@ -987,11 +999,16 @@ export const AdminHeroBanners = () => {
 
                     <button
                       type="button"
-                      onClick={() => {
-                        if (window.confirm(`Delete side card "${banner.title}"?`)) {
-                          deleteHeroSideBanner(banner.id);
-                        }
-                      }}
+                      onClick={() =>
+                        requestTwoStepDelete({
+                          title: 'Delete Hero Side Card',
+                          itemName: banner.title || 'Side Banner',
+                          description: `You are about to delete side card "${banner.title}".`,
+                          warningText: 'This promotional side card will be permanently removed from the home hero section.',
+                          confirmLabel: 'Confirm Delete Card',
+                          onConfirm: () => deleteHeroSideBanner(banner.id)
+                        })
+                      }
                       style={{
                         background: 'rgba(239, 68, 68, 0.12)',
                         color: '#EF4444',

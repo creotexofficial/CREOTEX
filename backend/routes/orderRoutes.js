@@ -4,15 +4,17 @@ import {
   getMyOrders,
   getAllOrders,
   getOrderById,
+  trackOrderPublic,
   updateOrderStatus,
   deleteOrder
 } from '../controllers/orderController.js';
-import { protect, optionalProtect, adminOnly } from '../middleware/authMiddleware.js';
+import { protect, adminOnly } from '../middleware/authMiddleware.js';
 import { orderLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
-router.post('/', orderLimiter, optionalProtect, createOrder);
+router.post('/', orderLimiter, protect, createOrder);
+router.get('/track/:query', trackOrderPublic);
 router.get('/my-orders', protect, getMyOrders);
 router.get('/', protect, adminOnly, getAllOrders);
 

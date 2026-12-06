@@ -12,10 +12,13 @@ import {
   Palette,
   SlidersHorizontal,
   IndianRupee,
-  Layers
+  Layers,
+  Copy,
+  X,
+  AlertTriangle
 } from 'lucide-react';
 import { useCart, DEFAULT_CUSTOM_3D_STUDIO_SETTINGS } from '../../context/CartContext';
-import { useAdminUnsavedGuard } from './AdminUnsavedContext';
+import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 
 const PROCESS_BOX_META = [
   { key: 'layerHeightEnabled', label: 'Process Layer Height Box', desc: '0.12mm / 0.16mm / 0.20mm / 0.28mm presets' },
@@ -23,7 +26,8 @@ const PROCESS_BOX_META = [
   { key: 'supportsEnabled', label: 'Supports Box', desc: 'None / Tree (Auto) / Normal (Auto)' },
   { key: 'infillEnabled', label: 'Sparse Infill Density (1–100%)', desc: '1% to 100% slider & editable % input' },
   { key: 'wallsEnabled', label: 'Wall Loops Box', desc: '1 to 8 perimeter wall loops slider' },
-  { key: 'patternEnabled', label: 'Sparse Infill Pattern Box', desc: 'Gyroid / Cross Hatch / Honeycomb / Grid' }
+  { key: 'patternEnabled', label: 'Sparse Infill Pattern Box', desc: 'Gyroid / Cross Hatch / Honeycomb / Grid' },
+  { key: 'autoOrientEnabled', label: 'Auto Orientation Box', desc: 'Auto Orient ON / OFF toggle buttons' }
 ];
 
 const LAYER_LABELS = {
@@ -133,6 +137,7 @@ export const AdminCustom3DStudio = () => {
     showToast
   } = useCart();
 
+  const { requestTwoStepDelete } = useAdminUnsaved();
   const [draft, setDraft] = useState(() => buildStudioDraft(custom3dStudioSettings));
   const [expandedMatColors, setExpandedMatColors] = useState({});
 
@@ -195,10 +200,18 @@ export const AdminCustom3DStudio = () => {
   });
 
   const handleReset = () => {
-    if (!window.confirm('Reset all Custom 3D Studio materials, colors, process locks, and pricing to defaults?')) return;
-    resetCustom3dStudioDefaults();
-    setDraft(DEFAULT_CUSTOM_3D_STUDIO_SETTINGS);
-    showToast?.('Custom 3D Studio settings reset to defaults.', 'info');
+    requestTwoStepDelete({
+      title: 'Reset Custom 3D Studio to Defaults',
+      itemName: 'All Studio Materials, Colors & Pricing',
+      description: 'Reset all Custom 3D Studio materials, colors, process locks, and pricing to defaults.',
+      warningText: 'Any custom material profiles, per-material color prices, and process settings will be replaced by factory defaults.',
+      confirmLabel: 'Confirm Reset Studio',
+      onConfirm: () => {
+        resetCustom3dStudioDefaults();
+        setDraft(DEFAULT_CUSTOM_3D_STUDIO_SETTINGS);
+        showToast?.('Custom 3D Studio settings reset to defaults.', 'info');
+      }
+    });
   };
 
   // Materials handlers
@@ -322,10 +335,47 @@ export const AdminCustom3DStudio = () => {
     });
   };
 
-  const removeMaterial = (idx) => {
+  const duplicateMaterial = (idx) => {
+    const source = (draft.materials || [])[idx];
+    if (!source) return;
+    const clonedOverrides =
+      source.colorOverrides && typeof source.colorOverrides === 'object'
+        ? JSON.parse(JSON.stringify(source.colorOverrides))
+        : undefined;
+    const copyId = `mat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const baseName = String(source.name || 'Material').trim() || 'Material';
+    const cloned = {
+      ...source,
+      id: copyId,
+      name: `${baseName} (Copy)`,
+      ...(Array.isArray(source.colorIds) ? { colorIds: [...source.colorIds] } : {}),
+      ...(clonedOverrides ? { colorOverrides: clonedOverrides } : {})
+    };
     setDraft((prev) => {
-      if ((prev.materials || []).length <= 1) return prev;
-      return { ...prev, materials: prev.materials.filter((_, i) => i !== idx) };
+      const list = [...(prev.materials || [])];
+      list.splice(idx + 1, 0, cloned);
+      return { ...prev, materials: list };
+    });
+    showToast?.(`Duplicated "${baseName}" profile!`, 'success');
+  };
+
+  const removeMaterial = (idx) => {
+    if ((draft.materials || []).length <= 1) return;
+    const targetMat = (draft.materials || [])[idx];
+    const matName = targetMat?.name || 'Material';
+    requestTwoStepDelete({
+      title: 'Delete Engineering Material',
+      itemName: matName,
+      description: `You are about to remove material profile "${matName}" and its custom color pricing.`,
+      warningText: 'This material profile and any per-material color overrides inside it will be deleted from this draft.',
+      confirmLabel: 'Confirm Delete Material',
+      onConfirm: () => {
+        setDraft((prev) => {
+          if ((prev.materials || []).length <= 1) return prev;
+          return { ...prev, materials: prev.materials.filter((_, i) => i !== idx) };
+        });
+        showToast?.(`Material "${matName}" deleted.`, 'info');
+      }
     });
   };
 
@@ -371,30 +421,43 @@ export const AdminCustom3DStudio = () => {
   };
 
   const removeColor = (idx) => {
-    setDraft((prev) => {
-      if ((prev.colors || []).length <= 1) return prev;
-      const targetColor = prev.colors[idx];
-      const remainingColors = prev.colors.filter((_, i) => i !== idx);
-      const fallbackId = remainingColors[0]?.id;
-      const nextMaterials = (prev.materials || []).map((mat) => {
-        const nextMat = { ...mat };
-        if (nextMat.colorOverrides && targetColor?.id && nextMat.colorOverrides[targetColor.id]) {
-          const nextOverrides = { ...nextMat.colorOverrides };
-          delete nextOverrides[targetColor.id];
-          nextMat.colorOverrides = nextOverrides;
-        }
-        if (!Array.isArray(nextMat.colorIds)) return nextMat;
-        const filtered = nextMat.colorIds.filter((id) => id !== targetColor?.id);
-        return {
-          ...nextMat,
-          colorIds: filtered.length > 0 ? filtered : (fallbackId ? [fallbackId] : [])
-        };
-      });
-      return {
-        ...prev,
-        colors: remainingColors,
-        materials: nextMaterials
-      };
+    if ((draft.colors || []).length <= 1) return;
+    const targetColor = (draft.colors || [])[idx];
+    const colorName = targetColor?.name || 'Color';
+    requestTwoStepDelete({
+      title: 'Delete Filament Color',
+      itemName: colorName,
+      description: `You are about to remove "${colorName}" from the global filament palette.`,
+      warningText: 'This color and its overrides will be unlinked from all Engineering Materials in this draft.',
+      confirmLabel: 'Confirm Delete Color',
+      onConfirm: () => {
+        setDraft((prev) => {
+          if ((prev.colors || []).length <= 1) return prev;
+          const currentTarget = prev.colors[idx];
+          const remainingColors = prev.colors.filter((_, i) => i !== idx);
+          const fallbackId = remainingColors[0]?.id;
+          const nextMaterials = (prev.materials || []).map((mat) => {
+            const nextMat = { ...mat };
+            if (nextMat.colorOverrides && currentTarget?.id && nextMat.colorOverrides[currentTarget.id]) {
+              const nextOverrides = { ...nextMat.colorOverrides };
+              delete nextOverrides[currentTarget.id];
+              nextMat.colorOverrides = nextOverrides;
+            }
+            if (!Array.isArray(nextMat.colorIds)) return nextMat;
+            const filtered = nextMat.colorIds.filter((id) => id !== currentTarget?.id);
+            return {
+              ...nextMat,
+              colorIds: filtered.length > 0 ? filtered : (fallbackId ? [fallbackId] : [])
+            };
+          });
+          return {
+            ...prev,
+            colors: remainingColors,
+            materials: nextMaterials
+          };
+        });
+        showToast?.(`Color "${colorName}" deleted.`, 'info');
+      }
     });
   };
 
@@ -438,7 +501,7 @@ export const AdminCustom3DStudio = () => {
   const pr = draft.pricing || DEFAULT_CUSTOM_3D_STUDIO_SETTINGS.pricing;
 
   return (
-    <div style={{ maxWidth: '1080px' }}>
+    <div style={{ width: '100%', maxWidth: '1120px', margin: '0 auto', padding: '24px 24px 40px', boxSizing: 'border-box' }}>
       {/* Top Action Banner */}
       <div
         style={{
@@ -472,7 +535,7 @@ export const AdminCustom3DStudio = () => {
               Custom 3D Printing Studio Manager
             </h3>
             <p style={{ margin: '2px 0 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-              Materials, filament colors, OrcaSlicer process locks (non-clickable), &amp; live pricing rules.
+              Materials, filament colors, process locks (non-clickable), &amp; live pricing rules.
             </p>
           </div>
         </div>
@@ -560,7 +623,7 @@ export const AdminCustom3DStudio = () => {
                     <div
                       style={{
                         display: 'grid',
-                        gridTemplateColumns: 'minmax(160px, 1.4fr) minmax(130px, 1.2fr) 90px 85px auto auto',
+                        gridTemplateColumns: 'minmax(160px, 1.4fr) minmax(130px, 1.2fr) 90px 85px auto auto auto',
                         gap: '8px',
                         alignItems: 'end'
                       }}
@@ -624,9 +687,30 @@ export const AdminCustom3DStudio = () => {
                       </button>
                       <button
                         type="button"
+                        onClick={() => duplicateMaterial(idx)}
+                        title="Duplicate material profile (same colors & pricing)"
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid var(--border-color)',
+                          background: 'var(--bg-card)',
+                          color: 'var(--primary)',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          fontWeight: 700,
+                          fontSize: '0.75rem',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <Copy size={14} />
+                        <span>Duplicate</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => removeMaterial(idx)}
                         disabled={(draft.materials || []).length <= 1}
-                        title="Delete material"
+                        title="Delete material (2-step verification)"
                         style={{
                           padding: '8px',
                           borderRadius: '8px',
@@ -1061,7 +1145,7 @@ export const AdminCustom3DStudio = () => {
             <SlidersHorizontal size={18} color="#F97316" />
             <div>
               <div style={{ fontWeight: 800, fontSize: '0.95rem' }}>
-                03. OrcaSlicer Process &amp; Strength Controls
+                03. Process &amp; Strength Controls
               </div>
               <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
                 Locked boxes or options stay visible on the Studio page but cannot be clicked by customers.

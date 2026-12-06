@@ -77,6 +77,10 @@ const storeSettingsSchema = new mongoose.Schema(
     custom3dStudioSettings: {
       type: mongoose.Schema.Types.Mixed,
       default: undefined
+    },
+    paymentSettings: {
+      type: mongoose.Schema.Types.Mixed,
+      default: undefined
     }
   },
   {

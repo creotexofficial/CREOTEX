@@ -31,8 +31,9 @@ export const AdminLogin = () => {
   const canvasRef = useRef(null);
   const mousePos = useRef({ x: -1000, y: -1000 });
 
-  // Live Clock & Dynamic Ping
+  // Live Clock & Dynamic Ping + Warmup Render Backend & Preload Admin Suite
   useEffect(() => {
+    let active = true;
     const updateClock = () => {
       const now = new Date();
       setCurrentTime(now.toTimeString().split(' ')[0] + ' IST');
@@ -40,13 +41,29 @@ export const AdminLogin = () => {
     updateClock();
     const timer = setInterval(updateClock, 1000);
 
-    const pingTimer = setInterval(() => {
-      setPingMs(Math.floor(12 + Math.random() * 6));
-    }, 4000);
+    // Silently wake up live backend (Render cold start) while admin types credentials
+    const pingStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    api.healthCheck()
+      .then(() => {
+        if (!active) return;
+        const elapsed = Math.max(
+          8,
+          Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - pingStart)
+        );
+        setPingMs(elapsed);
+      })
+      .catch(() => {});
+
+    // Preload AdminLayout & AdminDashboard JS chunks in background so post-login transition is instant
+    const preloadTimer = setTimeout(() => {
+      import('./AdminLayout').catch(() => {});
+      import('./AdminDashboard').catch(() => {});
+    }, 150);
 
     return () => {
+      active = false;
       clearInterval(timer);
-      clearInterval(pingTimer);
+      clearTimeout(preloadTimer);
     };
   }, []);
 
@@ -136,32 +153,31 @@ export const AdminLogin = () => {
     };
   }, []);
 
-  // Form Submit
-  const handleAuthSubmit = (e) => {
+  // Form Submit (immediate request without artificial delay)
+  const handleAuthSubmit = async (e) => {
     e?.preventDefault();
+    if (isLoading) return;
     setErrorMessage('');
     setIsLoading(true);
 
-    setTimeout(async () => {
-      try {
-        const authResponse = await api.auth.login({ email, password });
-        if (authResponse.data?.role !== 'super_admin') {
-          throw new Error('Access Denied: Account lacks Super Admin privileges.');
-        }
-
-        localStorage.setItem('creotex_auth_token', authResponse.data.token);
-        const res = await login(email, password, authResponse.data);
-        if (!res?.success) {
-          throw new Error(res?.message || 'Invalid root credentials.');
-        }
-      } catch (error) {
-        localStorage.removeItem('creotex_auth_token');
-        setErrorMessage(error.message || 'Invalid root credentials.');
-        triggerShake();
-      } finally {
-        setIsLoading(false);
+    try {
+      const authResponse = await api.auth.login({ email, password });
+      if (authResponse.data?.role !== 'super_admin') {
+        throw new Error('Access Denied: Account lacks Super Admin privileges.');
       }
-    }, 450);
+
+      localStorage.setItem('creotex_auth_token', authResponse.data.token);
+      const res = await login(email, password, authResponse.data);
+      if (!res?.success) {
+        throw new Error(res?.message || 'Invalid root credentials.');
+      }
+    } catch (error) {
+      localStorage.removeItem('creotex_auth_token');
+      setErrorMessage(error.message || 'Invalid root credentials.');
+      triggerShake();
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const triggerShake = () => {

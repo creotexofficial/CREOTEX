@@ -31,7 +31,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
     openQuickView,
     addItem,
     setAdminActiveTab,
-    setCurrentView
+    setCurrentView,
+    openTrackOrderModal
   } = useCart();
 
   const isDark = theme === 'dark';
@@ -116,7 +117,7 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
     setTrackedOrder(null);
     setOrdersLoading(true);
     try {
-      const res = await api.orders.getById(id);
+      const res = await api.orders.track(id).catch(() => api.orders.getById(id));
       if (res?.data) {
         setTrackedOrder(res.data);
       } else {
@@ -781,12 +782,32 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                         </span>
                         {placed && <span>{placed}</span>}
                       </div>
-                      {ord.trackingNumber && (
-                        <div style={{ marginTop: '5px', paddingTop: '5px', borderTop: `1px solid ${borderCol}`, fontSize: '0.7rem', display: 'flex', alignItems: 'center', gap: '5px', color: '#10B981', fontWeight: '600' }}>
-                          <Truck size={12} />
-                          <span>{ord.trackingCarrier ? `${ord.trackingCarrier}: ` : 'AWB: '}{ord.trackingNumber}</span>
-                        </div>
-                      )}
+                      <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: `1px solid ${borderCol}`, fontSize: '0.7rem', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: ord.trackingNumber ? '#10B981' : 'var(--text-muted)', fontWeight: '600', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          <Truck size={12} style={{ flexShrink: 0 }} />
+                          <span>{ord.trackingNumber ? `${ord.trackingCarrier ? `${ord.trackingCarrier}: ` : 'AWB: '}${ord.trackingNumber}` : 'Tracking pending'}</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            openTrackOrderModal(oid);
+                          }}
+                          style={{
+                            padding: '2px 8px',
+                            borderRadius: '6px',
+                            border: '1px solid rgba(249, 115, 22, 0.45)',
+                            background: 'rgba(249, 115, 22, 0.12)',
+                            color: '#F97316',
+                            fontSize: '0.68rem',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            flexShrink: 0
+                          }}
+                        >
+                          Live Track →
+                        </button>
+                      </div>
                     </div>
                   );
                 })}

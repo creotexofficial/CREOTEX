@@ -8,6 +8,36 @@ export const AdminUnsavedProvider = ({ children }) => {
   const [dirtySummary, setDirtySummary] = useState([]);
   const [promptState, setPromptState] = useState(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [deleteState, setDeleteState] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const requestTwoStepDelete = useCallback((config) => {
+    if (!config) return;
+    setDeleteState({
+      title: config.title || 'Delete Item',
+      itemName: config.itemName || 'this item',
+      description: config.description || '',
+      warningText: config.warningText || '',
+      confirmLabel: config.confirmLabel || 'Confirm Permanent Delete',
+      onConfirm: config.onConfirm,
+      step: 1
+    });
+  }, []);
+
+  const handleConfirmTwoStepDelete = async () => {
+    if (!deleteState || isDeleting) return;
+    if (deleteState.step === 1) {
+      setDeleteState((prev) => (prev ? { ...prev, step: 2 } : null));
+      return;
+    }
+    setIsDeleting(true);
+    try {
+      await deleteState.onConfirm?.();
+      setDeleteState(null);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const syncDirtySummary = useCallback(() => {
     const next = [];
@@ -139,8 +169,9 @@ export const AdminUnsavedProvider = ({ children }) => {
     dirtySummary,
     setGuard,
     removeGuard,
-    requestGuardedAction
-  }), [hasUnsavedChanges, dirtySummary, setGuard, removeGuard, requestGuardedAction]);
+    requestGuardedAction,
+    requestTwoStepDelete
+  }), [hasUnsavedChanges, dirtySummary, setGuard, removeGuard, requestGuardedAction, requestTwoStepDelete]);
 
   return (
     <AdminUnsavedContext.Provider value={contextValue}>
@@ -308,6 +339,187 @@ export const AdminUnsavedProvider = ({ children }) => {
           </div>
         </div>
       )}
+
+      {/* Global 2-Step Verification Delete Modal across Super Admin Panel */}
+      {deleteState && (
+        <div
+          className="admin-unsaved-overlay"
+          onClick={() => !isDeleting && setDeleteState(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-2step-delete-title"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 100000,
+            background: 'rgba(15, 23, 42, 0.76)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            className="admin-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '450px',
+              background: 'var(--bg-card, #ffffff)',
+              color: 'var(--text-primary, #0f172a)',
+              borderRadius: '18px',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              boxShadow: '0 25px 60px rgba(0, 0, 0, 0.42)',
+              overflow: 'hidden'
+            }}
+          >
+            <div
+              style={{
+                padding: '16px 20px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+                borderBottom: '1px solid var(--border-color, rgba(148, 163, 184, 0.2))'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div
+                  style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '11px',
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    color: '#EF4444',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}
+                >
+                  <Trash2 size={18} />
+                </div>
+                <div>
+                  <h3
+                    id="admin-2step-delete-title"
+                    style={{ margin: 0, fontSize: '1rem', fontWeight: 800, color: '#EF4444' }}
+                  >
+                    {deleteState.step === 1
+                      ? `${deleteState.title} (Step 1 / 2)`
+                      : `Final Delete Warning (Step 2 / 2)`}
+                  </h3>
+                  <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    {deleteState.itemName}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeleteState(null)}
+                aria-label="Close"
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border-color, rgba(148, 163, 184, 0.25))',
+                  background: 'transparent',
+                  color: 'var(--text-secondary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ padding: '18px 20px', fontSize: '0.88rem', lineHeight: 1.55 }}>
+              {deleteState.step === 1 ? (
+                <p style={{ margin: 0, color: 'var(--text-secondary)' }}>
+                  {deleteState.description ||
+                    `Are you sure you want to delete "${deleteState.itemName}"? You will need to verify once more on Step 2 to permanently remove it.`}
+                </p>
+              ) : (
+                <div
+                  style={{
+                    background: 'rgba(239, 68, 68, 0.12)',
+                    border: '1px solid rgba(239, 68, 68, 0.4)',
+                    borderRadius: '10px',
+                    padding: '12px 14px',
+                    color: '#EF4444',
+                    fontWeight: 700,
+                    fontSize: '0.84rem',
+                    lineHeight: 1.5
+                  }}
+                >
+                  {deleteState.warningText ||
+                    `Final Confirmation (2/2): "${deleteState.itemName}" will be permanently deleted and cannot be recovered.`}
+                </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: '14px 20px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'flex-end',
+                gap: '10px',
+                borderTop: '1px solid var(--border-color, rgba(148, 163, 184, 0.2))',
+                background: 'var(--bg-subtle, rgba(148, 163, 184, 0.06))'
+              }}
+            >
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeleteState(null)}
+                className="admin-action-pill-btn"
+              >
+                Cancel
+              </button>
+
+              {deleteState.step === 1 ? (
+                <button
+                  type="button"
+                  onClick={handleConfirmTwoStepDelete}
+                  className="admin-action-pill-btn"
+                  style={{
+                    background: 'rgba(239, 68, 68, 0.14)',
+                    borderColor: 'rgba(239, 68, 68, 0.45)',
+                    color: '#EF4444',
+                    fontWeight: 800
+                  }}
+                >
+                  Continue to Step 2 →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={handleConfirmTwoStepDelete}
+                  className="admin-action-pill-btn"
+                  style={{
+                    background: '#EF4444',
+                    borderColor: '#EF4444',
+                    color: '#FFFFFF',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <Trash2 size={14} />
+                  <span>{isDeleting ? 'Deleting...' : deleteState.confirmLabel}</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </AdminUnsavedContext.Provider>
   );
 };
@@ -318,7 +530,8 @@ export const useAdminUnsaved = () => {
     return {
       hasUnsavedChanges: false,
       dirtySummary: [],
-      requestGuardedAction: (fn) => fn?.()
+      requestGuardedAction: (fn) => fn?.(),
+      requestTwoStepDelete: (cfg) => cfg?.onConfirm?.()
     };
   }
   return ctx;

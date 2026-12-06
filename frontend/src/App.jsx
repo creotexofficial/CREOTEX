@@ -15,9 +15,11 @@ const Custom3DPrintPage = lazy(() => import('./components/home/Custom3DPrintPage
 const CartDrawer = lazy(() => import('./components/modals/CartDrawer').then(m => ({ default: m.CartDrawer })));
 const QuickViewModal = lazy(() => import('./components/modals/QuickViewModal').then(m => ({ default: m.QuickViewModal })));
 const CheckoutModal = lazy(() => import('./components/modals/CheckoutModal').then(m => ({ default: m.CheckoutModal })));
+const TrackOrderModal = lazy(() => import('./components/modals/TrackOrderModal').then(m => ({ default: m.TrackOrderModal })));
 const AuthModal = lazy(() => import('./components/modals/AuthModal').then(m => ({ default: m.AuthModal })));
 const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(m => ({ default: m.AdminLayout })));
 const AdminLogin = lazy(() => import('./components/admin/AdminLogin').then(m => ({ default: m.AdminLogin })));
+const NotFoundPage = lazy(() => import('./components/common/NotFoundPage').then(m => ({ default: m.NotFoundPage })));
 
 const AppContent = () => {
   const { currentView, currentUser } = useCart();
@@ -44,6 +46,7 @@ const AppContent = () => {
           <CartDrawer />
           <QuickViewModal />
           <CheckoutModal />
+          <TrackOrderModal />
           <AuthModal />
         </Suspense>
       </>
@@ -59,9 +62,29 @@ const AppContent = () => {
           <CartDrawer />
           <QuickViewModal />
           <CheckoutModal />
+          <TrackOrderModal />
           <AuthModal />
         </Suspense>
       </>
+    );
+  }
+
+  // Dedicated 404 Error Page View (Lazy-loaded on unknown routes)
+  if (currentView === '404') {
+    return (
+      <div className="creotex-app-root" style={{ position: 'relative', zIndex: 1 }}>
+        <Header />
+        <MegaNav />
+        <Suspense fallback={<div style={{ minHeight: '60vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>Loading...</div>}>
+          <NotFoundPage />
+          <CartDrawer />
+          <QuickViewModal />
+          <CheckoutModal />
+          <TrackOrderModal />
+          <AuthModal />
+        </Suspense>
+        <Footer />
+      </div>
     );
   }
 
@@ -100,6 +123,7 @@ const AppContent = () => {
           <CartDrawer />
           <QuickViewModal />
           <CheckoutModal />
+          <TrackOrderModal />
           <AuthModal />
         </Suspense>
       </div>

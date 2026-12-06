@@ -313,6 +313,12 @@ export const AdminOrderDetailModal = ({ order, isOpen, onClose, onUpdateStatus }
                     <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.7rem' }}>Layer Height</span>
                     <strong>{cfg.resolution || '0.20mm'}</strong>
                   </div>
+                  {cfg.autoOrientation && (
+                    <div>
+                      <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.7rem' }}>Auto Orientation</span>
+                      <strong>{cfg.autoOrientation}</strong>
+                    </div>
+                  )}
                   <div>
                     <span style={{ color: 'var(--text-muted)', display: 'block', fontSize: '0.7rem' }}>Part Dimensions</span>
                     <strong>{cfg.dimensions || 'Standard Scale'}</strong>

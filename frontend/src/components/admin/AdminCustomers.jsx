@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useCart } from '../../context/CartContext';
+import { useAdminUnsaved } from './AdminUnsavedContext';
 import {
   Users,
   Search,
@@ -12,6 +13,7 @@ import {
 
 export const AdminCustomers = () => {
   const { customers, addCustomer, updateCustomer, deleteCustomer } = useCart();
+  const { requestTwoStepDelete } = useAdminUnsaved();
   const [search, setSearch] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -144,11 +146,16 @@ export const AdminCustomers = () => {
                       <button
                         className="btn-table-icon danger"
                         title="Delete Customer"
-                        onClick={() => {
-                          if (window.confirm(`Delete customer ${c.name}?`)) {
-                            deleteCustomer(c.id);
-                          }
-                        }}
+                        onClick={() =>
+                          requestTwoStepDelete({
+                            title: 'Delete Customer Record',
+                            itemName: c.name,
+                            description: `You are about to remove customer "${c.name}".`,
+                            warningText: 'All saved profile details for this customer record will be permanently deleted.',
+                            confirmLabel: 'Confirm Delete Customer',
+                            onConfirm: () => deleteCustomer(c.id)
+                          })
+                        }
                       >
                         <Trash2 size={14} strokeWidth={2} />
                       </button>

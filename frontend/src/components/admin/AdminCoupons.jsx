@@ -12,7 +12,7 @@ import {
 
 export const AdminCoupons = () => {
   const { coupons, addCoupon, deleteCoupon } = useCart();
-  const { requestGuardedAction } = useAdminUnsaved();
+  const { requestGuardedAction, requestTwoStepDelete } = useAdminUnsaved();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -135,11 +135,16 @@ export const AdminCoupons = () => {
                     <button
                       className="btn-table-icon danger"
                       title="Delete Coupon"
-                      onClick={() => {
-                        if (window.confirm(`Delete coupon code ${c.code}?`)) {
-                          deleteCoupon(c.code);
-                        }
-                      }}
+                      onClick={() =>
+                        requestTwoStepDelete({
+                          title: 'Delete Coupon Code',
+                          itemName: c.code,
+                          description: `You are about to remove coupon code "${c.code}".`,
+                          warningText: 'Customers will no longer be able to apply this promo code at checkout once deleted.',
+                          confirmLabel: 'Confirm Delete Coupon',
+                          onConfirm: () => deleteCoupon(c.code)
+                        })
+                      }
                     >
                       <Trash2 size={14} strokeWidth={2} />
                     </button>

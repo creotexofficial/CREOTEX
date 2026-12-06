@@ -16,7 +16,7 @@ export const Custom3DPrintPage = () => {
   const FAQS = [
     {
       q: 'What 3D and 2D file formats are accepted?',
-      a: 'We accept 3D CAD files (.STL, .3MF from OrcaSlicer/Bambu Studio, .STEP, .STP) as well as 2D reference images (.JPG, .PNG, .WEBP, .BMP, .SVG) for custom manufacturing and lithophanes.'
+      a: 'We accept 3D CAD files (.STL, .3MF, .STEP, .STP) as well as 2D reference images (.JPG, .PNG, .WEBP, .BMP, .SVG) for custom manufacturing and lithophanes.'
     },
     {
       q: 'What is the dimensional tolerance and print quality?',
@@ -64,8 +64,8 @@ export const Custom3DPrintPage = () => {
                     <span className="c3d-wf-num">01</span>
                     <div className="c3d-wf-icon"><UploadCloud size={20} /></div>
                   </div>
-                  <h4>Upload CAD or Orca .3MF</h4>
-                  <p>Drag &amp; drop any .STL, OrcaSlicer .3MF, .STEP model or 2D image.</p>
+                  <h4>Upload CAD or .3MF</h4>
+                  <p>Drag &amp; drop any .STL, .3MF, .STEP model or 2D image.</p>
                 </div>
 
                 <div className="c3d-workflow-step">
@@ -82,8 +82,8 @@ export const Custom3DPrintPage = () => {
                     <span className="c3d-wf-num">03</span>
                     <div className="c3d-wf-icon"><Zap size={20} /></div>
                   </div>
-                  <h4>Hybrid OrcaSlicer Quote</h4>
-                  <p>Real-time pricing from true mesh volume, OrcaSlicer .3MF data, infill &amp; supports.</p>
+                  <h4>Instant Precision Quote</h4>
+                  <p>Real-time pricing from true mesh volume, .3MF metadata, infill &amp; supports.</p>
                 </div>
 
                 <div className="c3d-workflow-step">
