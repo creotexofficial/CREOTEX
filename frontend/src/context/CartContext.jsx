@@ -120,8 +120,8 @@ export const DEFAULT_HERO_SLIDES = [
     id: 'slide-1',
     badge: 'Precision 3D Filament Spools',
     badgeColor: '#EA580C',
-    title: 'High-Flow 1.75mm Filaments &',
-    titleHighlight: '1KG Engineering Spools',
+    title: 'Creotex 3D - Filaments,',
+    titleHighlight: '3D Prints & Custom Print Studio',
     description: 'Hyper PLA, Carbon Fiber PETG-CF, High-Heat ABS & Shockproof TPU 95A. Vacuum-sealed spools with ±0.02mm diameter tolerance.',
     primaryBtnText: 'Explore Filament Spools →',
     primaryBtnAction: 'link',
@@ -329,6 +329,21 @@ export const normalizeCustom3dStudioSettings = (raw) => {
     ...(m?.colorOverrides && typeof m.colorOverrides === 'object' ? { colorOverrides: m.colorOverrides } : {})
   }));
   return merged;
+};
+
+const normalizeHeroSlides = (slides) => {
+  if (!Array.isArray(slides) || slides.length === 0) return DEFAULT_HERO_SLIDES;
+  return slides.map((s) =>
+    s?.id === 'slide-1' &&
+    s?.title === 'High-Flow 1.75mm Filaments &' &&
+    s?.titleHighlight === '1KG Engineering Spools'
+      ? {
+          ...s,
+          title: DEFAULT_HERO_SLIDES[0].title,
+          titleHighlight: DEFAULT_HERO_SLIDES[0].titleHighlight
+        }
+      : s
+  );
 };
 
 const VALID_ADMIN_TABS = [
@@ -608,7 +623,7 @@ export const CartProvider = ({ children }) => {
   const [navbarSettings, setNavbarSettings] = useState(() => load(navbarSettingsKey, DEFAULT_NAVBAR_SETTINGS));
 
   // Storefront Hero Carousel & Side Promo Banners State
-  const [heroSlides, setHeroSlides] = useState(() => load(heroSlidesKey, DEFAULT_HERO_SLIDES));
+  const [heroSlides, setHeroSlides] = useState(() => normalizeHeroSlides(load(heroSlidesKey, DEFAULT_HERO_SLIDES)));
   const [heroSideBanners, setHeroSideBanners] = useState(() => load(heroSideBannersKey, DEFAULT_HERO_SIDE_BANNERS));
   const [heroSettings, setHeroSettings] = useState(() => load(heroSettingsKey, DEFAULT_HERO_SETTINGS));
 
@@ -911,7 +926,7 @@ export const CartProvider = ({ children }) => {
                 setIfChanged(setNavbarSettings, { ...DEFAULT_NAVBAR_SETTINGS, ...res.data.navbarSettings });
               }
               if (res.data.heroSlides && Array.isArray(res.data.heroSlides) && res.data.heroSlides.length > 0) {
-                setIfChanged(setHeroSlides, res.data.heroSlides);
+                setIfChanged(setHeroSlides, normalizeHeroSlides(res.data.heroSlides));
               }
               if (res.data.heroSideBanners && Array.isArray(res.data.heroSideBanners) && res.data.heroSideBanners.length > 0) {
                 setIfChanged(setHeroSideBanners, res.data.heroSideBanners);

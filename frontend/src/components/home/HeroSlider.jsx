@@ -193,6 +193,7 @@ export const HeroSlider = () => {
               {activeSlides.map((slide, idx) => {
                 const isActive = idx === currentSlideIndex;
                 const badgeColor = slide.badgeColor || '#EA580C';
+                const HeadingTag = isActive ? 'h1' : 'h2';
 
                 return (
                   <div
@@ -214,14 +215,14 @@ export const HeroSlider = () => {
                         </span>
                       )}
 
-                      <h1 className="hero-title">
+                      <HeadingTag className="hero-title">
                         {slide.title}{' '}
                         {slide.titleHighlight && (
                           <span style={{ color: badgeColor }}>
                             {slide.titleHighlight}
                           </span>
                         )}
-                      </h1>
+                      </HeadingTag>
 
                       {slide.description && (
                         <p className="hero-description">{slide.description}</p>
