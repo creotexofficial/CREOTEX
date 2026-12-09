@@ -53,31 +53,18 @@ canvas {
 }
 
 /* Universal Smooth Touch Scroll Without Ugly Native Scrollbars */
-.materials-strip,
 .nav-categories,
 .nav-bar .container,
-.filament-swatches-strip,
-.overview-filter-bar,
-.admin-filter-pills,
-.admin-table-container,
-.quick-palette-strip,
 .hero-side-cards,
 .features-grid,
-.filament-thumbs-gallery,
-.custom-scroll-touch {
+.filament-thumbs-gallery {
   scrollbar-width: none !important;
   -ms-overflow-style: none !important;
   -webkit-overflow-scrolling: touch;
 }
 
-.materials-strip::-webkit-scrollbar,
 .nav-categories::-webkit-scrollbar,
 .nav-bar .container::-webkit-scrollbar,
-.filament-swatches-strip::-webkit-scrollbar,
-.overview-filter-bar::-webkit-scrollbar,
-.admin-filter-pills::-webkit-scrollbar,
-.admin-table-container::-webkit-scrollbar,
-.quick-palette-strip::-webkit-scrollbar,
 .hero-side-cards::-webkit-scrollbar,
 .features-grid::-webkit-scrollbar,
 .filament-thumbs-gallery::-webkit-scrollbar {
@@ -106,10 +93,6 @@ canvas {
     height: 215px;
   }
 
-  .builder-layout {
-    grid-template-columns: 1fr 360px;
-  }
-
   .filament-subcats-grid {
     grid-template-columns: repeat(3, 1fr);
     gap: 18px;
@@ -118,10 +101,6 @@ canvas {
   .products-grid {
     grid-template-columns: repeat(3, 1fr);
     gap: 18px;
-  }
-
-  .deals-grid {
-    grid-template-columns: repeat(3, 1fr);
   }
 
   .footer-top-grid {
@@ -173,29 +152,6 @@ canvas {
     margin-top: 4px;
   }
 
-  /* Catalog Toolbar on Tablet */
-  .catalog-toolbar-full {
-    gap: 12px;
-    padding: 14px 16px;
-  }
-
-  .toolbar-left-group {
-    flex-wrap: wrap;
-    gap: 10px 14px;
-    flex: 1 1 100%;
-  }
-
-  .toolbar-right-group {
-    flex-wrap: wrap;
-    width: 100%;
-    justify-content: flex-end;
-  }
-
-  .toolbar-select {
-    min-width: 0;
-    max-width: 100%;
-  }
-
   /* MegaNav horizontal swipe strip */
   .nav-bar .container {
     overflow-x: auto;
@@ -215,10 +171,6 @@ canvas {
     white-space: nowrap;
     flex-shrink: 0;
     scroll-snap-align: start;
-  }
-
-  .nav-tools-link {
-    display: none;
   }
 
   .nav-mega-grid {
@@ -270,24 +222,9 @@ canvas {
     padding: 24px !important;
   }
 
-  /* Robot Builder on tablet */
-  .builder-layout {
-    grid-template-columns: 1fr !important;
-    gap: 24px;
-  }
-
-  .builder-summary-panel {
-    order: 2;
-  }
-
-  .blueprint-card {
-    position: static;
-  }
-
   /* Grids on Tablet (769px - 992px) */
   .filament-subcats-grid,
   .products-grid,
-  .deals-grid,
   .features-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
@@ -349,10 +286,6 @@ canvas {
   .top-bar {
     padding: 6px 0;
     font-size: 0.78rem;
-  }
-
-  .top-links {
-    display: none;
   }
 
   /* Compact Header */
@@ -666,14 +599,6 @@ canvas {
     text-overflow: ellipsis;
   }
 
-  .nav-badge-hot,
-  .nav-badge-pro,
-  .nav-badge-new,
-  .nav-badge-sale,
-  .nav-badge-deal {
-    display: none;
-  }
-
   /* Hero Slider on Mobile */
   .hero-section {
     padding: 12px 0 18px;
@@ -969,17 +894,6 @@ canvas {
     padding: 14px 0 92px !important;
   }
 
-  .filament-hub-header-bar {
-    flex-direction: column;
-    align-items: stretch !important;
-    gap: 10px !important;
-  }
-
-  .filament-hub-actions-bar {
-    width: 100%;
-    justify-content: space-between;
-  }
-
   .filament-type-pills {
     gap: 8px !important;
   }
@@ -990,17 +904,6 @@ canvas {
     border-top: 2.5px solid var(--primary) !important;
     box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.32) !important;
     margin-bottom: 20px !important;
-  }
-
-  .materials-strip {
-    gap: 6px !important;
-    margin-bottom: 16px !important;
-    padding-bottom: 8px !important;
-  }
-
-  .materials-strip button {
-    padding: 6px 12px !important;
-    font-size: 12px !important;
   }
 
   .filament-customizer-grid {
@@ -1279,82 +1182,8 @@ canvas {
     padding: 22px 0;
   }
 
-  .catalog-toolbar-full {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    padding: 12px;
-    border-radius: 14px;
-    margin-bottom: 18px;
-  }
-
-  .toolbar-mobile-top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    grid-column: 1 / -1;
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border-subtle);
-  }
-
-  .toolbar-mobile-btns {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .desktop-only-count,
-  .desktop-reset-btn {
-    display: none !important;
-  }
-
-  .toolbar-left-group,
-  .toolbar-right-group {
-    display: contents;
-  }
-
-  .toolbar-primary-control,
-  .toolbar-secondary-filters .toolbar-control-item {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    width: 100%;
-    min-width: 0;
-  }
-
-  .toolbar-primary-control label,
-  .toolbar-secondary-filters .toolbar-control-item label {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-muted);
-  }
-
-  .toolbar-primary-control .toolbar-select,
-  .toolbar-secondary-filters .toolbar-select {
-    width: 100%;
-    max-width: 100%;
-    min-width: 0;
-    padding: 8px 10px;
-    font-size: 0.82rem;
-  }
-
-  .toolbar-secondary-filters {
-    display: none;
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
-    padding-top: 8px;
-    border-top: 1px dashed var(--border-color);
-  }
-
-  .toolbar-secondary-filters.is-open {
-    display: grid;
-  }
-
   /* Product Cards Grid on Mobile: Strictly 1 Product Per Row (Large Image, Compact Text, Dynamic Feel) */
-  .products-grid,
-  .deals-grid {
+  .products-grid {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 16px !important;
   }
@@ -1594,10 +1423,6 @@ canvas {
     padding: 18px 14px;
   }
 
-  .checkout-modal-card .blueprint-card {
-    padding: 14px !important;
-  }
-
   .checkout-modal-card .btn-lg {
     width: 100%;
     min-width: 0 !important;
@@ -1784,11 +1609,6 @@ canvas {
 
   .container {
     padding: 0 12px;
-  }
-
-  .catalog-toolbar-full,
-  .toolbar-secondary-filters {
-    grid-template-columns: 1fr;
   }
 
   .brand-title {

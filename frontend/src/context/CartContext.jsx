@@ -2346,20 +2346,63 @@ export const CartProvider = ({ children }) => {
       return changed ? next : prev;
     });
 
-    // 3. Clean Products using this image
+    // 3. Clean Products using this image (image, images[], and colors[])
     setProducts((prev) => {
-      const affectedIds = [];
+      const updates = [];
       const next = prev.map((p) => {
+        let pChanged = false;
+        const patch = {};
+        let nextImg = p.image;
         if (matchesTarget(p.image)) {
-          affectedIds.push(p.id);
-          return { ...p, image: '' };
+          nextImg = '';
+          patch.image = '';
+          pChanged = true;
+        }
+        let nextImgs = p.images;
+        if (Array.isArray(p.images)) {
+          const filteredImgs = p.images.filter((u) => !matchesTarget(u));
+          if (filteredImgs.length !== p.images.length) {
+            nextImgs = filteredImgs;
+            patch.images = filteredImgs;
+            pChanged = true;
+          }
+        }
+        let nextColors = p.colors;
+        if (Array.isArray(p.colors)) {
+          let colorsChanged = false;
+          const mappedColors = p.colors.map((col) => {
+            let colChanged = false;
+            let nextColImg = col.image;
+            if (matchesTarget(col.image)) {
+              nextColImg = '';
+              colChanged = true;
+            }
+            const origColImgs = Array.isArray(col.images) ? col.images : [];
+            const filteredColImgs = origColImgs.filter((u) => !matchesTarget(u));
+            if (filteredColImgs.length !== origColImgs.length) colChanged = true;
+            if (colChanged) {
+              colorsChanged = true;
+              if (!nextColImg && filteredColImgs.length > 0) nextColImg = filteredColImgs[0];
+              return { ...col, image: nextColImg, images: filteredColImgs };
+            }
+            return col;
+          });
+          if (colorsChanged) {
+            nextColors = mappedColors;
+            patch.colors = mappedColors;
+            pChanged = true;
+          }
+        }
+        if (pChanged) {
+          updates.push({ id: p.id, patch });
+          return { ...p, image: nextImg, images: nextImgs, colors: nextColors };
         }
         return p;
       });
-      affectedIds.forEach((pid) => {
-        api.products.update(pid, { image: '' }).catch(() => {});
+      updates.forEach(({ id: pid, patch }) => {
+        api.products.update(pid, patch).catch(() => {});
       });
-      return affectedIds.length > 0 ? next : prev;
+      return updates.length > 0 ? next : prev;
     });
   }, [deletedMediaKey]);
 

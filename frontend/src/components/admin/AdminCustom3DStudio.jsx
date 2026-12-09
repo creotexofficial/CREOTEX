@@ -13,9 +13,7 @@ import {
   SlidersHorizontal,
   IndianRupee,
   Layers,
-  Copy,
-  X,
-  AlertTriangle
+  Copy
 } from 'lucide-react';
 import { useCart, DEFAULT_CUSTOM_3D_STUDIO_SETTINGS } from '../../context/CartContext';
 import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
@@ -857,7 +855,7 @@ export const AdminCustom3DStudio = () => {
                               gap: '8px'
                             }}
                           >
-                            {(draft.colors || []).map((col) => {
+                            {(draft.colors || []).map((col, colorIdx) => {
                               const resolvedCol = resolveMaterialColor(col, mat);
                               const isChecked = matColorIds.includes(col.id);
                               const isColDisabled = col.enabled === false;
@@ -958,6 +956,28 @@ export const AdminCustom3DStudio = () => {
                                       <RotateCcw size={11} />
                                     </button>
                                   )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => removeColor(colorIdx)}
+                                    disabled={(draft.colors || []).length <= 1}
+                                    title="Delete color"
+                                    style={{
+                                      padding: '4px',
+                                      borderRadius: '6px',
+                                      border: '1px solid var(--border-color)',
+                                      background: 'var(--bg-card)',
+                                      color: '#EF4444',
+                                      cursor: (draft.colors || []).length <= 1 ? 'not-allowed' : 'pointer',
+                                      opacity: (draft.colors || []).length <= 1 ? 0.4 : 1,
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      flexShrink: 0
+                                    }}
+                                  >
+                                    <Trash2 size={11} />
+                                  </button>
                                 </div>
                               );
                             })}

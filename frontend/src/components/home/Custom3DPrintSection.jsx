@@ -6,7 +6,6 @@ import {
   Box,
   Zap,
   Check,
-  Clock,
   ShieldCheck,
   Lock,
   UploadCloud,

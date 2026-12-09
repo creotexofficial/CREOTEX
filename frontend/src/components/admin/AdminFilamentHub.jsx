@@ -1,7 +1,8 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
 import { useCart } from '../../context/CartContext';
 import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import { DEFAULT_FILAMENT_COLORS, FILAMENT_SUBCATEGORIES } from '../../data/productsData';
+import { resolveImageUrl } from '../../data/productImages';
 import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
 import {
   CircleDot,
@@ -145,8 +146,20 @@ export const AdminFilamentHub = () => {
     deleteFilamentSubcategory,
     resetFilamentSubcategoriesDefaults,
     navigateToFilaments,
+    deletedMediaUrls,
     showToast
   } = useCart();
+
+  const [libraryAssets, setLibraryAssets] = useState(() => mediaLibraryService.getCached() || []);
+
+  const refreshLibraryAssets = useCallback(() => {
+    mediaLibraryService
+      .list({ forceRefresh: true })
+      .then((items) => {
+        if (Array.isArray(items)) setLibraryAssets(items);
+      })
+      .catch(() => {});
+  }, []);
 
   // Variant button management states (Type & Net Weight)
   const [newWeightLabel, setNewWeightLabel] = useState('');
@@ -248,7 +261,13 @@ export const AdminFilamentHub = () => {
     }
     try {
       const optimized = await compressImageFile(file);
-      mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Filament' }).catch(() => {});
+      mediaLibraryService
+        .saveSingleToDatabase({ ...optimized, source: 'Filament' })
+        .then(() => {
+          const cached = mediaLibraryService.getCached();
+          if (cached) setLibraryAssets(cached);
+        })
+        .catch(() => {});
       setSubForm(prev => ({ ...prev, image: optimized.url }));
       showToast(`Showcase cover photo uploaded to DB! Click "Save All Changes" to publish.`, 'success');
     } catch {
@@ -493,55 +512,60 @@ export const AdminFilamentHub = () => {
     onDiscard: () => setIsCreateModalOpen(false)
   });
 
-  // Dynamically extract all spool images that actually exist in the database (MongoDB / LocalStorage)
+  useEffect(() => {
+    refreshLibraryAssets();
+  }, [refreshLibraryAssets, activeSubKey, isCreateModalOpen]);
+
+  // Dynamically extract all spool & media images that actually exist in MongoDB (MediaAsset + Filament Products/Subcategories), excluding deleted URLs
   const databaseSpoolImages = useMemo(() => {
+    const deletedSet = new Set(
+      (deletedMediaUrls || []).flatMap((u) => [u, resolveImageUrl(u)].filter(Boolean))
+    );
     const map = new Map();
 
-    // 1. Gather all actual spool images from filaments products in database
+    const addSpoolImage = (rawUrl, label, source, hex) => {
+      if (!rawUrl || typeof rawUrl !== 'string') return;
+      const trimmed = rawUrl.trim();
+      const resolved = resolveImageUrl(trimmed) || (trimmed.startsWith('data:') ? trimmed : null);
+      if (!resolved) return;
+      if (deletedSet.has(trimmed) || deletedSet.has(resolved)) return;
+      if (map.has(resolved)) return;
+      map.set(resolved, {
+        url: resolved,
+        label: label || 'Database Image',
+        source: source || 'Database',
+        ...(hex ? { hex } : {})
+      });
+    };
+
+    // 1. All live images from MongoDB MediaAsset (Image Library + Admin uploads)
+    (libraryAssets || []).forEach((item) => {
+      addSpoolImage(item?.url, item?.name || 'Library Image', item?.source || 'Media DB');
+    });
+
+    // 2. Gather all actual spool images from filaments products in database
     (products || []).forEach(p => {
       if (p.category === 'filaments') {
-        const pImg = p.image;
-        if (pImg && typeof pImg === 'string' && (pImg.startsWith('/') || pImg.startsWith('http') || pImg.startsWith('data:'))) {
-          if (!map.has(pImg)) {
-            map.set(pImg, {
-              url: pImg,
-              label: p.name ? p.name.replace(/Creotex\s*/i, '').split('1.75mm')[0].trim() || 'Filament Spool' : 'Filament Spool',
-              source: 'Database Product'
-            });
-          }
-        }
+        addSpoolImage(
+          p.image,
+          p.name ? p.name.replace(/Creotex\s*/i, '').split('1.75mm')[0].trim() || 'Filament Spool' : 'Filament Spool',
+          'Database Product'
+        );
         if (Array.isArray(p.images)) {
           p.images.forEach((img, i) => {
-            if (img && typeof img === 'string' && (img.startsWith('/') || img.startsWith('http') || img.startsWith('data:')) && !map.has(img)) {
-              map.set(img, {
-                url: img,
-                label: `${p.name ? p.name.split('1.75mm')[0].trim() : 'Spool'} #${i + 1}`,
-                source: 'Database Gallery'
-              });
-            }
+            addSpoolImage(
+              img,
+              `${p.name ? p.name.split('1.75mm')[0].trim() : 'Spool'} #${i + 1}`,
+              'Database Gallery'
+            );
           });
         }
         if (Array.isArray(p.colors)) {
           p.colors.forEach(c => {
-            const cImg = c.image;
-            if (cImg && typeof cImg === 'string' && (cImg.startsWith('/') || cImg.startsWith('http') || cImg.startsWith('data:')) && !map.has(cImg)) {
-              map.set(cImg, {
-                url: cImg,
-                label: c.name || 'Color Spool',
-                hex: c.hex,
-                source: 'Database Color'
-              });
-            }
-            if (Array.isArray(c.images)) {
+            addSpoolImage(c?.image, c?.name || 'Color Spool', 'Database Color', c?.hex);
+            if (Array.isArray(c?.images)) {
               c.images.forEach((cImgItem, idx) => {
-                if (cImgItem && typeof cImgItem === 'string' && (cImgItem.startsWith('/') || cImgItem.startsWith('http') || cImgItem.startsWith('data:')) && !map.has(cImgItem)) {
-                  map.set(cImgItem, {
-                    url: cImgItem,
-                    label: `${c.name || 'Color'} #${idx + 1}`,
-                    hex: c.hex,
-                    source: 'Database Color Photo'
-                  });
-                }
+                addSpoolImage(cImgItem, `${c.name || 'Color'} #${idx + 1}`, 'Database Color Photo', c?.hex);
               });
             }
           });
@@ -549,51 +573,28 @@ export const AdminFilamentHub = () => {
       }
     });
 
-    // 2. Gather from filamentSubcategories in database
+    // 3. Gather from filamentSubcategories in database
     (filamentSubcategories || []).forEach(sub => {
-      const sImg = sub.image;
-      if (sImg && typeof sImg === 'string' && (sImg.startsWith('/') || sImg.startsWith('http') || sImg.startsWith('data:')) && !map.has(sImg)) {
-        map.set(sImg, {
-          url: sImg,
-          label: sub.displayName || sub.name || 'Category Spool',
-          hex: sub.colorHex,
-          source: 'Category Spool'
-        });
-      }
-      if (Array.isArray(sub.colors)) {
+      addSpoolImage(sub?.image, sub?.displayName || sub?.name || 'Category Spool', 'Category Spool', sub?.colorHex);
+      if (Array.isArray(sub?.colors)) {
         sub.colors.forEach(c => {
-          const scImg = c.image;
-          if (scImg && typeof scImg === 'string' && (scImg.startsWith('/') || scImg.startsWith('http') || scImg.startsWith('data:')) && !map.has(scImg)) {
-            map.set(scImg, {
-              url: scImg,
-              label: c.name || 'Category Color',
-              hex: c.hex,
-              source: 'Color Spool'
-            });
-          }
-          if (Array.isArray(c.images)) {
+          addSpoolImage(c?.image, c?.name || 'Category Color', 'Color Spool', c?.hex);
+          if (Array.isArray(c?.images)) {
             c.images.forEach((img, idx) => {
-              if (img && typeof img === 'string' && (img.startsWith('/') || img.startsWith('http') || img.startsWith('data:')) && !map.has(img)) {
-                map.set(img, {
-                  url: img,
-                  label: `${c.name || 'Color'} #${idx + 1}`,
-                  hex: c.hex,
-                  source: 'Color Photo'
-                });
-              }
+              addSpoolImage(img, `${c.name || 'Color'} #${idx + 1}`, 'Color Photo', c?.hex);
             });
           }
         });
       }
     });
 
-    // 3. Fallback to confirmed database spool files if database products are still loading
+    // 4. Fallback to confirmed preset spool files only if database has zero non-deleted images
     if (map.size === 0) {
-      PRESET_SPOOL_IMAGES.slice(0, 10).forEach(pr => map.set(pr.url, pr));
+      PRESET_SPOOL_IMAGES.slice(0, 10).forEach(pr => addSpoolImage(pr.url, pr.label, 'Preset', pr.hex));
     }
 
     return Array.from(map.values());
-  }, [products, filamentSubcategories]);
+  }, [libraryAssets, products, filamentSubcategories, deletedMediaUrls]);
 
   // Active color currently selected in the Live Studio
   const activeColor = subForm.colors[selectedColorIndex] || subForm.colors[0] || {
@@ -659,7 +660,13 @@ export const AdminFilamentHub = () => {
     );
     const validItems = compressed.filter(Boolean);
     if (validItems.length > 0) {
-      mediaLibraryService.uploadBatch(validItems.map((it) => ({ ...it, source: 'Filament' }))).catch(() => {});
+      mediaLibraryService
+        .uploadBatch(validItems.map((it) => ({ ...it, source: 'Filament' })))
+        .then(() => {
+          const cached = mediaLibraryService.getCached();
+          if (cached) setLibraryAssets(cached);
+        })
+        .catch(() => {});
       const newBase64Images = validItems.map((it) => it.url);
       const currentImgs = [...activeColorImages];
       const updated = [...currentImgs, ...newBase64Images];
@@ -796,7 +803,13 @@ export const AdminFilamentHub = () => {
     setColorFileName(file.name);
     try {
       const optimized = await compressImageFile(file);
-      mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Filament' }).catch(() => {});
+      mediaLibraryService
+        .saveSingleToDatabase({ ...optimized, source: 'Filament' })
+        .then(() => {
+          const cached = mediaLibraryService.getCached();
+          if (cached) setLibraryAssets(cached);
+        })
+        .catch(() => {});
       setNewColorImage(optimized.url);
     } catch {
       alert('Could not process the selected image file.');
@@ -2137,7 +2150,7 @@ export const AdminFilamentHub = () => {
                     display: 'grid',
                     gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))',
                     gap: '6px',
-                    maxHeight: '135px',
+                    maxHeight: '220px',
                     overflowY: 'auto'
                   }}
                 >
@@ -2988,7 +3001,13 @@ export const AdminFilamentHub = () => {
                 if (file) {
                   try {
                     const optimized = await compressImageFile(file);
-                    mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Filament' }).catch(() => {});
+                    mediaLibraryService
+                      .saveSingleToDatabase({ ...optimized, source: 'Filament' })
+                      .then(() => {
+                        const cached = mediaLibraryService.getCached();
+                        if (cached) setLibraryAssets(cached);
+                      })
+                      .catch(() => {});
                     setCreateForm(prev => ({ ...prev, image: optimized.url }));
                     showToast('Custom showcase image attached!', 'success');
                   } catch {

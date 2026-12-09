@@ -49,31 +49,6 @@ export const protect = asyncHandler(async (req, res, next) => {
 });
 
 /**
- * Optional auth middleware: attaches req.user when a valid Bearer token is present,
- * while still permitting anonymous/guest requests when no valid token is supplied.
- */
-export const optionalProtect = asyncHandler(async (req, res, next) => {
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer ')
-  ) {
-    const token = req.headers.authorization.split(' ')[1];
-    if (token) {
-      try {
-        const decoded = jwt.verify(token, getJwtSecret());
-        const user = await User.findById(decoded.id).select('-password');
-        if (user && user.status !== 'Suspended') {
-          req.user = user;
-        }
-      } catch {
-        req.user = null;
-      }
-    }
-  }
-  next();
-});
-
-/**
  * Grant access to specific roles
  * Example: authorize('super_admin', 'admin')
  */

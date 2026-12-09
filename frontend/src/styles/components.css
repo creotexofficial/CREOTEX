@@ -129,13 +129,6 @@
   pointer-events: none;
 }
 
-.card-badges-stack {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  pointer-events: auto;
-}
-
 .badge-tag {
   font-size: 0.68rem;
   font-weight: 800;
