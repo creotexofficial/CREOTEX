@@ -58,8 +58,8 @@ export const HeroSideAdSlot = ({ position = 'left' }) => {
       className={`hero-side-ad-rail hero-side-ad-rail--${position}`}
       aria-label={`Google Advertisement ${position}`}
     >
-      <div className="hero-side-ad-box">
-        <span className="hero-side-ad-badge">AD</span>
+      <div className={`hero-side-ad-box ${hasAdsense || adLink ? 'hero-side-ad-box--live' : ''}`}>
+        {!hasAdsense && <span className="hero-side-ad-badge">AD</span>}
 
         {hasAdsense ? (
           <ins
@@ -68,8 +68,8 @@ export const HeroSideAdSlot = ({ position = 'left' }) => {
             style={{ display: 'block', width: '100%', height: '100%' }}
             data-ad-client={clientId}
             data-ad-slot={slotId}
-            data-ad-format={slotConfig.format || 'vertical'}
-            data-full-width-responsive="false"
+            data-ad-format={slotConfig.format || 'auto'}
+            data-full-width-responsive={slotConfig.fullWidthResponsive !== false ? 'true' : 'false'}
           />
         ) : adLink && imageUrl ? (
           <a

@@ -747,6 +747,10 @@ button {
   box-shadow: var(--shadow-sm);
 }
 
+.hero-side-ad-box--live {
+  border-style: solid;
+}
+
 [data-theme="light"] .hero-side-ad-box {
   background: #FFFBF7;
   border-color: #FED7AA;
