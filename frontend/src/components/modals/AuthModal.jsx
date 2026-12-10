@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, CheckCircle2 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { api } from '../../services/api';
 
 export const AuthModal = () => {
   const {
@@ -10,7 +11,8 @@ export const AuthModal = () => {
     currentUser,
     login,
     signup,
-    theme
+    theme,
+    storeSettings
   } = useCart();
 
   const isDark = theme === 'dark';
@@ -128,6 +130,14 @@ export const AuthModal = () => {
       setSuccessMessage('');
     }
   }, [currentUser, authModalMode, isAuthModalOpen]);
+
+  // Silently wake up live Render backend while customer types login/signup credentials
+  useEffect(() => {
+    const wakeupEnabled = storeSettings?.keepAliveSettings?.wakeupOnAuthOpen !== false;
+    if (isAuthModalOpen && !currentUser && wakeupEnabled) {
+      api.healthCheck().catch(() => {});
+    }
+  }, [isAuthModalOpen, currentUser, storeSettings?.keepAliveSettings?.wakeupOnAuthOpen]);
 
   if (!isAuthModalOpen || currentUser) return null;
 

@@ -4,6 +4,7 @@ import cors from 'cors';
 import morgan from 'morgan';
 import helmet from 'helmet';
 import compression from 'compression';
+import mongoose from 'mongoose';
 
 import connectDB from './config/db.js';
 
@@ -162,11 +163,23 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
+  const readyStateMap = {
+    0: 'Disconnected',
+    1: 'Connected',
+    2: 'Connecting',
+    3: 'Disconnecting'
+  };
+  const dbReadyState = mongoose.connection?.readyState ?? 0;
+  const uptimeSeconds = Math.floor(process.uptime());
   res.json({
     status: 'success',
     timestamp: new Date().toISOString(),
-    uptime: `${Math.floor(process.uptime())}s`,
+    uptime: `${uptimeSeconds}s`,
+    uptimeSeconds,
     database: process.env.MONGO_URI ? 'URI Set' : 'URI Missing (Standby)',
+    dbState: readyStateMap[dbReadyState] || 'Unknown',
+    dbConnected: dbReadyState === 1,
+    memoryRssMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
     env: process.env.NODE_ENV || 'development'
   });
 });

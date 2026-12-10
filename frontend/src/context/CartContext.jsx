@@ -18,6 +18,14 @@ const DEFAULT_PAYMENT_SETTINGS = {
   gatewayNote: ''
 };
 
+const DEFAULT_KEEP_ALIVE_SETTINGS = {
+  browserAutoPing: true,
+  pingIntervalMinutes: 10,
+  wakeupOnAuthOpen: true,
+  publicHealthUrl: 'https://creotex-backend-ogvh.onrender.com/api/health',
+  externalMonitorNote: ''
+};
+
 const DEFAULT_STORE_SETTINGS = {
   storeName: "Creotex 3D Printing & Filament Superstore",
   storeTagline: "3D Filament Spools, 3D Printed Products & Custom Manufacturing Studio",
@@ -30,7 +38,8 @@ const DEFAULT_STORE_SETTINGS = {
   announcementBanner: "Free Express Shipping on all 3D Filament Spools & Print Orders over ₹999 across India!",
   bannerActive: true,
   maintenanceMode: false,
-  paymentSettings: DEFAULT_PAYMENT_SETTINGS
+  paymentSettings: DEFAULT_PAYMENT_SETTINGS,
+  keepAliveSettings: DEFAULT_KEEP_ALIVE_SETTINGS
 };
 
 const STOREFRONT_CACHE_KEY = 'creotex_storefront_cache_ts';
@@ -798,6 +807,61 @@ export const CartProvider = ({ children }) => {
     };
   }, [currentUser, authKey, showToast]);
 
+  // Admin Browser Auto-Ping Keep-Alive (prevents Render free-tier sleep while Admin Panel is open)
+  useEffect(() => {
+    const isAdminUser = currentUser?.role === 'super_admin' || currentUser?.role === 'admin';
+    const keepAlive = storeSettings?.keepAliveSettings || DEFAULT_KEEP_ALIVE_SETTINGS;
+    if (currentView !== 'admin' || !isAdminUser || keepAlive.browserAutoPing === false) {
+      return undefined;
+    }
+
+    const intervalMinutes = Math.min(14, Math.max(1, Number(keepAlive.pingIntervalMinutes) || 10));
+    const intervalMs = intervalMinutes * 60 * 1000;
+
+    const runAutoPing = async () => {
+      const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      let entry;
+      try {
+        const res = await api.healthCheck();
+        const latencyMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start));
+        entry = {
+          id: `${Date.now()}-auto`,
+          timestamp: new Date().toISOString(),
+          source: 'auto',
+          ok: true,
+          latencyMs,
+          uptime: res?.uptime || '',
+          dbState: res?.dbState || res?.database || ''
+        };
+      } catch (err) {
+        const latencyMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start));
+        entry = {
+          id: `${Date.now()}-auto`,
+          timestamp: new Date().toISOString(),
+          source: 'auto',
+          ok: false,
+          latencyMs,
+          error: err?.message || 'Health ping failed'
+        };
+      }
+
+      try {
+        if (typeof sessionStorage !== 'undefined') {
+          const existing = JSON.parse(sessionStorage.getItem('creotex_health_ping_log') || '[]');
+          const next = [entry, ...(Array.isArray(existing) ? existing : [])].slice(0, 12);
+          sessionStorage.setItem('creotex_health_ping_log', JSON.stringify(next));
+        }
+      } catch {}
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('creotex:health-ping', { detail: entry }));
+      }
+    };
+
+    const timer = setInterval(runAutoPing, intervalMs);
+    return () => clearInterval(timer);
+  }, [currentView, currentUser?.role, storeSettings?.keepAliveSettings]);
+
   useEffect(() => {
     safeSave(viewKey, currentView);
   }, [currentView]);
@@ -912,6 +976,11 @@ export const CartProvider = ({ children }) => {
                     ...DEFAULT_PAYMENT_SETTINGS,
                     ...(prev?.paymentSettings || {}),
                     ...(res.data?.paymentSettings || {})
+                  },
+                  keepAliveSettings: {
+                    ...DEFAULT_KEEP_ALIVE_SETTINGS,
+                    ...(prev?.keepAliveSettings || {}),
+                    ...(res.data?.keepAliveSettings || {})
                   }
                 };
                 try {

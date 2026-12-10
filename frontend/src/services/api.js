@@ -133,8 +133,10 @@ const request = async (endpoint, options = {}) => {
 };
 
 export const api = {
-  // Healthcheck
+  // Healthcheck & Endpoint Helpers
   healthCheck: () => request('/health'),
+  getApiBaseUrl: () => currentBaseUrl,
+  getProductionHealthUrl: () => `${RENDER_API_URL}/health`,
 
   // Authentication & Users
   auth: {

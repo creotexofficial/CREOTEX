@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from '../../context/CartContext';
+import { HeroSideAdSlot } from './HeroSideAdSlot';
 
 const SLIDE_STUDIO_IMAGES = {
   filament: '/filaments/spool_petg_orange.jpg',
@@ -179,7 +180,8 @@ export const HeroSlider = () => {
 
   return (
     <section className="hero-section" id="hero-slider-section">
-      <div className="container">
+      <div className="container hero-container-with-ads">
+        <HeroSideAdSlot position="left" />
         <div className={`hero-grid ${!showSideBanners ? 'hero-grid-full' : ''}`} style={!showSideBanners ? { gridTemplateColumns: '1fr' } : {}}>
           {/* Main Slider */}
           {activeSlides.length > 0 && (
@@ -346,6 +348,7 @@ export const HeroSlider = () => {
             </div>
           )}
         </div>
+        <HeroSideAdSlot position="right" />
       </div>
     </section>
   );

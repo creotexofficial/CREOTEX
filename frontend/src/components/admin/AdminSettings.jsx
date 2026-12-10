@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useCart } from '../../context/CartContext';
 import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
+import { api } from '../../services/api';
 import {
   Settings,
   Save,
@@ -11,7 +12,14 @@ import {
   QrCode,
   Building2,
   Banknote,
-  ShieldCheck
+  ShieldCheck,
+  Activity,
+  RefreshCw,
+  Copy,
+  Check,
+  Server,
+  Clock,
+  Wifi
 } from 'lucide-react';
 
 const DEFAULT_PAYOUT_SETTINGS = {
@@ -29,13 +37,48 @@ const DEFAULT_PAYOUT_SETTINGS = {
   gatewayNote: ''
 };
 
+const DEFAULT_KEEP_ALIVE_SETTINGS = {
+  browserAutoPing: true,
+  pingIntervalMinutes: 10,
+  wakeupOnAuthOpen: true,
+  publicHealthUrl: 'https://creotex-backend-ogvh.onrender.com/api/health',
+  externalMonitorNote: ''
+};
+
 const normalizeSettingsDraft = (s) => ({
   ...(s || {}),
   paymentSettings: {
     ...DEFAULT_PAYOUT_SETTINGS,
     ...(s?.paymentSettings || {})
+  },
+  keepAliveSettings: {
+    ...DEFAULT_KEEP_ALIVE_SETTINGS,
+    ...(s?.keepAliveSettings || {})
   }
 });
+
+const formatUptimeDisplay = (uptimeSeconds, rawUptime) => {
+  const secs = Number(uptimeSeconds);
+  if (!Number.isFinite(secs) || secs <= 0) {
+    return rawUptime || '—';
+  }
+  const hrs = Math.floor(secs / 3600);
+  const mins = Math.floor((secs % 3600) / 60);
+  const remSecs = secs % 60;
+  if (hrs > 0) return `${hrs}h ${mins}m`;
+  if (mins > 0) return `${mins}m ${remSecs}s`;
+  return `${remSecs}s`;
+};
+
+const loadPingHistory = () => {
+  try {
+    if (typeof sessionStorage === 'undefined') return [];
+    const parsed = JSON.parse(sessionStorage.getItem('creotex_health_ping_log') || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
 
 export const AdminSettings = () => {
   const {
@@ -51,10 +94,112 @@ export const AdminSettings = () => {
   const { requestTwoStepDelete } = useAdminUnsaved();
   const [formData, setFormData] = useState(() => normalizeSettingsDraft(storeSettings));
   const [savedNotice, setSavedNotice] = useState('');
+  const [copiedHealthUrl, setCopiedHealthUrl] = useState(false);
+  const [pingHistory, setPingHistory] = useState(() => loadPingHistory());
+  const [healthState, setHealthState] = useState({
+    status: 'checking',
+    latencyMs: null,
+    uptime: '',
+    uptimeSeconds: 0,
+    database: '',
+    dbState: '',
+    memoryRssMb: null,
+    env: '',
+    checkedAt: '',
+    error: ''
+  });
 
   useEffect(() => {
     setFormData(normalizeSettingsDraft(storeSettings));
   }, [storeSettings]);
+
+  const runHealthPing = useCallback(async (source = 'manual') => {
+    setHealthState(prev => ({ ...prev, status: 'checking', error: '' }));
+    const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    try {
+      const res = await api.healthCheck();
+      const latencyMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start));
+      const nowIso = new Date().toISOString();
+      const uptimeSeconds = res?.uptimeSeconds ?? parseInt(String(res?.uptime || '').replace(/\D+/g, ''), 10);
+      setHealthState({
+        status: 'online',
+        latencyMs,
+        uptime: res?.uptime || '',
+        uptimeSeconds: Number.isFinite(uptimeSeconds) ? uptimeSeconds : 0,
+        database: res?.database || 'Unknown',
+        dbState: res?.dbState || (res?.dbConnected ? 'Connected' : ''),
+        memoryRssMb: res?.memoryRssMb ?? null,
+        env: res?.env || 'production',
+        checkedAt: nowIso,
+        error: ''
+      });
+      const entry = {
+        id: `${Date.now()}-${source}`,
+        timestamp: nowIso,
+        source,
+        ok: true,
+        latencyMs,
+        uptime: res?.uptime || '',
+        dbState: res?.dbState || res?.database || ''
+      };
+      setPingHistory(prev => {
+        const next = [entry, ...prev].slice(0, 10);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('creotex_health_ping_log', JSON.stringify(next));
+          }
+        } catch {}
+        return next;
+      });
+    } catch (err) {
+      const latencyMs = Math.max(1, Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - start));
+      const nowIso = new Date().toISOString();
+      setHealthState(prev => ({
+        ...prev,
+        status: 'offline',
+        latencyMs,
+        checkedAt: nowIso,
+        error: err?.message || 'Unable to reach /api/health'
+      }));
+      const entry = {
+        id: `${Date.now()}-${source}`,
+        timestamp: nowIso,
+        source,
+        ok: false,
+        latencyMs,
+        error: err?.message || 'Health ping failed'
+      };
+      setPingHistory(prev => {
+        const next = [entry, ...prev].slice(0, 10);
+        try {
+          if (typeof sessionStorage !== 'undefined') {
+            sessionStorage.setItem('creotex_health_ping_log', JSON.stringify(next));
+          }
+        } catch {}
+        return next;
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    runHealthPing('initial');
+    const handleAutoPingEvent = (ev) => {
+      const entry = ev?.detail;
+      if (!entry) return;
+      setPingHistory(prev => [entry, ...prev.filter(item => item.id !== entry.id)].slice(0, 10));
+      setHealthState(prev => ({
+        ...prev,
+        status: entry.ok ? 'online' : 'offline',
+        latencyMs: entry.latencyMs ?? prev.latencyMs,
+        uptime: entry.uptime || prev.uptime,
+        dbState: entry.dbState || prev.dbState,
+        checkedAt: entry.timestamp || new Date().toISOString(),
+        error: entry.ok ? '' : (entry.error || prev.error)
+      }));
+    };
+    window.addEventListener('creotex:health-ping', handleAutoPingEvent);
+    return () => window.removeEventListener('creotex:health-ping', handleAutoPingEvent);
+  }, [runHealthPing]);
 
   const savedSettingsJson = useMemo(() => JSON.stringify(normalizeSettingsDraft(storeSettings)), [storeSettings]);
   const isSettingsDirty = JSON.stringify(formData) !== savedSettingsJson;
@@ -78,9 +223,34 @@ export const AdminSettings = () => {
     }));
   };
 
+  const handleKeepAliveChange = (field, value) => {
+    setFormData(prev => ({
+      ...prev,
+      keepAliveSettings: {
+        ...DEFAULT_KEEP_ALIVE_SETTINGS,
+        ...(prev.keepAliveSettings || {}),
+        [field]: value
+      }
+    }));
+  };
+
+  const handleCopyHealthUrl = async () => {
+    const targetUrl = String(
+      formData.keepAliveSettings?.publicHealthUrl || api.getProductionHealthUrl()
+    ).trim();
+    try {
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(targetUrl);
+      }
+      setCopiedHealthUrl(true);
+      setTimeout(() => setCopiedHealthUrl(false), 2200);
+    } catch {}
+  };
+
   const handleSave = (e) => {
     if (e && e.preventDefault) e.preventDefault();
     const ps = formData.paymentSettings || DEFAULT_PAYOUT_SETTINGS;
+    const ka = formData.keepAliveSettings || DEFAULT_KEEP_ALIVE_SETTINGS;
     updateStoreSettings({
       ...formData,
       gstRate: parseFloat(formData.gstRate) || 18,
@@ -95,9 +265,18 @@ export const AdminSettings = () => {
         razorpayKeyId: String(ps.razorpayKeyId || '').trim(),
         codMaxAmount: Math.max(0, Number(ps.codMaxAmount) || 0),
         gatewayNote: String(ps.gatewayNote || '').trim()
+      },
+      keepAliveSettings: {
+        ...DEFAULT_KEEP_ALIVE_SETTINGS,
+        ...ka,
+        browserAutoPing: ka.browserAutoPing !== false,
+        wakeupOnAuthOpen: ka.wakeupOnAuthOpen !== false,
+        pingIntervalMinutes: Math.min(14, Math.max(1, Number(ka.pingIntervalMinutes) || 10)),
+        publicHealthUrl: String(ka.publicHealthUrl || api.getProductionHealthUrl()).trim() || api.getProductionHealthUrl(),
+        externalMonitorNote: String(ka.externalMonitorNote || '').trim()
       }
     });
-    setSavedNotice('Global store & payout settings saved!');
+    setSavedNotice('Global store, payout & keep-alive settings saved!');
     setTimeout(() => setSavedNotice(''), 3000);
     return true;
   };
@@ -446,6 +625,277 @@ export const AdminSettings = () => {
             </button>
           </div>
         </form>
+      </div>
+
+      {/* Backend Health & Keep-Alive Monitor */}
+      <div className="admin-card" style={{ maxWidth: '880px', marginTop: '24px' }}>
+        <div className="admin-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+          <div>
+            <h2 className="admin-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Activity size={20} strokeWidth={2} style={{ color: 'var(--primary)' }} />
+              Backend Health &amp; Keep-Alive Monitor
+            </h2>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+              Monitor live API health (`/api/health`), check cold-start latency, and prevent Render 15-minute idle sleep
+            </div>
+          </div>
+
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '5px 12px',
+              borderRadius: '999px',
+              fontSize: '0.75rem',
+              fontWeight: 800,
+              letterSpacing: '0.04em',
+              background:
+                healthState.status === 'online'
+                  ? 'rgba(16, 185, 129, 0.14)'
+                  : healthState.status === 'offline'
+                    ? 'rgba(239, 68, 68, 0.14)'
+                    : 'rgba(245, 158, 11, 0.14)',
+              color:
+                healthState.status === 'online'
+                  ? '#10B981'
+                  : healthState.status === 'offline'
+                    ? '#EF4444'
+                    : '#F59E0B',
+              border: `1px solid ${
+                healthState.status === 'online'
+                  ? 'rgba(16, 185, 129, 0.35)'
+                  : healthState.status === 'offline'
+                    ? 'rgba(239, 68, 68, 0.35)'
+                    : 'rgba(245, 158, 11, 0.35)'
+              }`
+            }}
+          >
+            <span
+              style={{
+                width: '7px',
+                height: '7px',
+                borderRadius: '50%',
+                background:
+                  healthState.status === 'online'
+                    ? '#10B981'
+                    : healthState.status === 'offline'
+                      ? '#EF4444'
+                      : '#F59E0B'
+              }}
+            />
+            {healthState.status === 'online'
+              ? 'ONLINE'
+              : healthState.status === 'offline'
+                ? 'OFFLINE / SLEEPING'
+                : 'CHECKING...'}
+          </span>
+        </div>
+
+        <div style={{ padding: '24px' }}>
+          {/* Live Telemetry Summary Grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px', marginBottom: '18px' }}>
+            <div style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid var(--border-color)', background: 'var(--bg-input)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Wifi size={13} color="#10B981" /> Response Latency
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: '4px' }}>
+                {healthState.latencyMs !== null ? `${healthState.latencyMs} ms` : '—'}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                {healthState.latencyMs !== null && healthState.latencyMs >= 3000
+                  ? 'Cold start wake-up detected'
+                  : healthState.status === 'online'
+                    ? 'Server warm & responsive'
+                    : 'Waiting for probe'}
+              </div>
+            </div>
+
+            <div style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid var(--border-color)', background: 'var(--bg-input)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Server size={13} color="#3B82F6" /> Server Uptime
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: '4px' }}>
+                {formatUptimeDisplay(healthState.uptimeSeconds, healthState.uptime)}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                {healthState.memoryRssMb ? `RSS: ${healthState.memoryRssMb} MB • ${healthState.env}` : `Env: ${healthState.env || '—'}`}
+              </div>
+            </div>
+
+            <div style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid var(--border-color)', background: 'var(--bg-input)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Database size={13} color="#F97316" /> MongoDB Status
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: '4px' }}>
+                {healthState.dbState || healthState.database || '—'}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                {healthState.database || 'Atlas cluster'}
+              </div>
+            </div>
+
+            <div style={{ padding: '12px 14px', borderRadius: '10px', border: '1px solid var(--border-color)', background: 'var(--bg-input)' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Clock size={13} color="#8B5CF6" /> Last Health Check
+              </div>
+              <div style={{ fontSize: '1.15rem', fontWeight: 800, marginTop: '4px' }}>
+                {healthState.checkedAt ? new Date(healthState.checkedAt).toLocaleTimeString() : '—'}
+              </div>
+              <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                Active API: {api.getApiBaseUrl()}
+              </div>
+            </div>
+          </div>
+
+          {healthState.error && (
+            <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.35)', color: '#EF4444', fontSize: '0.82rem', fontWeight: 600 }}>
+              {healthState.error}
+            </div>
+          )}
+
+          {/* Action Buttons */}
+          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginBottom: '20px' }}>
+            <button
+              type="button"
+              className="admin-action-pill-btn primary"
+              onClick={() => runHealthPing('manual')}
+              disabled={healthState.status === 'checking'}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <RefreshCw size={15} strokeWidth={2.2} />
+              {healthState.status === 'checking' ? 'Pinging Backend...' : 'Ping Health Now'}
+            </button>
+
+            <button
+              type="button"
+              className="admin-action-pill-btn"
+              onClick={handleCopyHealthUrl}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              {copiedHealthUrl ? <Check size={15} color="#10B981" /> : <Copy size={15} />}
+              {copiedHealthUrl ? 'Health URL Copied!' : 'Copy Live Health URL'}
+            </button>
+          </div>
+
+          {/* Keep-Alive Settings Form */}
+          <form onSubmit={handleSave}>
+            <div className="admin-form-grid">
+              <div className="admin-form-group admin-form-full" style={{ padding: '14px', borderRadius: '10px', border: '1px solid var(--border-color)', background: 'var(--bg-input)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={formData.keepAliveSettings?.browserAutoPing !== false}
+                    onChange={(e) => handleKeepAliveChange('browserAutoPing', e.target.checked)}
+                    style={{ width: '16px', height: '16px' }}
+                  />
+                  <span>Enable Admin Browser Auto-Ping (keeps Render awake while Admin Panel is open)</span>
+                </label>
+
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', fontSize: '0.88rem', fontWeight: 700, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={formData.keepAliveSettings?.wakeupOnAuthOpen !== false}
+                    onChange={(e) => handleKeepAliveChange('wakeupOnAuthOpen', e.target.checked)}
+                    style={{ width: '16px', height: '16px' }}
+                  />
+                  <span>Pre-warm backend when Customer Login / Signup modal opens</span>
+                </label>
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-form-label">Auto-Ping Interval (Render sleeps after 15m)</label>
+                <select
+                  className="admin-form-select"
+                  value={formData.keepAliveSettings?.pingIntervalMinutes ?? 10}
+                  onChange={(e) => handleKeepAliveChange('pingIntervalMinutes', Number(e.target.value) || 10)}
+                >
+                  <option value={5}>Every 5 minutes</option>
+                  <option value={8}>Every 8 minutes</option>
+                  <option value={10}>Every 10 minutes (Recommended)</option>
+                  <option value={12}>Every 12 minutes</option>
+                  <option value={14}>Every 14 minutes</option>
+                </select>
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-form-label">External Monitor Note (Optional)</label>
+                <input
+                  type="text"
+                  className="admin-form-input"
+                  placeholder="e.g. UptimeRobot 5-min monitor active"
+                  value={formData.keepAliveSettings?.externalMonitorNote || ''}
+                  onChange={(e) => handleKeepAliveChange('externalMonitorNote', e.target.value)}
+                />
+              </div>
+
+              <div className="admin-form-group admin-form-full">
+                <label className="admin-form-label">Public Health Endpoint URL (For UptimeRobot / cron-job.org)</label>
+                <input
+                  type="url"
+                  className="admin-form-input"
+                  placeholder="https://creotex-backend-ogvh.onrender.com/api/health"
+                  value={formData.keepAliveSettings?.publicHealthUrl || ''}
+                  onChange={(e) => handleKeepAliveChange('publicHealthUrl', e.target.value)}
+                />
+                <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                  Browser Auto-Ping works while Admin is open. For 24×7 wakefulness when all tabs are closed, copy this URL into a free HTTP monitor (UptimeRobot or cron-job.org) at a 5–10 minute interval.
+                </div>
+              </div>
+            </div>
+
+            <div style={{ marginTop: '18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+              {savedNotice ? (
+                <span style={{ color: '#10B981', fontSize: '0.84rem', fontWeight: 700 }}>{savedNotice}</span>
+              ) : <span />}
+              <button type="submit" className="admin-action-pill-btn primary" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Save size={16} strokeWidth={2.2} />
+                Save Keep-Alive Settings
+              </button>
+            </div>
+          </form>
+
+          {/* Recent Health Ping Log */}
+          {pingHistory.length > 0 && (
+            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border-color)' }}>
+              <div style={{ fontSize: '0.76rem', fontWeight: 800, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: '10px' }}>
+                Recent Health Checks (This Session)
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                {pingHistory.slice(0, 6).map((item) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      flexWrap: 'wrap',
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      background: 'var(--bg-input)',
+                      border: '1px solid var(--border-color)',
+                      fontSize: '0.78rem'
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontWeight: 600 }}>
+                      <span style={{ color: item.ok ? '#10B981' : '#EF4444', fontWeight: 800 }}>
+                        {item.ok ? '● OK' : '● FAIL'}
+                      </span>
+                      <span>{new Date(item.timestamp).toLocaleTimeString()}</span>
+                      <span style={{ color: 'var(--text-muted)', textTransform: 'capitalize' }}>({item.source})</span>
+                    </span>
+                    <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+                      {item.ok
+                        ? `${item.latencyMs} ms${item.dbState ? ` • DB: ${item.dbState}` : ''}`
+                        : `${item.latencyMs} ms • ${item.error || 'Error'}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Backup & System Operations */}

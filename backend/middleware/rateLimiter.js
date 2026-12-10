@@ -9,6 +9,7 @@ export const apiLimiter = rateLimit({
   max: 300, // Limit each IP to 300 requests per 15-minute window
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path === '/health',
   message: {
     success: false,
     message: 'Too many requests from this IP address. Please try again after 15 minutes.'

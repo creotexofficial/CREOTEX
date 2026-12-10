@@ -81,6 +81,10 @@ const storeSettingsSchema = new mongoose.Schema(
     paymentSettings: {
       type: mongoose.Schema.Types.Mixed,
       default: undefined
+    },
+    keepAliveSettings: {
+      type: mongoose.Schema.Types.Mixed,
+      default: undefined
     }
   },
   {
