@@ -130,39 +130,24 @@ export const HeroSlider = () => {
         : 'filament';
 
     if (slide.imageUrl) {
-      return {
-        src: slide.imageUrl,
-        specTag: inferredType === 'custom' ? 'STL / STEP Quote' : inferredType === 'product' ? '0.12mm Layer' : '1.75mm ±0.02mm'
-      };
-    }
-
-    if (inferredType === 'product') {
-      return {
-        src: SLIDE_STUDIO_IMAGES.product,
-        specTag: 'Ready to Ship'
-      };
-    }
-
-    if (inferredType === 'custom') {
-      return {
-        src: SLIDE_STUDIO_IMAGES.custom,
-        specTag: 'STL / STEP · 24H Print'
-      };
+      return { src: slide.imageUrl };
     }
 
     return {
-      src: SLIDE_STUDIO_IMAGES.filament,
-      specTag: '1.75mm · ±0.02mm'
+      src: SLIDE_STUDIO_IMAGES[inferredType] || SLIDE_STUDIO_IMAGES.filament
     };
   };
 
   const renderVisualGraphic = (slide) => {
-    const { src, specTag } = getVisualMeta(slide);
-    const accent = slide.badgeColor || '#EA580C';
+    const { src } = getVisualMeta(slide);
+    const accent = (!slide.badgeColor || slide.badgeColor === '#EA580C' || slide.badgeColor === '#F97316')
+      ? 'var(--primary)'
+      : slide.badgeColor;
 
     return (
       <div className="hero-visual-stage" style={{ '--stage-accent': accent }}>
         <div className="hero-visual-halo" />
+        <div className="hero-3d-orbit-ring" aria-hidden="true" />
         <div className="hero-visual-frame">
           <img
             src={src}
@@ -172,7 +157,11 @@ export const HeroSlider = () => {
               e.currentTarget.src = '/filaments/spool_pla_blue.jpg';
             }}
           />
-          <span className="hero-visual-chip mono">{specTag}</span>
+          <div className="hero-3d-scanline" aria-hidden="true" />
+          <span className="hero-3d-corner tl" aria-hidden="true" />
+          <span className="hero-3d-corner tr" aria-hidden="true" />
+          <span className="hero-3d-corner bl" aria-hidden="true" />
+          <span className="hero-3d-corner br" aria-hidden="true" />
         </div>
       </div>
     );
@@ -194,7 +183,6 @@ export const HeroSlider = () => {
             >
               {activeSlides.map((slide, idx) => {
                 const isActive = idx === currentSlideIndex;
-                const badgeColor = slide.badgeColor || '#EA580C';
                 const HeadingTag = isActive ? 'h1' : 'h2';
 
                 return (
@@ -204,31 +192,45 @@ export const HeroSlider = () => {
                     aria-hidden={!isActive}
                   >
                     <div className="hero-slide-content">
-                      {slide.badge && (
-                        <span
-                          className="hero-tag"
-                          style={{
-                            borderColor: badgeColor,
-                            color: badgeColor,
-                            background: `${badgeColor}18`
-                          }}
-                        >
-                          {slide.badge}
-                        </span>
-                      )}
-
                       <HeadingTag className="hero-title">
                         {slide.title}{' '}
                         {slide.titleHighlight && (
-                          <span style={{ color: badgeColor }}>
-                            {slide.titleHighlight}
-                          </span>
+                          <span>{slide.titleHighlight}</span>
                         )}
                       </HeadingTag>
 
                       {slide.description && (
                         <p className="hero-description">{slide.description}</p>
                       )}
+
+                      {/* Motorsport / Engineering Telemetry Spec Chips */}
+                      <div className="hero-telemetry-row">
+                        <div className="hero-telemetry-chip">
+                          <span className="hero-telemetry-icon" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M12 14l4-4" />
+                              <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+                            </svg>
+                          </span>
+                          <div>
+                            <div className="hero-telemetry-val mono">600 mm/s</div>
+                            <div className="hero-telemetry-sub">Max Print Speed</div>
+                          </div>
+                        </div>
+                        <div className="hero-telemetry-chip">
+                          <span className="hero-telemetry-icon" aria-hidden="true">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                              <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                              <polyline points="2 17 12 22 22 17" />
+                              <polyline points="2 12 12 17 22 12" />
+                            </svg>
+                          </span>
+                          <div>
+                            <div className="hero-telemetry-val mono">±0.02mm</div>
+                            <div className="hero-telemetry-sub">CF &amp; Polymer Matrix</div>
+                          </div>
+                        </div>
+                      </div>
 
                       <div className="hero-actions">
                         {slide.primaryBtnText && (
@@ -315,7 +317,9 @@ export const HeroSlider = () => {
             <div className="hero-side-cards">
               {activeSideBanners.map((banner, idx) => {
                 const accentClass = banner.accentClass || (idx % 2 === 0 ? 'card-accent-1' : 'card-accent-2');
-                const badgeColor = banner.badgeColor || '#EA580C';
+                const badgeColor = (!banner.badgeColor || banner.badgeColor === '#EA580C' || banner.badgeColor === '#F97316')
+                  ? 'var(--primary)'
+                  : banner.badgeColor;
 
                 return (
                   <div key={banner.id || idx} className={`promo-card ${accentClass}`}>

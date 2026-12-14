@@ -74,7 +74,7 @@ export const CartDrawer = () => {
           <div className="free-shipping-text" id="free-shipping-text">
             {freeShipping.qualified ? (
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                <Sparkles size={14} color="#F97316" />
+                <Sparkles size={14} color="var(--primary)" />
                 <span><strong>Congratulations!</strong> You unlocked FREE Express Delivery!</span>
               </span>
             ) : (
@@ -132,8 +132,8 @@ export const CartDrawer = () => {
                     }}>
                       {item.customConfig.material && (
                         <span style={{
-                          background: 'rgba(249, 115, 22, 0.12)',
-                          color: '#F97316',
+                          background: 'var(--primary-soft)',
+                          color: 'var(--primary)',
                           padding: '1px 6px',
                           borderRadius: '4px',
                           fontWeight: '700'

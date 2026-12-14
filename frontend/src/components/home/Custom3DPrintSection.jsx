@@ -6,7 +6,6 @@ import {
   Box,
   Zap,
   Check,
-  ShieldCheck,
   Lock,
   UploadCloud,
   Play,
@@ -21,7 +20,6 @@ import {
   FileCheck2,
   Plus,
   Minus,
-  Cpu,
   CheckCircle2,
   Calculator
 } from 'lucide-react';
@@ -1714,14 +1712,6 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                 <div className="config-header-text">
                   <div className="config-title-row">
                     <h4>Process &amp; Strength</h4>
-                    <span className={`orca-engine-pill ${priceCalculations.isVerifiedSlice ? 'verified' : ''}`}>
-                      <Cpu size={11} />
-                      <span>
-                        {isAnalyzingSlice
-                          ? 'Analyzing...'
-                          : `${selectedResolution.value}mm • ${nozzleDiameter}mm Nozzle`}
-                      </span>
-                    </span>
                   </div>
                   <p className="config-desc">
                     Calibrated quality preset, nozzle, wall loops, infill, auto orientation &amp; supports.
@@ -2129,12 +2119,12 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               </div>
             </div>
 
-            {/* Step 5: Live Price Quotation Card (Active only after clicking Calculation) */}
+            {/* Step 5: Live Price Quotation Card (Active & highlighted only after clicking Calculation) */}
             <div
               ref={quoteCardRef}
-              className="price-checkout-card"
+              className={`price-checkout-card ${isCalculated ? 'calculated' : 'uncalculated'}`}
               style={{
-                opacity: isCalculated ? 1 : 0.62,
+                opacity: isCalculated ? 1 : 0.56,
                 transition: 'opacity 0.25s ease, filter 0.25s ease',
                 pointerEvents: isCalculated ? 'auto' : 'none'
               }}
@@ -2144,22 +2134,9 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
                     <FileCheck2 size={17} color={isCalculated ? '#F97316' : '#94A3B8'} />
                     <h3>Live Price Quotation</h3>
-                    {!isCalculated ? (
+                    {!isCalculated && (
                       <span className="orca-lock-chip">
                         <Lock size={10} /> Click Calculation
-                      </span>
-                    ) : (
-                      <span className={`orca-quote-badge ${priceCalculations.isVerifiedSlice ? 'verified' : ''}`}>
-                        {isAnalyzingSlice ? (
-                          <span>Analyzing...</span>
-                        ) : priceCalculations.isVerifiedSlice ? (
-                          <>
-                            <CheckCircle2 size={11} />
-                            <span>{priceCalculations.slicerSourceLabel}</span>
-                          </>
-                        ) : (
-                          <span>{priceCalculations.slicerSourceLabel}</span>
-                        )}
                       </span>
                     )}
                   </div>
@@ -2169,12 +2146,6 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                       : 'Complete settings above & click Calculation to view price'}
                   </span>
                 </div>
-                {isCalculated && (
-                  <div className="total-price-display">
-                    <span className="currency">₹</span>
-                    <span className="amount">{priceCalculations.grandTotal.toLocaleString('en-IN')}</span>
-                  </div>
-                )}
               </div>
 
               {!isCalculated ? (
@@ -2261,8 +2232,13 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                   {/* Action Bar */}
                   <div className="price-actions-group">
                     <div className="price-action-summary">
-                      <span className="summary-qty">{quantity} {quantity === 1 ? 'piece' : 'pieces'}</span>
-                      <span className="summary-unit">₹{priceCalculations.unitPrice} / pc</span>
+                      <div className="total-price-display">
+                        <span className="currency">₹</span>
+                        <span className="amount">{priceCalculations.grandTotal.toLocaleString('en-IN')}</span>
+                      </div>
+                      <span className="summary-unit">
+                        {quantity} {quantity === 1 ? 'piece' : 'pieces'} • ₹{priceCalculations.unitPrice} / pc
+                      </span>
                     </div>
                     <button
                       type="button"
@@ -2283,22 +2259,6 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                         </>
                       )}
                     </button>
-                  </div>
-
-                  {/* Quality & Trust Badges Strip */}
-                  <div className="trust-guarantee-strip">
-                    <div className="trust-item">
-                      <ShieldCheck size={14} color="#10B981" />
-                      <span>±0.05mm Precision</span>
-                    </div>
-                    <div className="trust-item">
-                      <RotateCcw size={14} color="#3B82F6" />
-                      <span>Free Reprint Guarantee</span>
-                    </div>
-                    <div className="trust-item">
-                      <Lock size={14} color="#8B5CF6" />
-                      <span>NDA File Protection</span>
-                    </div>
                   </div>
                 </>
               )}

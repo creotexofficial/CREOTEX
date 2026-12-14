@@ -46,7 +46,7 @@ export const updateSettings = asyncHandler(async (req, res) => {
     'currencySymbol', 'announcementBanner', 'bannerActive', 'maintenanceMode',
     'navbarCategories', 'navbarSettings', 'heroSlides', 'heroSideBanners', 'filamentSubcategories',
     'flashDealsSettings', 'filamentSectionSettings', 'custom3dStudioSettings', 'paymentSettings',
-    'keepAliveSettings'
+    'keepAliveSettings', 'storefrontAccentTheme'
   ];
 
   fields.forEach(f => {

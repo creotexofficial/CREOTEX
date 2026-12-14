@@ -3,6 +3,11 @@ import { useCart } from '../../context/CartContext';
 import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import { api } from '../../services/api';
 import {
+  STOREFRONT_THEME_PRESETS,
+  DEFAULT_STOREFRONT_ACCENT,
+  applyStorefrontAccentTheme
+} from '../../data/themePresets';
+import {
   Settings,
   Save,
   Download,
@@ -19,7 +24,8 @@ import {
   Check,
   Server,
   Clock,
-  Wifi
+  Wifi,
+  Palette
 } from 'lucide-react';
 
 const DEFAULT_PAYOUT_SETTINGS = {
@@ -47,6 +53,7 @@ const DEFAULT_KEEP_ALIVE_SETTINGS = {
 
 const normalizeSettingsDraft = (s) => ({
   ...(s || {}),
+  storefrontAccentTheme: s?.storefrontAccentTheme || DEFAULT_STOREFRONT_ACCENT,
   paymentSettings: {
     ...DEFAULT_PAYOUT_SETTINGS,
     ...(s?.paymentSettings || {})
@@ -234,6 +241,14 @@ export const AdminSettings = () => {
     }));
   };
 
+  const handleSelectAccentTheme = (themeId) => {
+    const applied = applyStorefrontAccentTheme(themeId);
+    setFormData(prev => ({ ...prev, storefrontAccentTheme: applied.id }));
+    updateStoreSettings({ storefrontAccentTheme: applied.id });
+    setSavedNotice(`Theme switched to "${applied.name}" & saved!`);
+    setTimeout(() => setSavedNotice(''), 3000);
+  };
+
   const handleCopyHealthUrl = async () => {
     const targetUrl = String(
       formData.keepAliveSettings?.publicHealthUrl || api.getProductionHealthUrl()
@@ -309,6 +324,95 @@ export const AdminSettings = () => {
 
   return (
     <div className="admin-page-content">
+      {/* Website Theme & 4 Safe Colors Selector (Crimson Carbon Layout) */}
+      <div className="admin-card" style={{ maxWidth: '880px' }}>
+        <div className="admin-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+          <div>
+            <h2 className="admin-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Palette size={20} strokeWidth={2} style={{ color: 'var(--primary)' }} />
+              Website Theme &amp; 4 Safe Color Presets
+            </h2>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+              Crimson Carbon Racing layout with primary Red + 4 high-contrast Safe Colors (including Orange)
+            </div>
+          </div>
+          {savedNotice && (
+            <span style={{ color: '#10B981', fontSize: '0.82rem', fontWeight: 700 }}>{savedNotice}</span>
+          )}
+        </div>
+
+        <div style={{ padding: '20px 24px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '12px' }}>
+            {STOREFRONT_THEME_PRESETS.map((preset) => {
+              const activeId = formData.storefrontAccentTheme || DEFAULT_STOREFRONT_ACCENT;
+              const isSelected = activeId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleSelectAccentTheme(preset.id)}
+                  style={{
+                    textAlign: 'left',
+                    padding: '12px',
+                    borderRadius: '12px',
+                    border: isSelected ? `2px solid ${preset.primary}` : '1px solid var(--border-color)',
+                    background: isSelected ? preset.primarySoft : 'var(--bg-input)',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                    transition: 'all 0.2s ease',
+                    boxShadow: isSelected ? `0 6px 18px ${preset.primaryGlow}` : 'none'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span
+                      style={{
+                        width: '26px',
+                        height: '26px',
+                        borderRadius: '8px',
+                        background: preset.gradient,
+                        border: '1.5px solid rgba(255,255,255,0.35)',
+                        boxShadow: `0 2px 10px ${preset.primaryGlow}`,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        color: preset.buttonText
+                      }}
+                    >
+                      {isSelected && <Check size={14} strokeWidth={3} />}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.66rem',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.04em',
+                        padding: '2px 7px',
+                        borderRadius: '999px',
+                        background: isSelected ? preset.primary : 'var(--bg-card)',
+                        color: isSelected ? preset.buttonText : 'var(--text-muted)',
+                        border: `1px solid ${isSelected ? preset.primary : 'var(--border-color)'}`
+                      }}
+                    >
+                      {preset.badge}
+                    </span>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: 'var(--text-primary)' }}>
+                      {preset.name}
+                    </div>
+                    <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '2px', lineHeight: 1.35 }}>
+                      {preset.description}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
       <div className="admin-card" style={{ maxWidth: '880px' }}>
         <div className="admin-card-header">
           <div>

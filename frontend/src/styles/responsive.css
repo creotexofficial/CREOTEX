@@ -470,8 +470,8 @@ canvas {
   }
 
   .nav-link.active {
-    background: rgba(234, 88, 12, 0.12);
-    border-color: rgba(234, 88, 12, 0.35);
+    background: var(--primary-soft);
+    border-color: var(--primary-border);
     border-bottom-color: var(--primary);
   }
 
@@ -550,13 +550,13 @@ canvas {
 
   .nav-mega-item:hover,
   .nav-mega-item.active {
-    background: rgba(234, 88, 12, 0.1);
+    background: var(--primary-soft);
     border: none;
   }
 
   [data-theme="light"] .nav-mega-item:hover,
   [data-theme="light"] .nav-mega-item.active {
-    background: #FFF7ED;
+    background: var(--primary-soft);
     border: none;
   }
 
@@ -589,7 +589,7 @@ canvas {
     width: 28px;
     height: 28px;
     border-radius: 8px;
-    background: rgba(249, 115, 22, 0.12);
+    background: var(--primary-soft);
   }
 
   .nav-link-label {
@@ -1010,7 +1010,7 @@ canvas {
     gap: 10px;
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
     background: var(--bg-surface);
-    border-top: 1.5px solid rgba(234, 88, 12, 0.4);
+    border-top: 1.5px solid var(--primary-border);
     box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
   }
 
@@ -1066,13 +1066,13 @@ canvas {
     gap: 6px;
     padding: 10px 16px;
     border-radius: 10px;
-    background: linear-gradient(135deg, #EA580C, #C2410C);
-    color: #FFFFFF;
+    background: var(--accent-gradient);
+    color: var(--primary-btn-text, #FFFFFF);
     font-size: 0.84rem;
     font-weight: 800;
     white-space: nowrap;
     flex-shrink: 0;
-    box-shadow: 0 4px 14px rgba(234, 88, 12, 0.35);
+    box-shadow: 0 4px 14px var(--primary-glow);
   }
 
   /* Filament Series Cards Grid on Mobile: 1 Card Per Row */
@@ -1099,19 +1099,19 @@ canvas {
   .filament-clean-card {
     padding: 0;
     border-radius: 16px;
-    border-top: 2.5px solid var(--card-accent, var(--primary));
-    box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(249, 115, 22, 0.08);
+    border-top: 2.5px solid var(--primary);
+    box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--primary-soft);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease;
   }
 
   [data-theme="light"] .filament-clean-card {
-    box-shadow: 0 6px 18px -6px rgba(28, 25, 23, 0.1), 0 0 0 1px rgba(234, 88, 12, 0.08);
+    box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.1), 0 0 0 1px var(--primary-soft);
   }
 
   .filament-clean-card:active {
     transform: scale(0.985);
-    border-color: var(--card-accent, var(--primary));
-    box-shadow: 0 12px 26px -6px var(--card-glow, rgba(234, 88, 12, 0.26));
+    border-color: var(--primary);
+    box-shadow: 0 12px 26px -6px var(--primary-glow);
   }
 
   .filament-clean-img-box {
@@ -1191,18 +1191,18 @@ canvas {
   .product-card {
     border-radius: 16px;
     border-top: 2px solid var(--primary);
-    box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(249, 115, 22, 0.08);
+    box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--primary-soft);
     transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, border-color 0.22s ease;
   }
 
   [data-theme="light"] .product-card {
-    box-shadow: 0 6px 18px -6px rgba(28, 25, 23, 0.1), 0 0 0 1px rgba(234, 88, 12, 0.08);
+    box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.1), 0 0 0 1px var(--primary-soft);
   }
 
   .product-card:active {
     transform: scale(0.985);
     border-color: var(--primary);
-    box-shadow: 0 12px 26px -6px rgba(234, 88, 12, 0.24);
+    box-shadow: 0 12px 26px -6px var(--primary-glow);
   }
 
   .product-image-box {

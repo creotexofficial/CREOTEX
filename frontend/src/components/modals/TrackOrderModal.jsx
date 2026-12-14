@@ -302,7 +302,7 @@ export const TrackOrderModal = () => {
                           justifyContent: 'center',
                           fontSize: '0.75rem',
                           fontWeight: 800,
-                          background: isDone ? '#10B981' : isActive ? '#F97316' : 'var(--border-color)',
+                          background: isDone ? '#10B981' : isActive ? 'var(--primary)' : 'var(--border-color)',
                           color: isDone || isActive ? '#FFFFFF' : 'var(--text-muted)'
                         }}
                       >
@@ -312,7 +312,7 @@ export const TrackOrderModal = () => {
                         style={{
                           fontSize: '0.7rem',
                           fontWeight: isDone || isActive ? 700 : 500,
-                          color: isDone ? '#10B981' : isActive ? '#F97316' : 'var(--text-muted)'
+                          color: isDone ? '#10B981' : isActive ? 'var(--primary)' : 'var(--text-muted)'
                         }}
                       >
                         {stage.label}

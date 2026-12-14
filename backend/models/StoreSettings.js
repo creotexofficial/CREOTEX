@@ -85,6 +85,10 @@ const storeSettingsSchema = new mongoose.Schema(
     keepAliveSettings: {
       type: mongoose.Schema.Types.Mixed,
       default: undefined
+    },
+    storefrontAccentTheme: {
+      type: String,
+      default: 'crimson'
     }
   },
   {

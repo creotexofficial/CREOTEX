@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { PRODUCTS_DATA, COUPON_CODES, FILAMENT_SUBCATEGORIES, DEFAULT_FILAMENT_COLORS } from '../data/productsData';
 import { resolveImageUrl } from '../data/productImages';
+import { DEFAULT_STOREFRONT_ACCENT, ACCENT_THEME_STORAGE_KEY, applyStorefrontAccentTheme } from '../data/themePresets';
 import { api } from '../services/api';
 
 const DEFAULT_PAYMENT_SETTINGS = {
@@ -38,6 +39,7 @@ const DEFAULT_STORE_SETTINGS = {
   announcementBanner: "Free Express Shipping on all 3D Filament Spools & Print Orders over ₹999 across India!",
   bannerActive: true,
   maintenanceMode: false,
+  storefrontAccentTheme: DEFAULT_STOREFRONT_ACCENT,
   paymentSettings: DEFAULT_PAYMENT_SETTINGS,
   keepAliveSettings: DEFAULT_KEEP_ALIVE_SETTINGS
 };
@@ -128,7 +130,7 @@ export const DEFAULT_HERO_SLIDES = [
   {
     id: 'slide-1',
     badge: 'Precision 3D Filament Spools',
-    badgeColor: '#EA580C',
+    badgeColor: '#EF4444',
     title: 'Creotex 3D - Filaments,',
     titleHighlight: '3D Prints & Custom Print Studio',
     description: 'Hyper PLA, Carbon Fiber PETG-CF, High-Heat ABS & Shockproof TPU 95A. Vacuum-sealed spools with ±0.02mm diameter tolerance.',
@@ -182,7 +184,7 @@ export const DEFAULT_HERO_SIDE_BANNERS = [
   {
     id: 'side-1',
     badge: 'Spool Highlights',
-    badgeColor: '#EA580C',
+    badgeColor: '#EF4444',
     title: 'Hyper PLA & PETG-CF Spools',
     description: 'Up to 600mm/s high-flow printing. 30+ vibrant color shades in stock.',
     btnText: 'Shop Spools →',
@@ -425,7 +427,7 @@ export const CartProvider = ({ children }) => {
   const cartKey = "creotex_cart_items";
   const wishlistKey = "creotex_wishlist_items";
   const couponKey = "creotex_applied_coupon";
-  const themeKey = "creotex_theme_v3";
+  const themeKey = "creotex_theme_v4";
   const productsKey = "creotex_admin_products_v4";
   const ordersKey = "creotex_admin_orders";
   const couponsKey = "creotex_admin_coupons";
@@ -473,7 +475,7 @@ export const CartProvider = ({ children }) => {
       const saved = localStorage.getItem(themeKey);
       if (saved === 'dark' || saved === 'light') return saved;
     }
-    return "light";
+    return "dark";
   });
 
   // Auth & User State
@@ -905,10 +907,16 @@ export const CartProvider = ({ children }) => {
       localStorage.setItem(themeKey, theme);
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
-        metaTheme.setAttribute('content', theme === 'dark' ? '#0E0E11' : '#FFFDF9');
+        metaTheme.setAttribute('content', theme === 'dark' ? '#0D0D10' : '#F8FAFC');
       }
     } catch (_) {}
   }, [theme]);
+
+  useEffect(() => {
+    const savedAccent = typeof localStorage !== 'undefined' ? localStorage.getItem(ACCENT_THEME_STORAGE_KEY) : null;
+    const accentId = storeSettings?.storefrontAccentTheme || savedAccent || DEFAULT_STOREFRONT_ACCENT;
+    applyStorefrontAccentTheme(accentId);
+  }, [storeSettings?.storefrontAccentTheme]);
 
   const inFlightAdminSyncRef = useRef(new Set());
   const isMountedRef = useRef(true);

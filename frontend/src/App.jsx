@@ -5,6 +5,7 @@ import { MegaNav } from './components/layout/MegaNav';
 import { HeroSlider } from './components/home/HeroSlider';
 import { FilamentSection } from './components/home/FilamentSection';
 import { CatalogSection } from './components/home/CatalogSection';
+import { ShowcaseSplitSections } from './components/home/ShowcaseSplitSections';
 import { ValueStrip } from './components/home/ValueStrip';
 import { Footer } from './components/layout/Footer';
 
@@ -109,6 +110,9 @@ const AppContent = () => {
 
           {/* Section 2: 3D Print Product */}
           <CatalogSection />
+
+          {/* Section 3: 3D Filament & Custom 3D Model Split Showcases */}
+          <ShowcaseSplitSections />
 
           {/* 3D Print Quality & Trust Guarantee Strip */}
           <ValueStrip />

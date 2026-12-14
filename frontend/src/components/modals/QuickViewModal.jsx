@@ -120,7 +120,7 @@ export const QuickViewModal = () => {
                   <div
                     className="pincode-result"
                     style={{
-                      color: pincodeResult.success ? '#EA580C' : '#EF4444',
+                      color: pincodeResult.success ? '#10B981' : '#EF4444',
                       fontWeight: pincodeResult.success ? 'bold' : 'normal'
                     }}
                   >

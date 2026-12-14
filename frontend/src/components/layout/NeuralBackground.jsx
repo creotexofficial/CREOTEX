@@ -2,8 +2,9 @@ import React, { useEffect, useRef } from 'react';
 import { useCart } from '../../context/CartContext';
 
 export const NeuralBackground = React.memo(() => {
-  const { theme } = useCart();
+  const { theme, storeSettings } = useCart();
   const isDark = theme === 'dark';
+  const accentId = storeSettings?.storefrontAccentTheme || 'crimson';
   const canvasRef = useRef(null);
   const mousePos = useRef({ x: -1000, y: -1000 });
 
@@ -21,23 +22,21 @@ export const NeuralBackground = React.memo(() => {
     resize();
     window.addEventListener('resize', resize, { passive: true });
 
+    const primaryRgb = (getComputedStyle(document.documentElement).getPropertyValue('--primary-rgb') || '239, 68, 68').trim() || '239, 68, 68';
+
     // Optimized Particle System (capped for smooth scrolling & low GPU load)
     const particleCount = Math.min(40, Math.max(20, Math.floor(window.innerWidth / 36)));
 
     const darkColors = [
-      'rgba(249, 115, 22, ',   // Neon Orange
-      'rgba(245, 158, 11, ',   // Amber Gold
-      'rgba(56, 189, 248, ',   // Neon Cyan
-      'rgba(239, 68, 68, ',    // Flame Red
-      'rgba(168, 85, 247, '    // Cyber Violet
+      `rgba(${primaryRgb}, `,   // Active Theme Primary
+      'rgba(228, 228, 231, ',   // Titanium Silver
+      'rgba(161, 161, 170, '    // Brushed Gunmetal
     ];
 
     const lightColors = [
-      'rgba(234, 88, 12, ',    // Deep Orange
-      'rgba(217, 119, 6, ',    // Warm Amber
-      'rgba(2, 132, 199, ',    // Electric Azure
-      'rgba(220, 38, 38, ',    // Crimson
-      'rgba(124, 58, 237, '    // Purple
+      `rgba(${primaryRgb}, `,   // Active Theme Primary
+      'rgba(71, 85, 105, ',     // Slate
+      'rgba(100, 116, 139, '    // Cool Steel
     ];
 
     const colors = isDark ? darkColors : lightColors;
@@ -119,8 +118,8 @@ export const NeuralBackground = React.memo(() => {
             ctx.moveTo(p1.x, p1.y);
             ctx.lineTo(p2.x, p2.y);
             ctx.strokeStyle = isDark
-              ? `rgba(249, 115, 22, ${alpha})`
-              : `rgba(234, 88, 12, ${alpha})`;
+              ? `rgba(${primaryRgb}, ${alpha})`
+              : `rgba(${primaryRgb}, ${alpha})`;
             ctx.lineWidth = 0.8;
             ctx.stroke();
           }
@@ -142,7 +141,7 @@ export const NeuralBackground = React.memo(() => {
             ctx.beginPath();
             ctx.moveTo(p.x, p.y);
             ctx.lineTo(mx, my);
-            ctx.strokeStyle = isDark ? `rgba(56, 189, 248, ${alpha})` : `rgba(2, 132, 199, ${alpha})`;
+            ctx.strokeStyle = `rgba(${primaryRgb}, ${alpha})`;
             ctx.lineWidth = 1;
             ctx.stroke();
           }
@@ -207,7 +206,7 @@ export const NeuralBackground = React.memo(() => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       cancelAnimationFrame(animationFrameId);
     };
-  }, [theme, isDark]);
+  }, [theme, isDark, accentId]);
 
   return (
     <div className="home-neural-bg-root" style={{
@@ -232,8 +231,8 @@ export const NeuralBackground = React.memo(() => {
         position: 'absolute',
         inset: 0,
         backgroundImage: isDark
-          ? `linear-gradient(to right, rgba(249, 115, 22, 0.045) 1px, transparent 1px), linear-gradient(to bottom, rgba(249, 115, 22, 0.045) 1px, transparent 1px)`
-          : `linear-gradient(to right, rgba(234, 88, 12, 0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(234, 88, 12, 0.04) 1px, transparent 1px)`,
+          ? `linear-gradient(to right, rgba(var(--primary-rgb, 239, 68, 68), 0.04) 1px, transparent 1px), linear-gradient(to bottom, rgba(var(--primary-rgb, 239, 68, 68), 0.04) 1px, transparent 1px)`
+          : `linear-gradient(to right, rgba(var(--primary-rgb, 239, 68, 68), 0.035) 1px, transparent 1px), linear-gradient(to bottom, rgba(var(--primary-rgb, 239, 68, 68), 0.035) 1px, transparent 1px)`,
         backgroundSize: '40px 40px',
         opacity: isDark ? 0.75 : 0.6,
         pointerEvents: 'none'

@@ -49,11 +49,11 @@
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  background: linear-gradient(135deg, var(--primary), #EA580C);
+  background: var(--accent-gradient);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #FFFFFF;
+  color: var(--primary-btn-text, #FFFFFF);
   box-shadow: 0 0 12px var(--primary-glow);
 }
 
@@ -79,7 +79,7 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  background: rgba(249, 115, 22, 0.15);
+  background: var(--primary-soft);
   color: var(--primary);
   padding: 2px 6px;
   border-radius: 4px;
@@ -259,9 +259,9 @@
 }
 
 .admin-action-pill-btn.primary {
-  background: linear-gradient(135deg, var(--primary), #EA580C);
+  background: var(--accent-gradient);
   border-color: var(--primary);
-  color: #FFFFFF;
+  color: var(--primary-btn-text, #FFFFFF);
   box-shadow: 0 2px 10px var(--primary-glow);
 }
 
@@ -697,14 +697,14 @@
 .admin-chart-bar-fill {
   width: 100%;
   border-radius: 4px 4px 0 0;
-  background: linear-gradient(180deg, var(--primary), #C2410C);
+  background: linear-gradient(180deg, var(--primary), var(--primary-dark));
   transition: height 0.4s ease;
   min-height: 8px;
   position: relative;
 }
 
 .admin-chart-bar-fill:hover {
-  background: linear-gradient(180deg, #FB923C, var(--primary));
+  background: var(--accent-gradient);
 }
 
 .admin-chart-bar-label {
@@ -855,15 +855,16 @@
 
 .cyber-input-wrap input:focus {
   background: rgba(14, 14, 18, 0.95) !important;
-  border-color: #F97316 !important;
-  box-shadow: 0 0 15px rgba(249, 115, 22, 0.35), inset 0 0 10px rgba(249, 115, 22, 0.1) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 15px var(--primary-glow), inset 0 0 10px var(--primary-soft) !important;
 }
 
 /* Glowing Authorize Button */
 .cyber-auth-btn {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(135deg, #F97316 0%, #EA580C 50%, #C2410C 100%) !important;
+  background: var(--accent-gradient) !important;
+  color: var(--primary-btn-text, #FFFFFF) !important;
   transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -925,9 +926,9 @@
 }
 
 [data-theme="dark"] .admin-nav-item.active {
-  background: rgba(249, 115, 22, 0.15);
-  color: #F97316;
-  border-color: rgba(249, 115, 22, 0.35);
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: var(--primary-border);
 }
 
 [data-theme="dark"] .admin-topbar {
@@ -1147,9 +1148,9 @@
 }
 
 [data-theme="light"] .admin-nav-item.active {
-  background: rgba(234, 88, 12, 0.12);
-  color: #EA580C;
-  border-color: rgba(234, 88, 12, 0.3);
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-color: var(--primary-border);
   font-weight: 700;
 }
 
@@ -1171,8 +1172,8 @@
 
 [data-theme="light"] .admin-card:hover,
 [data-theme="light"] .admin-stat-card:hover {
-  border-color: #EA580C;
-  box-shadow: 0 4px 16px rgba(234, 88, 12, 0.12);
+  border-color: var(--primary);
+  box-shadow: 0 4px 16px var(--primary-glow);
 }
 
 [data-theme="light"] .admin-card-header {
@@ -1228,9 +1229,9 @@
 [data-theme="light"] .admin-form-input:focus,
 [data-theme="light"] .admin-form-select:focus,
 [data-theme="light"] .admin-form-textarea:focus {
-  border-color: #EA580C;
+  border-color: var(--primary);
   background: #FFFFFF;
-  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.18);
+  box-shadow: 0 0 0 3px var(--primary-soft);
   outline: none;
 }
 
@@ -1277,8 +1278,8 @@
 
 [data-theme="light"] .admin-action-pill-btn:hover {
   background: #F8FAFC;
-  border-color: #EA580C;
-  color: #EA580C;
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 [data-theme="light"] .admin-mobile-toggle {
@@ -1288,9 +1289,9 @@
 }
 
 [data-theme="light"] .admin-mobile-toggle:hover {
-  background: #FFF7ED;
-  border-color: #EA580C;
-  color: #EA580C;
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 [data-theme="light"] .admin-sidebar-close-btn {
@@ -1310,9 +1311,9 @@
 }
 
 [data-theme="light"] .btn-table-icon:hover {
-  background: #FFF7ED;
-  border-color: #EA580C;
-  color: #EA580C;
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 
 /* Mobile Sidebar Controls & Backdrop */

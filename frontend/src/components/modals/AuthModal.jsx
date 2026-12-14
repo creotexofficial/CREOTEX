@@ -373,7 +373,7 @@ export const AuthModal = () => {
                     cy="50"
                     r="44"
                     fill="none"
-                    stroke="#F97316"
+                    stroke="var(--primary)"
                     strokeWidth="2.5"
                     strokeDasharray="25 15 10 15"
                     strokeOpacity="0.85"
@@ -385,12 +385,12 @@ export const AuthModal = () => {
                   width: '52px',
                   height: '52px',
                   borderRadius: '50%',
-                  background: 'linear-gradient(135deg, #F97316 0%, #EA580C 50%, #9A3412 100%)',
+                  background: 'var(--accent-gradient)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#FFFFFF',
-                  boxShadow: '0 0 20px rgba(249, 115, 22, 0.55)',
+                  color: 'var(--primary-btn-text, #FFFFFF)',
+                  boxShadow: '0 0 20px var(--primary-glow)',
                   zIndex: 2
                 }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
@@ -409,7 +409,7 @@ export const AuthModal = () => {
                 letterSpacing: '-0.02em',
                 color: isDark ? '#FFFFFF' : '#18181B'
               }}>
-                Creotex <span style={{ color: '#F97316' }}>Shop</span>
+                Creotex <span style={{ color: 'var(--primary)' }}>Shop</span>
               </h2>
 
               {/* Subtitle */}
@@ -443,9 +443,9 @@ export const AuthModal = () => {
                   borderRadius: '10px',
                   fontSize: '0.92rem',
                   fontWeight: activeTab === 'login' ? '700' : '600',
-                  color: activeTab === 'login' ? '#FFFFFF' : (isDark ? '#A1A1AA' : '#64748B'),
-                  background: activeTab === 'login' ? 'linear-gradient(135deg, #F97316, #EA580C)' : 'transparent',
-                  boxShadow: activeTab === 'login' ? '0 4px 14px rgba(249, 115, 22, 0.35)' : 'none',
+                  color: activeTab === 'login' ? 'var(--primary-btn-text, #FFFFFF)' : (isDark ? '#A1A1AA' : '#64748B'),
+                  background: activeTab === 'login' ? 'var(--accent-gradient)' : 'transparent',
+                  boxShadow: activeTab === 'login' ? '0 4px 14px var(--primary-glow)' : 'none',
                   transition: 'all 0.22s ease',
                   cursor: 'pointer'
                 }}
@@ -461,9 +461,9 @@ export const AuthModal = () => {
                   borderRadius: '10px',
                   fontSize: '0.92rem',
                   fontWeight: activeTab === 'signup' ? '700' : '600',
-                  color: activeTab === 'signup' ? '#FFFFFF' : (isDark ? '#A1A1AA' : '#64748B'),
-                  background: activeTab === 'signup' ? 'linear-gradient(135deg, #F97316, #EA580C)' : 'transparent',
-                  boxShadow: activeTab === 'signup' ? '0 4px 14px rgba(249, 115, 22, 0.35)' : 'none',
+                  color: activeTab === 'signup' ? 'var(--primary-btn-text, #FFFFFF)' : (isDark ? '#A1A1AA' : '#64748B'),
+                  background: activeTab === 'signup' ? 'var(--accent-gradient)' : 'transparent',
+                  boxShadow: activeTab === 'signup' ? '0 4px 14px var(--primary-glow)' : 'none',
                   transition: 'all 0.22s ease',
                   cursor: 'pointer'
                 }}
@@ -782,7 +782,7 @@ export const AuthModal = () => {
                     padding: '14px',
                     border: 'none',
                     borderRadius: '12px',
-                    color: '#FFFFFF',
+                    color: 'var(--primary-btn-text, #FFFFFF)',
                     fontSize: '1rem',
                     fontWeight: '700',
                     cursor: isLoading ? 'not-allowed' : 'pointer',
@@ -790,8 +790,8 @@ export const AuthModal = () => {
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '10px',
-                    boxShadow: '0 6px 22px rgba(249, 115, 22, 0.45)',
-                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
+                    boxShadow: '0 6px 22px var(--primary-glow)',
+                    background: 'var(--accent-gradient)',
                     transition: 'all 0.25s ease'
                   }}
                 >
@@ -820,7 +820,7 @@ export const AuthModal = () => {
                   Already have an account?{' '}
                   <span
                     style={{
-                      color: '#F97316',
+                      color: 'var(--primary)',
                       fontWeight: '700',
                       cursor: 'pointer',
                       textDecoration: 'underline',
@@ -993,7 +993,7 @@ export const AuthModal = () => {
                     padding: '14px',
                     border: 'none',
                     borderRadius: '12px',
-                    color: '#FFFFFF',
+                    color: 'var(--primary-btn-text, #FFFFFF)',
                     fontSize: '1rem',
                     fontWeight: '700',
                     cursor: isLoading ? 'not-allowed' : 'pointer',
@@ -1001,8 +1001,8 @@ export const AuthModal = () => {
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '10px',
-                    boxShadow: '0 6px 22px rgba(249, 115, 22, 0.45)',
-                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
+                    boxShadow: '0 6px 22px var(--primary-glow)',
+                    background: 'var(--accent-gradient)',
                     transition: 'all 0.25s ease'
                   }}
                 >
@@ -1030,7 +1030,7 @@ export const AuthModal = () => {
                   Don't have an account?{' '}
                   <span
                     style={{
-                      color: '#F97316',
+                      color: 'var(--primary)',
                       fontWeight: '700',
                       cursor: 'pointer',
                       textDecoration: 'underline',

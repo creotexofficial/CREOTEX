@@ -284,9 +284,9 @@ const AdminLayoutContent = () => {
                   borderRadius: '999px',
                   fontSize: '0.76rem',
                   fontWeight: 700,
-                  background: 'rgba(249, 115, 22, 0.14)',
-                  border: '1px solid rgba(249, 115, 22, 0.4)',
-                  color: '#EA580C'
+                  background: 'var(--primary-soft)',
+                  border: '1px solid var(--primary-border)',
+                  color: 'var(--primary)'
                 }}
                 title="Save your changes before switching sections"
               >

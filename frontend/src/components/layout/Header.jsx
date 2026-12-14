@@ -164,8 +164,8 @@ export const Header = () => {
                   aria-expanded={isProfileOpen}
                   title="Profile"
                   style={{
-                    background: isProfileOpen ? 'rgba(249, 115, 22, 0.14)' : 'rgba(255, 255, 255, 0.05)',
-                    border: isProfileOpen ? '1px solid #F97316' : '1px solid var(--border-color)',
+                    background: isProfileOpen ? 'var(--primary-soft)' : 'rgba(255, 255, 255, 0.05)',
+                    border: isProfileOpen ? '1px solid var(--primary)' : '1px solid var(--border-color)',
                     padding: '6px 12px',
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -176,15 +176,15 @@ export const Header = () => {
                     width: '24px',
                     height: '24px',
                     borderRadius: '50%',
-                    background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
-                    color: '#FFFFFF',
+                    background: 'var(--accent-gradient)',
+                    color: 'var(--primary-btn-text, #FFFFFF)',
                     fontSize: '0.72rem',
                     fontWeight: '800',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     flexShrink: 0,
-                    boxShadow: '0 2px 8px rgba(249, 115, 22, 0.35)'
+                    boxShadow: '0 2px 8px var(--primary-glow)'
                   }}>
                     {currentUser.name && !/^root(\s+admin(istrator)?)?$/i.test(currentUser.name.trim())
                       ? currentUser.name.trim().substring(0, 2).toUpperCase()
