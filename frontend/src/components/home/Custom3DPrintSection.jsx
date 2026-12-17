@@ -1326,7 +1326,18 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               />
 
               {!uploadedFile ? (
-                <div className="dropzone-empty-content">
+                <>
+                  <div className="c3d-dropzone-media" aria-hidden="true">
+                    <img
+                      src="/hero/upload-3d-banner-models.jpg"
+                      alt=""
+                      className="c3d-dropzone-img"
+                      loading="eager"
+                      decoding="async"
+                    />
+                    <div className="c3d-dropzone-scrim" />
+                  </div>
+                  <div className="dropzone-empty-content">
                   <div className="dropzone-icon-circle">
                     <UploadCloud size={26} strokeWidth={2.1} />
                   </div>
@@ -1347,7 +1358,8 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
                     <UploadCloud size={15} />
                     <span>Browse Files</span>
                   </button>
-                </div>
+                  </div>
+                </>
               ) : (
                 <div className="dropzone-file-summary" onClick={(e) => e.stopPropagation()}>
                   <div className="file-summary-badge">
@@ -2271,49 +2283,6 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
               )}
             </div>
           </div>
-        </div>
-
-        {/* Mobile Floating Bottom Bar for Quick Ordering */}
-        <div className="custom-3d-mobile-bar">
-          {!isCalculated ? (
-            <>
-              <div className="mobile-bar-summary">
-                <span className="mobile-bar-meta" style={{ fontWeight: 700 }}>
-                  {quantity} pcs • {selectedMaterial.name.split(' ')[0]} • Click Calculation
-                </span>
-              </div>
-              <button
-                type="button"
-                className="mobile-bar-btn"
-                disabled={isAnalyzingSlice}
-                onClick={handleCalculateQuote}
-              >
-                {isAnalyzingSlice ? <UploadCloud size={15} className="animate-pulse" /> : <Calculator size={15} />}
-                <span>{isAnalyzingSlice ? 'Calculating...' : 'Calculation'}</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="mobile-bar-summary">
-                <div className="mobile-bar-price">
-                  <span className="curr">₹</span>
-                  <span className="amt">{priceCalculations.grandTotal.toLocaleString('en-IN')}</span>
-                </div>
-                <span className="mobile-bar-meta">
-                  ~{estimatedWeight}g • {quantity} pcs • {selectedMaterial.name.split(' ')[0]}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="mobile-bar-btn"
-                onClick={handleAddToCart}
-                disabled={isUploadingCad}
-              >
-                <ShoppingCart size={15} />
-                <span>{isUploadingCad ? 'Saving...' : 'Add to Cart'}</span>
-              </button>
-            </>
-          )}
         </div>
       </div>
     </section>

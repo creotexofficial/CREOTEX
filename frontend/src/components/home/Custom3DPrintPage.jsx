@@ -3,6 +3,7 @@ import { UploadCloud, SlidersHorizontal, Zap, Package, ChevronDown } from 'lucid
 import { Header } from '../layout/Header';
 import { MegaNav } from '../layout/MegaNav';
 import { Footer } from '../layout/Footer';
+import { MobileBottomNav } from '../layout/MobileBottomNav';
 import { NeuralBackground } from '../layout/NeuralBackground';
 import { Custom3DPrintSection } from './Custom3DPrintSection';
 
@@ -143,6 +144,12 @@ export const Custom3DPrintPage = () => {
 
         {/* Footer */}
         <Footer />
+
+        <MobileBottomNav
+          onOpenMore={(source) => {
+            window.dispatchEvent(new CustomEvent('creotex:open-mobile-drawer', { detail: { source } }));
+          }}
+        />
       </div>
     </>
   );

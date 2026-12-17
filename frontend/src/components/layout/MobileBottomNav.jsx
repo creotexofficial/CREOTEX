@@ -59,7 +59,19 @@ export const MobileBottomNav = ({ onOpenMore }) => {
   };
 
   return (
-    <nav className="mobile-bottom-nav" aria-label="Mobile quick navigation">
+    <nav className="mobile-bottom-nav mobile-bottom-nav--festive" aria-label="Mobile quick navigation">
+      {/* Subtle Festive Corner Snow & Pine Accents Resting on Top Rim */}
+      <svg className="mobile-nav-festive-pile mobile-nav-festive-pile--left" viewBox="0 0 42 18" fill="none" aria-hidden="true">
+        <path d="M1,18 C6,10 13,9 19,12 C25,6 34,7 41,18 Z" fill="rgba(241,247,255,0.95)" stroke="rgba(125,211,252,0.85)" strokeWidth="1" />
+        <path d="M12,11 L16,3 L20,11 Z" fill="#16A34A" />
+        <circle cx="16" cy="3" r="1.4" fill="#FACC15" />
+      </svg>
+      <svg className="mobile-nav-festive-pile mobile-nav-festive-pile--right" viewBox="0 0 42 18" fill="none" aria-hidden="true">
+        <path d="M1,18 C7,7 17,6 23,12 C29,9 36,10 41,18 Z" fill="rgba(241,247,255,0.95)" stroke="rgba(125,211,252,0.85)" strokeWidth="1" />
+        <circle cx="24" cy="11" r="1.8" fill="#EF4444" />
+        <circle cx="27.2" cy="12" r="1.4" fill="#16A34A" />
+      </svg>
+
       <button
         type="button"
         className={`mobile-nav-item ${activeTab === 'home' ? 'active' : ''}`}
