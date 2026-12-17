@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Star } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { ProductImage } from '../../data/productImages';
@@ -8,6 +8,16 @@ export const QuickViewModal = () => {
   const [qty, setQty] = useState(1);
   const [pincode, setPincode] = useState('');
   const [pincodeResult, setPincodeResult] = useState(null);
+
+  useEffect(() => {
+    if (!quickViewProduct) return;
+    setQty(1);
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') closeQuickView();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [quickViewProduct, closeQuickView]);
 
   if (!quickViewProduct) return null;
 
@@ -39,13 +49,18 @@ export const QuickViewModal = () => {
     <div
       className="modal-backdrop active"
       id="quickview-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Quick view ${quickViewProduct.name}`}
       onClick={(e) => {
         if (e.target.id === 'quickview-modal') closeQuickView();
       }}
     >
       <div className="modal-card">
         <button
+          type="button"
           className="modal-close-btn"
+          aria-label="Close product quick view"
           onClick={closeQuickView}
           style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
         >
@@ -135,19 +150,26 @@ export const QuickViewModal = () => {
                   className="cart-qty-controls"
                   style={{ background: 'var(--bg-input)', padding: '6px', borderRadius: 'var(--radius-md)' }}
                 >
-                  <button className="qty-btn" onClick={() => setQty((prev) => Math.max(1, prev - 1))}>
+                  <button
+                    type="button"
+                    className="qty-btn"
+                    aria-label="Decrease quantity"
+                    onClick={() => setQty((prev) => Math.max(1, prev - 1))}
+                  >
                     -
                   </button>
                   <span className="qty-val">{qty}</span>
                   <button
+                    type="button"
                     className="qty-btn"
+                    aria-label="Increase quantity"
                     onClick={() => setQty((prev) => Math.min(quickViewProduct.stock || 99, prev + 1))}
                   >
                     +
                   </button>
                 </div>
-                <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleAddToCart}>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <button type="button" className="btn btn-primary" style={{ flex: 1 }} onClick={handleAddToCart}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                     <circle cx="9" cy="21" r="1"></circle>
                     <circle cx="20" cy="21" r="1"></circle>
                     <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
@@ -155,8 +177,10 @@ export const QuickViewModal = () => {
                   Add to Cart
                 </button>
                 <button
+                  type="button"
                   className="btn btn-secondary btn-icon"
                   title="Download Technical Datasheet"
+                  aria-label="Download technical datasheet"
                   onClick={handleDownloadDatasheet}
                 >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">

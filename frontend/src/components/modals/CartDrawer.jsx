@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Sparkles, Truck, ShoppingCart, Tag } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { ProductImage } from '../../data/productImages';
@@ -26,6 +26,15 @@ export const CartDrawer = () => {
   const [couponCode, setCouponCode] = useState('');
   const [couponFeedback, setCouponFeedback] = useState(null);
 
+  useEffect(() => {
+    if (!isCartOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsCartOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isCartOpen, setIsCartOpen]);
+
   const handleApplyCoupon = async (e) => {
     e.preventDefault();
     if (!couponCode.trim()) return;
@@ -47,10 +56,16 @@ export const CartDrawer = () => {
         onClick={() => setIsCartOpen(false)}
       ></div>
 
-      <div className={`cart-drawer ${isCartOpen ? 'active' : ''}`} id="cart-drawer">
+      <div
+        className={`cart-drawer ${isCartOpen ? 'active' : ''}`}
+        id="cart-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Shopping Cart"
+      >
         <div className="cart-drawer-header">
           <div className="cart-title-box">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <circle cx="9" cy="21" r="1"></circle>
               <circle cx="20" cy="21" r="1"></circle>
               <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path>
@@ -59,9 +74,11 @@ export const CartDrawer = () => {
             <span className="cart-count-pill cart-count-badge">{totalCount}</span>
           </div>
           <button
+            type="button"
             className="close-drawer-btn"
             id="close-cart-drawer"
             title="Close Cart"
+            aria-label="Close shopping cart"
             onClick={() => setIsCartOpen(false)}
             style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
           >

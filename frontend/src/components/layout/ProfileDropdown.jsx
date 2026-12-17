@@ -189,7 +189,7 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
         <ArrowLeft size={15} />
         <span>Back</span>
       </button>
-      <span style={{ fontSize: '0.84rem', fontWeight: '700', color: '#F97316' }}>
+      <span style={{ fontSize: '0.84rem', fontWeight: '700', color: 'var(--primary)' }}>
         {title}
       </span>
     </div>
@@ -220,7 +220,7 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
             width: '44px',
             height: '44px',
             borderRadius: '50%',
-            background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
+            background: 'var(--accent-gradient)',
             color: '#FFFFFF',
             fontSize: '0.96rem',
             fontWeight: '800',
@@ -229,8 +229,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
-            border: isDark ? '2px solid rgba(255, 255, 255, 0.16)' : '2px solid rgba(234, 88, 12, 0.25)',
-            boxShadow: '0 4px 14px rgba(249, 115, 22, 0.35)'
+            border: isDark ? '2px solid rgba(255, 255, 255, 0.16)' : '2px solid var(--primary-border)',
+            boxShadow: '0 4px 14px var(--primary-glow)'
           }}
         >
           {initials}
@@ -326,8 +326,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                 width: '30px',
                 height: '30px',
                 borderRadius: '8px',
-                background: 'rgba(249, 115, 22, 0.12)',
-                color: '#F97316',
+                background: 'var(--primary-soft)',
+                color: 'var(--primary)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -354,8 +354,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                 width: '30px',
                 height: '30px',
                 borderRadius: '8px',
-                background: 'rgba(249, 115, 22, 0.12)',
-                color: '#F97316',
+                background: 'var(--primary-soft)',
+                color: 'var(--primary)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -376,8 +376,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                     borderRadius: '999px',
                     fontSize: '0.7rem',
                     fontWeight: '700',
-                    background: 'rgba(249, 115, 22, 0.15)',
-                    color: '#F97316'
+                    background: 'var(--primary-soft)',
+                    color: 'var(--primary)'
                   }}
                 >
                   {wishlistedProducts.length}
@@ -407,8 +407,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                 width: '30px',
                 height: '30px',
                 borderRadius: '8px',
-                background: 'rgba(249, 115, 22, 0.12)',
-                color: '#F97316',
+                background: 'var(--primary-soft)',
+                color: 'var(--primary)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -441,8 +441,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                 width: '30px',
                 height: '30px',
                 borderRadius: '8px',
-                background: 'rgba(249, 115, 22, 0.12)',
-                color: '#F97316',
+                background: 'var(--primary-soft)',
+                color: 'var(--primary)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -462,9 +462,9 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                 gap: '5px',
                 padding: '5px 10px',
                 borderRadius: '8px',
-                border: isDark ? '1px solid rgba(249, 115, 22, 0.4)' : '1px solid var(--border-color)',
-                background: isDark ? 'rgba(249, 115, 22, 0.14)' : '#FFFFFF',
-                color: isDark ? '#FB923C' : '#18181B',
+                border: isDark ? '1px solid var(--primary-border)' : '1px solid var(--border-color)',
+                background: isDark ? 'var(--primary-soft)' : '#FFFFFF',
+                color: isDark ? 'var(--primary-hover)' : '#18181B',
                 fontSize: '0.74rem',
                 fontWeight: '700',
                 cursor: 'pointer'
@@ -486,9 +486,9 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
               }}
               style={{
                 ...menuItemStyle,
-                border: '1px solid rgba(249, 115, 22, 0.35)',
-                background: 'rgba(249, 115, 22, 0.08)',
-                color: '#F97316'
+                border: '1px solid var(--primary-border)',
+                background: 'var(--primary-soft)',
+                color: 'var(--primary)'
               }}
             >
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
@@ -619,8 +619,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                 fontSize: '0.86rem',
                 fontWeight: '700',
                 cursor: isSaving ? 'not-allowed' : 'pointer',
-                background: 'linear-gradient(135deg, #F97316 0%, #EA580C 100%)',
-                boxShadow: '0 4px 12px rgba(249, 115, 22, 0.3)'
+                background: 'var(--accent-gradient)',
+                boxShadow: '0 4px 12px var(--primary-glow)'
               }}
             >
               {isSaving ? 'Saving...' : 'Save Changes'}
@@ -661,8 +661,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                 padding: '7px 10px',
                 borderRadius: '8px',
                 border: 'none',
-                background: '#EA580C',
-                color: '#FFFFFF',
+                background: 'var(--primary)',
+                color: 'var(--primary-btn-text, #FFFFFF)',
                 fontSize: '0.76rem',
                 fontWeight: '700',
                 cursor: 'pointer'
@@ -728,7 +728,7 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                     border: `1px dashed ${borderCol}`
                   }}
                 >
-                  <Package size={22} style={{ color: '#F97316', marginBottom: '6px' }} />
+                  <Package size={22} style={{ color: 'var(--primary)', marginBottom: '6px' }} />
                   <div style={{ fontSize: '0.82rem', fontWeight: '700', color: 'var(--text-primary)' }}>
                     No Orders Yet
                   </div>
@@ -757,7 +757,7 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                       }}
                     >
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', marginBottom: '4px' }}>
-                        <span style={{ fontFamily: 'monospace', fontWeight: '800', fontSize: '0.8rem', color: '#F97316' }}>
+                        <span style={{ fontFamily: 'monospace', fontWeight: '800', fontSize: '0.8rem', color: 'var(--primary)' }}>
                           #{oid}
                         </span>
                         <span
@@ -796,9 +796,9 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                           style={{
                             padding: '2px 8px',
                             borderRadius: '6px',
-                            border: '1px solid rgba(249, 115, 22, 0.45)',
-                            background: 'rgba(249, 115, 22, 0.12)',
-                            color: '#F97316',
+                            border: '1px solid var(--primary-border)',
+                            background: 'var(--primary-soft)',
+                            color: 'var(--primary)',
                             fontSize: '0.68rem',
                             fontWeight: '700',
                             cursor: 'pointer',
@@ -831,7 +831,7 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                 border: `1px dashed ${borderCol}`
               }}
             >
-              <Heart size={22} style={{ color: '#F97316', marginBottom: '6px' }} />
+              <Heart size={22} style={{ color: 'var(--primary)', marginBottom: '6px' }} />
               <div style={{ fontSize: '0.82rem', fontWeight: '700', color: 'var(--text-primary)' }}>
                 Your Wishlist is Empty
               </div>
@@ -892,7 +892,7 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                     >
                       {item.name}
                     </div>
-                    <div style={{ fontSize: '0.75rem', fontWeight: '700', color: '#F97316' }}>
+                    <div style={{ fontSize: '0.75rem', fontWeight: '700', color: 'var(--primary)' }}>
                       ₹{Number(item.price || 0).toLocaleString('en-IN')}
                     </div>
                   </div>
@@ -908,8 +908,8 @@ export const ProfileDropdown = ({ isOpen, onClose }) => {
                         padding: '5px 8px',
                         borderRadius: '7px',
                         border: 'none',
-                        background: '#EA580C',
-                        color: '#FFFFFF',
+                        background: 'var(--primary)',
+                        color: 'var(--primary-btn-text, #FFFFFF)',
                         fontSize: '0.72rem',
                         fontWeight: '700',
                         cursor: 'pointer'

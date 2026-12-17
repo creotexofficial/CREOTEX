@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   RotateCcw,
   X,
@@ -14,68 +14,66 @@ import {
   Check,
   Trash2,
   Save,
-  ArrowLeft
+  ArrowLeft,
+  Crop
 } from 'lucide-react';
 import { CATEGORIES_METADATA, DEFAULT_FILAMENT_COLORS } from '../../data/productsData';
-import { ProductImage } from '../../data/productImages';
+import { ProductImage, resolveImageUrl } from '../../data/productImages';
 import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
 import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
+import { ThumbnailCropEditor } from './ThumbnailCropEditor';
 
-const AVAILABLE_IMAGES = [
-  "filament-hyper-pla",
-  "filament-petg-cf",
-  "filament-tpu",
-  "filament-abs-red",
-  "filament-pla-matte",
-  "filament-silk-gold",
-  "filament-glow-green",
-  "print-dragon-crystal",
-  "print-headphone-stand",
-  "print-cable-spine",
-  "print-hex-planter",
-  "print-planetary-gear",
-  "print-phone-dock",
-  "print-camera-slider",
-  "print-pegboard-hooks",
-  "print-caliper-holster",
-  "print-moon-lamp",
-  "print-spool-winder",
-  "print-spiral-vase"
+const READY_PRINT_IMAGE_PRESETS = [
+  { value: 'print-dragon-crystal', label: 'Articulated Crystal Dragon' },
+  { value: 'print-headphone-stand', label: 'Headphone & Controller Dock' },
+  { value: 'print-voronoi-vase', label: 'Voronoi Geometric Planter & Vase' },
+  { value: 'print-cable-spine', label: 'Modular Cable Management Spine' },
+  { value: 'print-planetary-gearbox', label: 'Working Planetary Gearbox' },
+  { value: 'print-lithophane-lamp', label: 'Lithophane LED Moon Lamp' },
+  { value: 'print-drone-canopy', label: 'FPV Drone TPU Canopy & Bumpers' },
+  { value: 'print-cyber-gecko', label: 'Articulated Cyber Gecko' },
+  { value: 'print-fan-duct', label: 'Dual 5015 Blower Fan Duct' },
+  { value: 'print-bit-tower', label: '36-Hex Bit Rotating Dock' },
+  { value: 'print-ams-pods', label: 'Bambu AMS Spool Pods Kit' },
+  { value: 'print-hc-wall', label: 'Modular Honeycomb Storage Wall' },
+  { value: 'nozzle-set', label: 'Hardened Steel Nozzles Set' }
 ];
 
 const PRESET_SPOOL_IMAGES = [
-  { label: "Yellow Dragon Spool", url: "/filaments/spool_yellow_dragon.jpg" },
-  { label: "Black Dragon Spool", url: "/filaments/spool_black_dragon.jpg" },
-  { label: "White Dragon Spool", url: "/filaments/spool_white_dragon.jpg" },
-  { label: "Crimson Red Spool", url: "/filaments/spool_abs_red.jpg" },
-  { label: "Signal Orange Spool", url: "/filaments/spool_petg_orange.jpg" },
-  { label: "Royal Blue Spool", url: "/filaments/spool_pla_blue.jpg" },
-  { label: "Army Olive Matte Spool", url: "/filaments/spool_pla_matte.jpg" },
-  { label: "Carbon Fiber Gray Spool", url: "/filaments/spool_petg_cf.jpg" },
-  { label: "Pacific Teal Spool", url: "/filaments/spool_asa_teal.jpg" },
-  { label: "Transparent PETG Spool", url: "/filaments/spool_petg_trans.jpg" },
-  { label: "Refill Spool Pack", url: "/filaments/refill_spool_pack.jpg" }
+  { label: 'Hyper PLA (Royal Blue)', url: '/filaments/spool_pla_blue.jpg' },
+  { label: 'PLA+ / Pitch Black Spool', url: '/filaments/spool_black_dragon.jpg' },
+  { label: 'PLA Matte (Army Olive)', url: '/filaments/spool_pla_matte.jpg' },
+  { label: 'PETG (Signal Orange)', url: '/filaments/spool_petg_orange.jpg' },
+  { label: 'PETG-CF (Carbon Fiber Gray)', url: '/filaments/spool_petg_cf.jpg' },
+  { label: 'PETG Transparent Spool', url: '/filaments/spool_petg_trans.jpg' },
+  { label: 'ABS (Crimson Red)', url: '/filaments/spool_abs_red.jpg' },
+  { label: 'ASA (Pacific Teal)', url: '/filaments/spool_asa_teal.jpg' },
+  { label: 'TPU / Sunflower Yellow', url: '/filaments/spool_yellow_dragon.jpg' },
+  { label: 'Bone White Dragon Spool', url: '/filaments/spool_white_dragon.jpg' },
+  { label: 'Refill Spool Pack', url: '/filaments/refill_spool_pack.jpg' }
 ];
 
 const PRODUCT_DRAFT_KEY = 'creotex_admin_last_product_form';
 
+const VALID_PRODUCT_CATEGORIES = CATEGORIES_METADATA.filter(c => c.id !== 'all').map(c => c.id);
+
 const INITIAL_DEFAULT_PRODUCT = {
   name: '',
   sku: '',
-  category: 'motors',
-  categoryLabel: 'Gearbox & Motors',
-  price: 999,
-  originalPrice: 1499,
+  category: '3d-products',
+  categoryLabel: '3D Print Product',
+  price: 599,
+  originalPrice: 999,
   stock: 50,
-  rating: 4.8,
-  badge: 'New Arrival',
-  image: 'motor-planetary-pg36',
-  shortDesc: 'Precision robotics component for makers, engineers, and competition bots.',
-  tags: 'Robotics, DIY, High-Torque',
+  rating: 4.9,
+  badge: 'Ready to Ship',
+  image: 'print-dragon-crystal',
+  shortDesc: 'Precision 3D printed product manufactured on calibrated Bambu Lab print farms.',
+  tags: '3D Print, Ready-to-Ship, PLA+',
   isDeal: false,
   isFeatured: true,
   isBestSeller: false,
-  specs: { 'Operating Voltage': '12V DC', 'Gear Material': 'All-Metal Steel' }
+  specs: { Material: 'Tough PLA+', Resolution: '0.16mm Layer Detail' }
 };
 
 export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
@@ -84,30 +82,32 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
   const [formData, setFormData] = useState({
     name: '',
     sku: '',
-    category: 'motors',
-    categoryLabel: 'Gearbox & Motors',
+    category: '3d-products',
+    categoryLabel: '3D Print Product',
     subCategory: '',
-    price: 999,
-    originalPrice: 1499,
+    price: 599,
+    originalPrice: 999,
     stock: 50,
-    rating: 4.8,
-    badge: 'Popular',
-    image: 'motor-planetary-pg36',
+    rating: 4.9,
+    badge: 'Ready to Ship',
+    image: 'print-dragon-crystal',
     shortDesc: '',
-    tags: 'Robotics, Hardware',
+    tags: '3D Print, Ready-to-Ship',
     isDeal: false,
     isFeatured: true,
     isBestSeller: false,
-    specs: { 'Material': 'High-Grade Alloy', 'Voltage': '12V DC' }
+    specs: { Material: 'Tough PLA+', Resolution: '0.16mm Layer Detail' }
   });
 
   // Image upload mode: 'file' | 'url' | 'preset'
-  const [imageSourceTab, setImageSourceTab] = useState('file');
+  const [imageSourceTab, setImageSourceTab] = useState('preset');
   const [liveUrlInput, setLiveUrlInput] = useState('');
   const [uploadedFileName, setUploadedFileName] = useState('');
   const [uploadedFileSize, setUploadedFileSize] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
   const [imageError, setImageError] = useState('');
+  const [isCropEditorOpen, setIsCropEditorOpen] = useState(false);
+  const [libraryAssets, setLibraryAssets] = useState(() => mediaLibraryService.getCached() || []);
 
   const [specKey, setSpecKey] = useState('');
   const [specVal, setSpecVal] = useState('');
@@ -120,22 +120,41 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
   const [colorImageTab, setColorImageTab] = useState('url'); // 'url' | 'file'
   const [colorFileName, setColorFileName] = useState('');
   const [colorEditingIndex, setColorEditingIndex] = useState(null);
+  const [isColorCropOpen, setIsColorCropOpen] = useState(false);
   const colorFileInputRef = useRef(null);
 
   // Initialize or restore last saved changes as defaults
   useEffect(() => {
     if (!isOpen) {
       setSavedProductSnapshot('');
+      setIsCropEditorOpen(false);
+      setIsColorCropOpen(false);
       return;
     }
+
+    mediaLibraryService
+      .list()
+      .then((items) => {
+        if (Array.isArray(items)) setLibraryAssets(items);
+      })
+      .catch(() => {});
+
+    const presetValuesSet = new Set([
+      ...READY_PRINT_IMAGE_PRESETS.map(p => p.value),
+      ...PRESET_SPOOL_IMAGES.map(p => p.url)
+    ]);
+
     if (product) {
-      const img = product.image || 'motor-planetary-pg36';
+      const img = product.image || 'print-dragon-crystal';
+      const normalizedCat = VALID_PRODUCT_CATEGORIES.includes(product.category) ? product.category : '3d-products';
       const nextProductForm = {
         ...product,
+        category: normalizedCat,
+        categoryLabel: product.categoryLabel || (normalizedCat === 'filaments' ? '3D Filament Spool' : '3D Print Product'),
         subCategory: product.subCategory || '',
         tags: Array.isArray(product.tags) ? product.tags.join(', ') : (product.tags || ''),
         specs: product.specs || {},
-        colors: product.colors || (product.category === 'filaments' ? DEFAULT_FILAMENT_COLORS : []),
+        colors: product.colors || (normalizedCat === 'filaments' ? DEFAULT_FILAMENT_COLORS : []),
         spoolTypes: product.spoolTypes || ['Filament with Spool', 'Refill'],
         weights: product.weights || ['1 kg', '3 kg']
       };
@@ -146,6 +165,8 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
       if (img.startsWith('data:')) {
         setImageSourceTab('file');
         setUploadedFileName('Custom Uploaded File');
+      } else if (presetValuesSet.has(img)) {
+        setImageSourceTab('preset');
       } else if (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('//') || img.startsWith('/')) {
         setImageSourceTab('url');
         setLiveUrlInput(img);
@@ -163,26 +184,32 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
       }
 
       if (lastSaved) {
+        const safeCat = VALID_PRODUCT_CATEGORIES.includes(lastSaved.category) ? lastSaved.category : '3d-products';
+        const safeImg = (lastSaved.image && !String(lastSaved.image).startsWith('motor-'))
+          ? lastSaved.image
+          : INITIAL_DEFAULT_PRODUCT.image;
         const nextAddForm = {
           ...INITIAL_DEFAULT_PRODUCT,
           ...lastSaved,
+          category: safeCat,
+          categoryLabel: safeCat === 'filaments' ? '3D Filament Spool' : '3D Print Product',
+          image: safeImg,
           sku: lastSaved.sku || `CTX-${Math.floor(1000 + Math.random() * 9000)}`
         };
         setFormData(nextAddForm);
         setSavedProductSnapshot(JSON.stringify(nextAddForm));
 
-        const savedImg = lastSaved.image || '';
-        if (savedImg.startsWith('data:')) {
+        if (safeImg.startsWith('data:')) {
           setImageSourceTab('file');
           setUploadedFileName(lastSaved.uploadedFileName || 'Custom Uploaded File');
           setUploadedFileSize(lastSaved.uploadedFileSize || '');
-        } else if (savedImg.startsWith('http://') || savedImg.startsWith('https://')) {
-          setImageSourceTab('url');
-          setLiveUrlInput(savedImg);
-        } else if (savedImg) {
+        } else if (presetValuesSet.has(safeImg)) {
           setImageSourceTab('preset');
+        } else if (safeImg.startsWith('http://') || safeImg.startsWith('https://') || safeImg.startsWith('/')) {
+          setImageSourceTab('url');
+          setLiveUrlInput(safeImg);
         } else {
-          setImageSourceTab(lastSaved.imageSourceTab || 'file');
+          setImageSourceTab(lastSaved.imageSourceTab || 'preset');
         }
       } else {
         const nextBlankForm = {
@@ -191,7 +218,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
         };
         setFormData(nextBlankForm);
         setSavedProductSnapshot(JSON.stringify(nextBlankForm));
-        setImageSourceTab('file');
+        setImageSourceTab('preset');
         setLiveUrlInput('');
         setUploadedFileName('');
         setUploadedFileSize('');
@@ -232,11 +259,12 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
           ...INITIAL_DEFAULT_PRODUCT,
           sku: `CTX-${Math.floor(1000 + Math.random() * 9000)}`
         });
-        setImageSourceTab('file');
+        setImageSourceTab('preset');
         setLiveUrlInput('');
         setUploadedFileName('');
         setUploadedFileSize('');
         setImageError('');
+        setIsCropEditorOpen(false);
       }
     });
   };
@@ -278,6 +306,29 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
     onClose();
     return true;
   };
+
+  const mediaPresetOptions = useMemo(() => {
+    const seen = new Set([
+      ...READY_PRINT_IMAGE_PRESETS.map(p => p.value),
+      ...PRESET_SPOOL_IMAGES.map(p => p.url)
+    ]);
+    const list = [];
+    (libraryAssets || []).forEach((item) => {
+      if (!item?.url || seen.has(item.url)) return;
+      seen.add(item.url);
+      list.push({ value: item.url, label: item.name || 'Uploaded Image' });
+    });
+    return list;
+  }, [libraryAssets]);
+
+  const isPresetKnown = useMemo(() => {
+    const val = formData.image || '';
+    return (
+      READY_PRINT_IMAGE_PRESETS.some(p => p.value === val) ||
+      PRESET_SPOOL_IMAGES.some(p => p.url === val) ||
+      mediaPresetOptions.some(p => p.value === val)
+    );
+  }, [formData.image, mediaPresetOptions]);
 
   useAdminUnsavedGuard('product-modal', {
     isDirty: Boolean(isOpen && savedProductSnapshot && JSON.stringify(formData) !== savedProductSnapshot),
@@ -323,8 +374,14 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
 
     try {
       const optimized = await compressImageFile(file);
-      mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Product' }).catch(() => {});
+      mediaLibraryService
+        .saveSingleToDatabase({ ...optimized, source: 'Product' })
+        .then((saved) => {
+          if (saved) setLibraryAssets(prev => [saved, ...prev]);
+        })
+        .catch(() => {});
       setFormData(prev => ({ ...prev, image: optimized.url }));
+      setIsCropEditorOpen(true);
     } catch {
       setImageError('Failed to read image file. Please try another image.');
     }
@@ -754,10 +811,11 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                     type="button"
                     onClick={() => {
                       setImageSourceTab('preset');
-                      if (!formData.image.startsWith('http') && !formData.image.startsWith('data:') && !formData.image.startsWith('//')) {
-                        // keep current
-                      } else {
-                        setFormData(prev => ({ ...prev, image: 'motor-planetary-pg36' }));
+                      if (!formData.image || String(formData.image).startsWith('motor-')) {
+                        const fallbackImg = formData.category === 'filaments'
+                          ? '/filaments/spool_pla_blue.jpg'
+                          : 'print-dragon-crystal';
+                        setFormData(prev => ({ ...prev, image: fallbackImg }));
                       }
                     }}
                     style={{
@@ -782,7 +840,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
               </div>
 
               {/* Main Content Area Grid: Input Controls + Live Preview */}
-              <div className="admin-product-image-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: '16px', alignItems: 'center' }}>
+              <div className="admin-product-image-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 184px', gap: '16px', alignItems: 'start' }}>
                 <div>
                   {/* TAB 1: FILE UPLOAD (LOCAL DEVICE / PHONE / PC) */}
                   {imageSourceTab === 'file' && (
@@ -912,7 +970,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                         <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Quick Samples:</span>
                         <button
                           type="button"
-                          onClick={() => handleLiveUrlChange('https://images.unsplash.com/photo-1563770660941-20978e870e26?w=600&auto=format&fit=crop&q=80')}
+                          onClick={() => handleLiveUrlChange('/filaments/dragon_model_black.jpg')}
                           style={{
                             background: 'var(--bg-card)',
                             border: '1px solid var(--border-color)',
@@ -926,11 +984,11 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                             gap: '4px'
                           }}
                         >
-                          <Zap size={11} /> DC Motor
+                          <Zap size={11} /> 3D Dragon
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleLiveUrlChange('https://images.unsplash.com/photo-1555664424-778a1e5e1b48?w=600&auto=format&fit=crop&q=80')}
+                          onClick={() => handleLiveUrlChange('/filaments/spool_abs_red.jpg')}
                           style={{
                             background: 'var(--bg-card)',
                             border: '1px solid var(--border-color)',
@@ -944,11 +1002,11 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                             gap: '4px'
                           }}
                         >
-                          <Zap size={11} /> Circuit Board
+                          <Zap size={11} /> Crimson Spool
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleLiveUrlChange('https://images.unsplash.com/photo-1612815154858-60aa4c59eaa6?w=600&auto=format&fit=crop&q=80')}
+                          onClick={() => handleLiveUrlChange('https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=600&auto=format&fit=crop&q=80')}
                           style={{
                             background: 'var(--bg-card)',
                             border: '1px solid var(--border-color)',
@@ -962,11 +1020,11 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                             gap: '4px'
                           }}
                         >
-                          <Zap size={11} /> 3D Filament
+                          <Zap size={11} /> Desk Dock
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleLiveUrlChange('https://images.unsplash.com/photo-1485827404703-89b55fcc595e?w=600&auto=format&fit=crop&q=80')}
+                          onClick={() => handleLiveUrlChange('https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?w=600&auto=format&fit=crop&q=80')}
                           style={{
                             background: 'var(--bg-card)',
                             border: '1px solid var(--border-color)',
@@ -980,26 +1038,109 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                             gap: '4px'
                           }}
                         >
-                          <Zap size={11} /> Robot Kit
+                          <Zap size={11} /> Voronoi Vase
                         </button>
                       </div>
                     </div>
                   )}
 
-                  {/* TAB 3: CATALOG PRESETS */}
+                  {/* TAB 3: CATALOG PRESETS & DATABASE MEDIA */}
                   {imageSourceTab === 'preset' && (
                     <div>
                       <select
                         className="admin-select"
-                        value={formData.image}
-                        onChange={e => setFormData({ ...formData, image: e.target.value })}
+                        value={formData.image || ''}
+                        onChange={(e) => {
+                          setImageError('');
+                          setFormData({ ...formData, image: e.target.value });
+                        }}
                       >
-                        {AVAILABLE_IMAGES.map(img => (
-                          <option key={img} value={img}>{img}</option>
-                        ))}
+                        {!isPresetKnown && formData.image && (
+                          <option value={formData.image}>
+                            Custom / Uploaded Image ({formData.image.startsWith('data:') ? 'Cropped / Local File' : formData.image})
+                          </option>
+                        )}
+                        <optgroup label="Ready-to-Ship 3D Printed Products">
+                          {READY_PRINT_IMAGE_PRESETS.map((item) => (
+                            <option key={item.value} value={item.value}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="3D Filament Spools">
+                          {PRESET_SPOOL_IMAGES.map((item) => (
+                            <option key={item.url} value={item.url}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                        {mediaPresetOptions.length > 0 && (
+                          <optgroup label="Uploaded Media Library (Database)">
+                            {mediaPresetOptions.map((item) => (
+                              <option key={item.value} value={item.value}>
+                                {item.label}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
                       </select>
-                      <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', marginTop: '6px' }}>
-                        Choose from high-definition robotics vector &amp; photo models.
+
+                      {/* Clickable Visual Thumbnail Quick-Picker */}
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(54px, 1fr))',
+                          gap: '6px',
+                          marginTop: '10px',
+                          maxHeight: '132px',
+                          overflowY: 'auto',
+                          padding: '4px',
+                          borderRadius: '10px',
+                          background: 'var(--bg-card)',
+                          border: '1px solid var(--border-color)'
+                        }}
+                      >
+                        {(formData.category === 'filaments'
+                          ? [...PRESET_SPOOL_IMAGES.map(s => ({ value: s.url, label: s.label })), ...READY_PRINT_IMAGE_PRESETS]
+                          : [...READY_PRINT_IMAGE_PRESETS, ...PRESET_SPOOL_IMAGES.map(s => ({ value: s.url, label: s.label }))]
+                        ).map((preset) => {
+                          const thumbUrl = resolveImageUrl(preset.value) || preset.value;
+                          const isSelected = formData.image === preset.value;
+                          return (
+                            <button
+                              key={preset.value}
+                              type="button"
+                              title={preset.label}
+                              onClick={() => {
+                                setImageError('');
+                                setFormData(prev => ({ ...prev, image: preset.value }));
+                              }}
+                              style={{
+                                width: '100%',
+                                aspectRatio: '4 / 3',
+                                borderRadius: '7px',
+                                padding: '2px',
+                                background: '#FFFFFF',
+                                border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border-color)',
+                                boxShadow: isSelected ? '0 0 0 2px rgba(230, 41, 46, 0.2)' : 'none',
+                                cursor: 'pointer',
+                                overflow: 'hidden',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}
+                            >
+                              <img
+                                src={thumbUrl}
+                                alt={preset.label}
+                                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                        Select from the dropdown or click any thumbnail, then adjust/crop in Live Preview.
                       </div>
                     </div>
                   )}
@@ -1012,13 +1153,13 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                   )}
                 </div>
 
-                {/* LIVE PREVIEW BOX */}
-                <div style={{ textAlign: 'center' }}>
+                {/* LIVE PREVIEW BOX (4:3 Storefront Card Match + Adjust/Crop Trigger) */}
+                <div style={{ textAlign: 'center', width: '184px' }}>
                   <div style={{
-                    width: '130px',
-                    height: '110px',
+                    width: '184px',
+                    aspectRatio: '4 / 3',
                     borderRadius: '12px',
-                    background: 'var(--bg-card)',
+                    background: '#FFFFFF',
                     border: '2px solid var(--border-color)',
                     display: 'flex',
                     alignItems: 'center',
@@ -1026,15 +1167,54 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                     padding: '6px',
                     overflow: 'hidden',
                     position: 'relative',
-                    boxShadow: '0 4px 14px rgba(0,0,0,0.2)'
+                    boxShadow: '0 6px 18px rgba(0,0,0,0.16)'
                   }}>
-                    <ProductImage type={formData.image} />
+                    <ProductImage type={formData.image} alt={formData.name || 'Live thumbnail preview'} />
                   </div>
                   <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '6px', fontWeight: '600' }}>
-                    Live Preview
+                    Live Thumbnail Preview (4:3)
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsCropEditorOpen(prev => !prev)}
+                    className="admin-action-pill-btn secondary"
+                    style={{
+                      marginTop: '6px',
+                      width: '100%',
+                      fontSize: '0.74rem',
+                      fontWeight: '700',
+                      padding: '5px 10px',
+                      justifyContent: 'center',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      borderColor: isCropEditorOpen ? 'var(--primary)' : undefined,
+                      color: isCropEditorOpen ? 'var(--primary)' : undefined
+                    }}
+                  >
+                    <Crop size={13} />
+                    <span>{isCropEditorOpen ? 'Hide Crop Studio' : 'Adjust / Crop'}</span>
+                  </button>
                 </div>
               </div>
+
+              {/* Inline Live Thumbnail Adjust, Edit & Crop Studio */}
+              {isCropEditorOpen && (
+                <ThumbnailCropEditor
+                  imageSrc={formData.image}
+                  aspectRatio="4/3"
+                  defaultBg="#FFFFFF"
+                  sourceTag="Product"
+                  title="Live Preview — Adjust, Edit & Crop Product Thumbnail"
+                  onApply={(croppedUrl) => {
+                    setFormData(prev => ({ ...prev, image: croppedUrl }));
+                    setImageSourceTab('file');
+                    setUploadedFileName('Cropped Product Thumbnail');
+                    setUploadedFileSize('');
+                  }}
+                  onClose={() => setIsCropEditorOpen(false)}
+                />
+              )}
             </div>
 
             {/* Short Description */}
@@ -1324,8 +1504,8 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                   )}
 
                   {/* Mini Preview of configured color */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-color)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '10px', paddingTop: '10px', borderTop: '1px solid var(--border-color)', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <span
                         style={{
                           width: '24px',
@@ -1340,10 +1520,26 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                         {newColorName || 'Color Preview'}
                       </span>
                       {newColorImage && (
-                        <span style={{ fontSize: '11px', color: '#16A34A', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-                          <Check size={12} />
-                          <span>Image attached</span>
-                        </span>
+                        <>
+                          <img
+                            src={resolveImageUrl(newColorImage) || newColorImage}
+                            alt={newColorName || 'Color thumbnail'}
+                            style={{ width: '36px', height: '27px', objectFit: 'contain', borderRadius: '5px', background: '#FFFFFF', border: '1px solid var(--border-color)' }}
+                          />
+                          <span style={{ fontSize: '11px', color: '#16A34A', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                            <Check size={12} />
+                            <span>Image attached</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setIsColorCropOpen(prev => !prev)}
+                            className="admin-action-pill-btn secondary"
+                            style={{ fontSize: '10px', padding: '3px 8px', height: '24px', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                          >
+                            <Crop size={11} />
+                            <span>{isColorCropOpen ? 'Close Crop' : 'Adjust / Crop'}</span>
+                          </button>
+                        </>
                       )}
                     </div>
 
@@ -1356,6 +1552,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                             setNewColorName('');
                             setNewColorImage('');
                             setColorFileName('');
+                            setIsColorCropOpen(false);
                           }}
                           style={{
                             background: 'transparent',
@@ -1373,7 +1570,10 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                       )}
                       <button
                         type="button"
-                        onClick={handleAddOrUpdateColor}
+                        onClick={() => {
+                          handleAddOrUpdateColor();
+                          setIsColorCropOpen(false);
+                        }}
                         className="admin-action-pill-btn primary"
                         style={{ borderRadius: '6px', padding: '6px 14px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
                       >
@@ -1391,6 +1591,21 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                       </button>
                     </div>
                   </div>
+
+                  {isColorCropOpen && newColorImage && (
+                    <ThumbnailCropEditor
+                      imageSrc={newColorImage}
+                      aspectRatio="4/3"
+                      defaultBg="#FFFFFF"
+                      sourceTag="Product"
+                      title="Adjust & Crop Color Variant Thumbnail"
+                      onApply={(croppedUrl) => {
+                        setNewColorImage(croppedUrl);
+                        setColorFileName('Cropped Color Thumbnail');
+                      }}
+                      onClose={() => setIsColorCropOpen(false)}
+                    />
+                  )}
                 </div>
               </div>
 

@@ -21,8 +21,6 @@ export const createOrder = asyncHandler(async (req, res) => {
     items,
     couponApplied,
     paymentMethod,
-    trackingNumber,
-    trackingCarrier,
     notes,
     gstin
   } = req.body;
@@ -125,7 +123,7 @@ export const createOrder = asyncHandler(async (req, res) => {
       stockUpdates.push({ productId: dbProduct._id, qty });
     } else if (rawItem.customConfig && (String(rawItem.id || '').startsWith('custom-3d-') || rawItem.customConfig.fileName)) {
       const customUnit = Number(rawItem.customConfig.customPrice ?? rawItem.price);
-      if (!Number.isFinite(customUnit) || customUnit < 49) {
+      if (!Number.isFinite(customUnit) || customUnit < 49 || customUnit > 500000) {
         res.status(400);
         throw new Error('Invalid custom 3D print item pricing');
       }
@@ -186,18 +184,18 @@ export const createOrder = asyncHandler(async (req, res) => {
   const basePrice = Math.round(computedTotal / (1 + gstRateVal));
   const computedTax = computedTotal - basePrice;
 
-  // Never trust client paymentStatus; all new unverified checkouts start as Pending
+  // Never trust client paymentStatus or client-supplied tracking AWB on new order creation
   const pmLower = String(paymentMethod || '').toLowerCase();
   const isCod = pmLower.includes('cash on delivery') || pmLower.includes('cod');
-  const safePaymentMethod = paymentMethod || (isCod ? 'Cash on Delivery' : 'UPI (Google Pay)');
+  const safePaymentMethod = typeof paymentMethod === 'string' && paymentMethod.trim()
+    ? paymentMethod.trim().slice(0, 60)
+    : (isCod ? 'Cash on Delivery' : 'UPI (Google Pay)');
 
-  const safeTrackingNumber = String(trackingNumber || '').trim() || `CRX-${Math.floor(10000000 + Math.random() * 90000000)}`;
-  const safeTrackingCarrier =
-    String(trackingCarrier || '').trim() ||
-    (safeTrackingNumber.toUpperCase().startsWith('BLUEDART') ? 'BlueDart Express' : 'Creotex Express');
+  const safeTrackingNumber = `CRX-${Math.floor(10000000 + Math.random() * 90000000)}`;
+  const safeTrackingCarrier = 'Creotex Express';
   const combinedNotes = [
-    String(notes || '').trim(),
-    gstin ? `GSTIN: ${String(gstin).trim().toUpperCase()}` : ''
+    typeof notes === 'string' ? notes.trim().slice(0, 500) : '',
+    typeof gstin === 'string' && gstin.trim() ? `GSTIN: ${gstin.trim().toUpperCase().slice(0, 20)}` : ''
   ]
     .filter(Boolean)
     .join(' | ');
@@ -304,11 +302,11 @@ export const getAllOrders = asyncHandler(async (req, res) => {
   const { status, search } = req.query;
   const filter = {};
 
-  if (status && status !== 'all') {
+  if (typeof status === 'string' && status && status !== 'all') {
     filter.orderStatus = status;
   }
 
-  if (search && search.trim() !== '') {
+  if (typeof search === 'string' && search.trim() !== '') {
     const safeRegex = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [
       { orderId: safeRegex },
@@ -332,20 +330,20 @@ export const getAllOrders = asyncHandler(async (req, res) => {
   });
 });
 
+const findOrderByIdentifier = async (id, lean = false) => {
+  const byId = mongoose.Types.ObjectId.isValid(id)
+    ? await (lean ? Order.findById(id).lean() : Order.findById(id))
+    : null;
+  if (byId) return byId;
+  const q = Order.findOne({ orderId: String(id || '').toUpperCase() });
+  return lean ? q.lean() : q;
+};
+
 // @desc    Get order by ID or orderId (e.g. 'ORD-9482')
 // @route   GET /api/orders/:id
 // @access  Private (Admin or Order Owner)
 export const getOrderById = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  let order;
-  if (mongoose.Types.ObjectId.isValid(id)) {
-    order = await Order.findById(id).lean();
-  }
-
-  if (!order) {
-    order = await Order.findOne({ orderId: id.toUpperCase() }).lean();
-  }
+  const order = await findOrderByIdentifier(req.params.id, true);
 
   if (!order) {
     res.status(404);
@@ -423,7 +421,14 @@ export const trackOrderPublic = asyncHandler(async (req, res) => {
         quantity: it.quantity,
         price: it.price,
         image: it.image,
-        customConfig: it.customConfig || null
+        customConfig: it.customConfig
+          ? {
+              material: it.customConfig.material || undefined,
+              color: it.customConfig.color || undefined,
+              type: it.customConfig.type || undefined,
+              weight: it.customConfig.weight || undefined
+            }
+          : null
       }))
     }
   });
@@ -437,13 +442,19 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   const { orderStatus, status, trackingNumber, trackingCarrier, note, paymentStatus } = req.body;
   const nextStatus = orderStatus || status;
 
-  let order;
-  if (mongoose.Types.ObjectId.isValid(id)) {
-    order = await Order.findById(id);
+  const allowedOrderStatuses = ['Pending', 'Processing', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
+  const allowedPaymentStatuses = ['Pending', 'Paid', 'Failed', 'Refunded'];
+
+  if (nextStatus !== undefined && !allowedOrderStatuses.includes(nextStatus)) {
+    res.status(400);
+    throw new Error('Invalid order status value');
   }
-  if (!order) {
-    order = await Order.findOne({ orderId: id.toUpperCase() });
+  if (paymentStatus !== undefined && !allowedPaymentStatuses.includes(paymentStatus)) {
+    res.status(400);
+    throw new Error('Invalid payment status value');
   }
+
+  const order = await findOrderByIdentifier(id);
 
   if (!order) {
     res.status(404);
@@ -480,15 +491,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
 // @route   DELETE /api/orders/:id
 // @access  Private/Admin
 export const deleteOrder = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  let order;
-  if (mongoose.Types.ObjectId.isValid(id)) {
-    order = await Order.findById(id);
-  }
-  if (!order) {
-    order = await Order.findOne({ orderId: id.toUpperCase() });
-  }
+  const order = await findOrderByIdentifier(req.params.id);
 
   if (!order) {
     res.status(404);

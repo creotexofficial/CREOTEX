@@ -46,12 +46,12 @@ import {
 import { createWebglCadRenderer } from '../../utils/webglCadRenderer';
 
 // Supported file extensions (.STL, .3MF, .STEP, .OBJ and Images)
-export const SUPPORTED_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.svg'];
-export const SUPPORTED_3D_EXTS = ['.stl', '.3mf', '.step', '.stp', '.obj'];
-export const ALL_ACCEPTED_EXTENSIONS = [...SUPPORTED_3D_EXTS, ...SUPPORTED_IMAGE_EXTS].join(',');
+const SUPPORTED_IMAGE_EXTS = ['.jpg', '.jpeg', '.png', '.webp', '.bmp', '.svg'];
+const SUPPORTED_3D_EXTS = ['.stl', '.3mf', '.step', '.stp', '.obj'];
+const ALL_ACCEPTED_EXTENSIONS = [...SUPPORTED_3D_EXTS, ...SUPPORTED_IMAGE_EXTS].join(',');
 
 // Engineering Materials
-export const PRINT_MATERIALS = [
+const PRINT_MATERIALS = [
   { id: 'pla-hyper', name: 'PLA Hyper Pro', ratePerGram: 3.5, density: 1.24, tag: 'Fast Prototyping' },
   { id: 'pla-plus', name: 'PLA+ Tough Impact', ratePerGram: 4.2, density: 1.25, tag: 'High Impact Gear' },
   { id: 'petg-pro', name: 'PETG Pro Tough', ratePerGram: 5.0, density: 1.27, tag: 'UV & Heat Resistant' },
@@ -62,7 +62,7 @@ export const PRINT_MATERIALS = [
 ];
 
 // Color Swatches
-export const PRINT_COLORS = [
+const PRINT_COLORS = [
   { id: 'black', name: 'Onyx Black', hex: '#111827', accent: '#374151', text: '#FFFFFF' },
   { id: 'white', name: 'Signal White', hex: '#F8FAFC', accent: '#CBD5E1', text: '#0F172A' },
   { id: 'orange', name: 'Creotex Orange', hex: '#F97316', accent: '#EA580C', text: '#FFFFFF' },
@@ -76,7 +76,7 @@ export const PRINT_COLORS = [
 ];
 
 // OrcaSlicer Layer Height Process Presets
-export const RESOLUTION_PRESETS = ORCA_PROCESS_PRESETS;
+const RESOLUTION_PRESETS = ORCA_PROCESS_PRESETS;
 
 // Sample CAD Models for Instant Demo
 const SAMPLE_MODELS = [
@@ -1290,6 +1290,13 @@ export const Custom3DPrintSection = ({ hideHeader = false }) => {
             <div className="c3d-banner-content">
               <h1 className="c3d-banner-title">
                 Custom 3D Printing <span>Studio</span>
+                <svg className="c3d-xmas-mark" viewBox="0 0 42 26" fill="none" aria-hidden="true">
+                  <path d="M2,24 C7,17 15,17 21,19 C27,16 35,17 40,24 Z" fill="rgba(241,247,255,0.92)" stroke="rgba(125,211,252,0.8)" strokeWidth="1" />
+                  <path d="M21,2 L29,12 L25,12 L31,19 L11,19 L17,12 L13,12 Z" fill="#16A34A" />
+                  <circle cx="21" cy="2.8" r="1.8" fill="#FACC15" />
+                  <circle cx="19" cy="14.5" r="1.3" fill="#EF4444" />
+                  <circle cx="24" cy="16" r="1.2" fill="#FFFFFF" />
+                </svg>
               </h1>
               <p className="c3d-banner-sub">
                 Upload <strong>.STL / .3MF / .STEP</strong> CAD models or 2D images, tune precision print profiles, inspect in 3D, and get instant automated pricing.

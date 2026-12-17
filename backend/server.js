@@ -42,11 +42,14 @@ getJwtSecret();
 
 // Initialize Express App
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
 // Security and Performance Middlewares
 app.use(helmet({
   crossOriginResourcePolicy: false,
+  frameguard: { action: 'deny' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
 }));
 app.use(compression());
 
@@ -73,9 +76,13 @@ const corsOptions = {
     }
     const cleanOrigin = origin.replace(/\/+$/, '');
     const isCreotexDomain = /^https:\/\/([a-z0-9-]+\.)?creotex\.(shop|in|com)$/i.test(cleanOrigin);
-    const isCreotexHosted = /^https:\/\/creotex[a-z0-9-]*\.(onrender\.com|vercel\.app|netlify\.app)$/i.test(cleanOrigin);
+    const isOfficialHosted = [
+      'https://creotex-shop.vercel.app',
+      'https://creotexshop.vercel.app',
+      'https://creotex-backend-ogvh.onrender.com'
+    ].includes(cleanOrigin.toLowerCase());
     const isLocalOrigin = !isProd && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin);
-    if (configuredOrigins.includes(cleanOrigin) || isCreotexDomain || isCreotexHosted || isLocalOrigin) {
+    if (configuredOrigins.includes(cleanOrigin) || isCreotexDomain || isOfficialHosted || isLocalOrigin) {
       return callback(null, true);
     }
     return callback(new Error(`CORS policy blocked origin: ${origin}`), false);
@@ -91,40 +98,21 @@ app.options('*', cors(corsOptions));
 // Global API Rate Limiter
 app.use('/api', apiLimiter);
 
-// Authenticated high-limit JSON parsers ONLY on admin-protected media & settings routes
-app.use('/api/media', protect, adminOnly, express.json({ limit: '25mb' }), mediaRoutes);
-app.use(
-  '/api/settings',
-  (req, res, next) => {
-    if (req.method === 'PUT' || req.method === 'POST') {
-      return protect(req, res, (err) => {
-        if (err) return next(err);
-        return adminOnly(req, res, (adminErr) => {
-          if (adminErr) return next(adminErr);
-          return express.json({ limit: '10mb' })(req, res, next);
-        });
-      });
-    }
-    return next();
-  },
-  settingsRoutes
-);
+// Authenticated high-limit JSON parsers ONLY on admin-protected write routes
+const adminJsonUpload = (limit = '10mb') => (req, res, next) => {
+  if (req.method !== 'PUT' && req.method !== 'POST') return next();
+  return protect(req, res, (err) => {
+    if (err) return next(err);
+    return adminOnly(req, res, (adminErr) => {
+      if (adminErr) return next(adminErr);
+      return express.json({ limit })(req, res, next);
+    });
+  });
+};
 
-app.use(
-  '/api/products',
-  (req, res, next) => {
-    if (req.method === 'PUT' || req.method === 'POST') {
-      return protect(req, res, (err) => {
-        if (err) return next(err);
-        return adminOnly(req, res, (adminErr) => {
-          if (adminErr) return next(adminErr);
-          return express.json({ limit: '10mb' })(req, res, next);
-        });
-      });
-    }
-    return next();
-  }
-);
+app.use('/api/media', protect, adminOnly, express.json({ limit: '25mb' }), mediaRoutes);
+app.use('/api/settings', adminJsonUpload('10mb'), settingsRoutes);
+app.use('/api/products', adminJsonUpload('10mb'));
 
 // Standard Global Body Parsing Middleware (bounded to 2MB to prevent large-payload DoS)
 app.use(express.json({ limit: '2mb' }));

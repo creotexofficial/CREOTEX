@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from '../../context/CartContext';
 import { api } from '../../services/api';
+import '../../styles/admin.css';
 import {
   ArrowLeft,
   Sun,

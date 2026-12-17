@@ -98,12 +98,51 @@ export const MegaNav = () => {
     activeFilamentSubcategory,
     navigateToFilaments,
     navigateToCustom3DPrint,
-    navigateToHome
+    navigateToHome,
+    openTrackOrderModal,
+    resetFilters
   } = useCart();
 
   const [isMaterialsOpen, setIsMaterialsOpen] = useState(false);
+  const [isHiddenOnScroll, setIsHiddenOnScroll] = useState(false);
   const navRef = useRef(null);
   const closeTimerRef = useRef(null);
+  const isMaterialsOpenRef = useRef(isMaterialsOpen);
+  isMaterialsOpenRef.current = isMaterialsOpen;
+
+  // Hide categories bar while scrolling down; reveal immediately when scrolling up
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    let lastY = window.scrollY || 0;
+    let rafId = null;
+
+    const updateOnScroll = () => {
+      rafId = null;
+      const y = window.scrollY || 0;
+      const delta = y - lastY;
+
+      if (y <= 110 || isMaterialsOpenRef.current) {
+        setIsHiddenOnScroll(false);
+      } else if (delta > 6) {
+        setIsHiddenOnScroll(true);
+      } else if (delta < -4) {
+        setIsHiddenOnScroll(false);
+      }
+      lastY = y;
+    };
+
+    const handleScroll = () => {
+      if (rafId == null) {
+        rafId = window.requestAnimationFrame(updateOnScroll);
+      }
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      if (rafId != null) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   // Published materials grouped into NuMakers-style columns
   const publishedFilaments = useMemo(() => {
@@ -164,8 +203,16 @@ export const MegaNav = () => {
       return;
     }
 
+    if (catId === 'all') {
+      resetFilters();
+      const el = document.getElementById('section-3d-print-products') || document.getElementById('store-catalog');
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
     if (catId === 'filaments') {
-      const el = document.getElementById('filament-hub-section');
+      setCurrentCategory('filaments');
+      const el = document.getElementById('filament-hub-section') || document.getElementById('section-3d-print-products');
       if (el) {
         el.scrollIntoView({ behavior: 'smooth' });
       }
@@ -181,6 +228,7 @@ export const MegaNav = () => {
       return;
     }
 
+    setCurrentCategory(catId);
     const el = document.getElementById('store-catalog');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
@@ -213,16 +261,43 @@ export const MegaNav = () => {
 
   return (
     <nav
-      className="nav-bar"
+      className={`nav-bar nav-bar--festive ${isHiddenOnScroll && !isMaterialsOpen ? 'nav-bar--scroll-hidden' : ''}`}
+      aria-label="Store categories"
       ref={navRef}
       onMouseLeave={scheduleCloseMenu}
     >
+      {/* Delicate Snow Piles Along Bottom Edge of Nav */}
+      <div className="nav-snow-mounds" aria-hidden="true">
+        <svg viewBox="0 0 1440 16" preserveAspectRatio="none">
+          <path d="M0,16 L0,10 C48,3 92,13 145,8 C198,3 245,14 310,9 C375,4 430,13 495,7 C560,1 618,12 685,8 C752,4 810,14 875,8 C940,2 998,13 1065,9 C1132,5 1190,14 1255,7 C1320,1 1385,12 1440,8 L1440,16 Z" />
+        </svg>
+      </div>
+
       <div className="container">
         <div className="nav-categories">
+          {/* Theme 2 Primary Red Pill: All Products */}
+          <a
+            href="#section-3d-print-products"
+            className={`nav-link nav-all-products-pill ${currentView === 'storefront' && currentCategory === 'all' && !isMaterialsOpen ? 'active' : ''}`}
+            onClick={(e) => {
+              e.preventDefault();
+              setIsMaterialsOpen(false);
+              if (currentView !== 'storefront') {
+                navigateToHome();
+                setTimeout(() => scrollToSection('all'), 110);
+              } else {
+                scrollToSection('all');
+              }
+            }}
+          >
+            <span className="nav-link-label">All Products</span>
+            <ChevronDown size={13} className="nav-dropdown-caret" aria-hidden="true" />
+          </a>
+
           {categories.map((cat) => {
             const isFilamentCat = cat.id === 'filaments';
             const isActive = isFilamentCat
-              ? (currentView === 'filaments' || isMaterialsOpen)
+              ? (currentView === 'filaments' || isMaterialsOpen || (currentView === 'storefront' && currentCategory === 'filaments'))
               : currentView === 'custom-3d-print'
                 ? cat.id === 'custom-3d-print'
                 : (currentCategory === cat.id && currentView === 'storefront');
@@ -254,6 +329,18 @@ export const MegaNav = () => {
               </a>
             );
           })}
+
+          <a
+            href="#track-order"
+            className="nav-link"
+            onClick={(e) => {
+              e.preventDefault();
+              setIsMaterialsOpen(false);
+              openTrackOrderModal();
+            }}
+          >
+            <span className="nav-link-label">Track Order</span>
+          </a>
         </div>
       </div>
 

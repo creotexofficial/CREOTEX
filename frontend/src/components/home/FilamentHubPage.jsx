@@ -192,11 +192,13 @@ export const FilamentHubPage = () => {
             <div
               className="filament-customizer-card"
               style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-color)',
+                background: 'var(--glass-bg)',
+                backdropFilter: 'var(--glass-blur)',
+                WebkitBackdropFilter: 'var(--glass-blur)',
+                border: '1px solid var(--glass-border)',
                 borderRadius: '20px',
                 padding: '32px',
-                boxShadow: '0 12px 40px rgba(0, 0, 0, 0.08)',
+                boxShadow: 'var(--glass-highlight), 0 14px 40px rgba(0, 0, 0, 0.18)',
                 marginBottom: '40px'
               }}
             >
@@ -225,8 +227,11 @@ export const FilamentHubPage = () => {
                     className="filament-specs-card"
                     style={{
                       marginTop: '20px',
-                      background: 'var(--bg-surface)',
-                      border: '1px solid var(--border-color)',
+                      background: 'var(--glass-bg-elevated)',
+                      backdropFilter: 'var(--glass-blur-sm)',
+                      WebkitBackdropFilter: 'var(--glass-blur-sm)',
+                      border: '1px solid var(--glass-border)',
+                      boxShadow: 'var(--glass-highlight)',
                       borderRadius: '12px',
                       padding: '16px'
                     }}

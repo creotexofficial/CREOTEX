@@ -41,6 +41,9 @@ const QUICK_DESTINATIONS = [
 ];
 
 const ALL_BANNER_IMAGES = [
+  { src: '/hero/hero-desktop-spools.jpg', label: 'Hero Spools', type: 'filament' },
+  { src: '/hero/hero-3d-products.jpg', label: 'Hero 3D Products', type: 'product' },
+  { src: '/hero/hero-products-desktop-1.jpg', label: 'Hero Custom Prints', type: 'custom' },
   { src: '/filaments/spool_petg_orange.jpg', label: 'PETG Orange', type: 'filament' },
   { src: '/filaments/spool_pla_blue.jpg', label: 'PLA Blue', type: 'filament' },
   { src: '/filaments/spool_petg_cf.jpg', label: 'PETG Carbon', type: 'custom' },
@@ -89,9 +92,16 @@ const EMPTY_SIDE_BANNER = {
 };
 
 const getSlideThumb = (slide) => {
+  const titleStr = `${slide?.title || ''} ${slide?.titleHighlight || ''}`.toLowerCase();
+  if (slide?.id === 'slide-3' || slide?.imageType === 'custom' || titleStr.includes('custom 3d') || titleStr.includes('instant automated')) {
+    return '/hero/hero-products-desktop-1.jpg';
+  }
+  if (slide?.id === 'slide-2' || slide?.imageType === 'product' || titleStr.includes('printed product')) {
+    return '/hero/hero-3d-products.jpg';
+  }
   if (slide?.imageUrl) return slide.imageUrl;
   const match = ALL_BANNER_IMAGES.find((img) => img.type === slide?.imageType);
-  return match ? match.src : '/filaments/spool_petg_orange.jpg';
+  return match ? match.src : '/hero/hero-desktop-spools.jpg';
 };
 
 const compressBannerImage = (file) => new Promise((resolve, reject) => {

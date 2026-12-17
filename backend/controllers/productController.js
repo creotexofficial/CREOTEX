@@ -23,12 +23,12 @@ export const getProducts = asyncHandler(async (req, res) => {
   const query = { isActive: true };
 
   // Category filter
-  if (category && category !== 'all') {
+  if (typeof category === 'string' && category && category !== 'all') {
     query.category = category;
   }
 
   // Tag filter
-  if (tag && tag !== 'all') {
+  if (typeof tag === 'string' && tag && tag !== 'all') {
     query.tags = { $in: [tag] };
   }
 
@@ -41,14 +41,16 @@ export const getProducts = asyncHandler(async (req, res) => {
   }
 
   // Price range
-  if (minPrice || maxPrice) {
+  const minVal = minPrice !== undefined ? Number(minPrice) : NaN;
+  const maxVal = maxPrice !== undefined ? Number(maxPrice) : NaN;
+  if (Number.isFinite(minVal) || Number.isFinite(maxVal)) {
     query.price = {};
-    if (minPrice) query.price.$gte = Number(minPrice);
-    if (maxPrice) query.price.$lte = Number(maxPrice);
+    if (Number.isFinite(minVal)) query.price.$gte = minVal;
+    if (Number.isFinite(maxVal)) query.price.$lte = maxVal;
   }
 
   // Search keyword (matches name, shortDesc, sku, or tags)
-  if (search && search.trim() !== '') {
+  if (typeof search === 'string' && search.trim() !== '') {
     const searchRegex = new RegExp(escapeRegex(search.trim()), 'i');
     query.$or = [
       { name: searchRegex },
@@ -72,8 +74,10 @@ export const getProducts = asyncHandler(async (req, res) => {
     sortOption = { isFeatured: -1, rating: -1 };
   }
 
-  const pageNum = parseInt(page, 10);
-  const limitNum = parseInt(limit, 10);
+  const parsedPage = parseInt(page, 10);
+  const parsedLimit = parseInt(limit, 10);
+  const pageNum = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : 1;
+  const limitNum = Number.isFinite(parsedLimit) && parsedLimit >= 1 ? Math.min(parsedLimit, 200) : 100;
   const skip = (pageNum - 1) * limitNum;
 
   const total = await Product.countDocuments(query);
@@ -99,24 +103,25 @@ export const getProducts = asyncHandler(async (req, res) => {
   });
 });
 
+const findProductByIdentifier = async (id, lean = false) => {
+  const queries = [
+    ...(mongoose.Types.ObjectId.isValid(id) ? [{ _id: id }] : []),
+    { customId: id },
+    { sku: String(id || '').toUpperCase() }
+  ];
+  for (const filter of queries) {
+    const q = Product.findOne(filter);
+    const doc = await (lean ? q.lean() : q);
+    if (doc) return doc;
+  }
+  return null;
+};
+
 // @desc    Fetch single product by ID or customId (e.g. 'fast-001')
 // @route   GET /api/products/:id
 // @access  Public
 export const getProductById = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  let product;
-  if (mongoose.Types.ObjectId.isValid(id)) {
-    product = await Product.findById(id).lean();
-  }
-
-  if (!product) {
-    product = await Product.findOne({ customId: id }).lean();
-  }
-
-  if (!product) {
-    product = await Product.findOne({ sku: id.toUpperCase() }).lean();
-  }
+  const product = await findProductByIdentifier(req.params.id, true);
 
   if (!product) {
     res.status(404);
@@ -215,18 +220,7 @@ export const createProduct = asyncHandler(async (req, res) => {
 // @route   PUT /api/products/:id
 // @access  Private/Admin
 export const updateProduct = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  let product;
-  if (mongoose.Types.ObjectId.isValid(id)) {
-    product = await Product.findById(id);
-  }
-  if (!product) {
-    product = await Product.findOne({ customId: id });
-  }
-  if (!product) {
-    product = await Product.findOne({ sku: id.toUpperCase() });
-  }
+  const product = await findProductByIdentifier(req.params.id);
 
   if (!product) {
     res.status(404);
@@ -264,18 +258,7 @@ export const updateProduct = asyncHandler(async (req, res) => {
 // @route   DELETE /api/products/:id
 // @access  Private/Admin
 export const deleteProduct = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-
-  let product;
-  if (mongoose.Types.ObjectId.isValid(id)) {
-    product = await Product.findById(id);
-  }
-  if (!product) {
-    product = await Product.findOne({ customId: id });
-  }
-  if (!product) {
-    product = await Product.findOne({ sku: id.toUpperCase() });
-  }
+  const product = await findProductByIdentifier(req.params.id);
 
   if (!product) {
     res.status(404);

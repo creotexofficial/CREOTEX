@@ -8,9 +8,9 @@ import Coupon from '../models/Coupon.js';
 export const validateCoupon = asyncHandler(async (req, res) => {
   const { code, subtotal } = req.body;
 
-  if (!code) {
+  if (typeof code !== 'string' || !code.trim()) {
     res.status(400);
-    throw new Error('Please provide coupon code');
+    throw new Error('Please provide a valid coupon code');
   }
 
   const coupon = await Coupon.findOne({
@@ -101,21 +101,29 @@ export const createCoupon = asyncHandler(async (req, res) => {
     description
   } = req.body;
 
-  if (!code || discountValue === undefined) {
+  if (typeof code !== 'string' || !code.trim() || discountValue === undefined) {
     res.status(400);
     throw new Error('Coupon code and discount value are required');
   }
 
-  const existing = await Coupon.findOne({ code: code.toUpperCase() });
+  const cleanCode = code.trim().toUpperCase();
+  const numericValue = Number(discountValue);
+  const type = discountType === 'fixed' ? 'fixed' : 'percentage';
+  if (!Number.isFinite(numericValue) || numericValue <= 0 || (type === 'percentage' && numericValue > 100)) {
+    res.status(400);
+    throw new Error('Please provide a valid coupon discount value');
+  }
+
+  const existing = await Coupon.findOne({ code: cleanCode });
   if (existing) {
     res.status(400);
     throw new Error('A coupon with this code already exists');
   }
 
   const coupon = await Coupon.create({
-    code: code.toUpperCase(),
-    discountType: discountType || 'percentage',
-    discountValue: Number(discountValue),
+    code: cleanCode,
+    discountType: type,
+    discountValue: numericValue,
     minOrderValue: minOrderValue ? Number(minOrderValue) : 0,
     maxDiscount: maxDiscount ? Number(maxDiscount) : null,
     expiryDate: expiryDate ? new Date(expiryDate) : null,
@@ -135,6 +143,11 @@ export const createCoupon = asyncHandler(async (req, res) => {
 // @route   PUT /api/coupons/:id
 // @access  Private/Admin
 export const updateCoupon = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    res.status(400);
+    throw new Error('Invalid coupon ID');
+  }
+
   const coupon = await Coupon.findById(req.params.id);
 
   if (!coupon) {
@@ -142,8 +155,8 @@ export const updateCoupon = asyncHandler(async (req, res) => {
     throw new Error('Coupon not found');
   }
 
-  if (req.body.code) coupon.code = req.body.code.toUpperCase();
-  if (req.body.discountType) coupon.discountType = req.body.discountType;
+  if (typeof req.body.code === 'string' && req.body.code.trim()) coupon.code = req.body.code.trim().toUpperCase();
+  if (req.body.discountType === 'percentage' || req.body.discountType === 'fixed') coupon.discountType = req.body.discountType;
   if (req.body.discountValue !== undefined) coupon.discountValue = Number(req.body.discountValue);
   if (req.body.minOrderValue !== undefined) coupon.minOrderValue = Number(req.body.minOrderValue);
   if (req.body.maxDiscount !== undefined) coupon.maxDiscount = req.body.maxDiscount ? Number(req.body.maxDiscount) : null;

@@ -30,7 +30,7 @@ import {
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 
-export const PRESET_ICONS = [
+const PRESET_ICONS = [
   { id: 'disc', label: 'Spool', icon: Disc },
   { id: 'package', label: 'Product', icon: Package },
   { id: 'printer', label: '3D Print', icon: Printer },
@@ -46,7 +46,7 @@ export const PRESET_ICONS = [
   { id: 'grid', label: 'Catalog', icon: LayoutGrid }
 ];
 
-export const renderCategoryIcon = (iconKey, size = 16) => {
+const renderCategoryIcon = (iconKey, size = 16) => {
   const normalized = String(iconKey || '').toLowerCase();
   const matched = PRESET_ICONS.find(p => p.id === normalized);
   if (matched) {

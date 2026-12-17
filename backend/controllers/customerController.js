@@ -10,15 +10,15 @@ export const getAllCustomers = asyncHandler(async (req, res) => {
   const { tier, status, search } = req.query;
   const filter = {};
 
-  if (tier && tier !== 'all') {
+  if (typeof tier === 'string' && tier && tier !== 'all') {
     filter.tier = tier;
   }
 
-  if (status && status !== 'all') {
+  if (typeof status === 'string' && status && status !== 'all') {
     filter.status = status;
   }
 
-  if (search && search.trim() !== '') {
+  if (typeof search === 'string' && search.trim() !== '') {
     const safeRegex = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [
       { name: safeRegex },
@@ -46,6 +46,11 @@ export const getAllCustomers = asyncHandler(async (req, res) => {
 // @route   GET /api/customers/:id
 // @access  Private/Admin
 export const getCustomerById = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    res.status(400);
+    throw new Error('Invalid customer ID');
+  }
+
   const customer = await Customer.findById(req.params.id).lean();
 
   if (!customer) {
@@ -67,20 +72,21 @@ export const getCustomerById = asyncHandler(async (req, res) => {
 export const createCustomer = asyncHandler(async (req, res) => {
   const { name, email, phone, tier, city, address, state, pincode, status } = req.body;
 
-  if (!name || !email) {
+  if (typeof name !== 'string' || typeof email !== 'string' || !name.trim() || !email.trim()) {
     res.status(400);
     throw new Error('Customer name and email are required');
   }
 
-  const existing = await Customer.findOne({ email: email.toLowerCase() });
+  const cleanEmail = email.trim().toLowerCase();
+  const existing = await Customer.findOne({ email: cleanEmail });
   if (existing) {
     res.status(400);
     throw new Error('A customer with this email already exists');
   }
 
   const customer = await Customer.create({
-    name,
-    email: email.toLowerCase(),
+    name: name.trim(),
+    email: cleanEmail,
     phone: phone || '',
     tier: tier || 'Hobbyist',
     city: city || '',
@@ -101,6 +107,11 @@ export const createCustomer = asyncHandler(async (req, res) => {
 // @route   PUT /api/customers/:id
 // @access  Private/Admin
 export const updateCustomer = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    res.status(400);
+    throw new Error('Invalid customer ID');
+  }
+
   const customer = await Customer.findById(req.params.id);
 
   if (!customer) {

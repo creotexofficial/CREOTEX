@@ -112,13 +112,13 @@ const clearAllAdminCaches = () => {
   } catch {}
 };
 
-export const DEFAULT_NAVBAR_CATEGORIES = [
+const DEFAULT_NAVBAR_CATEGORIES = [
   { id: 'filaments', name: '3D Filament Spool', icon: 'disc', badge: '', badgeType: 'hot', targetType: 'link', targetUrl: '#filament-hub-section', active: true, order: 1 },
   { id: '3d-products', name: '3D Print Product', icon: 'package', badge: '', badgeType: 'pro', targetType: 'link', targetUrl: '#section-3d-print-products', active: true, order: 2 },
   { id: 'custom-3d-print', name: 'Custom 3D Print', icon: 'printer', badge: '', badgeType: 'new', targetType: 'link', targetUrl: '/custom-3d-print', active: true, order: 3 }
 ];
 
-export const DEFAULT_NAVBAR_SETTINGS = {
+const DEFAULT_NAVBAR_SETTINGS = {
   enabled: true,
   showToolsLink: true,
   toolsLinkLabel: 'Custom 3D Print Quote',
@@ -126,20 +126,18 @@ export const DEFAULT_NAVBAR_SETTINGS = {
   toolsLinkIcon: ''
 };
 
-export const DEFAULT_HERO_SLIDES = [
+const DEFAULT_HERO_SLIDES = [
   {
     id: 'slide-1',
     badge: 'Precision 3D Filament Spools',
-    badgeColor: '#EF4444',
-    title: 'Creotex 3D - Filaments,',
-    titleHighlight: '3D Prints & Custom Print Studio',
-    description: 'Hyper PLA, Carbon Fiber PETG-CF, High-Heat ABS & Shockproof TPU 95A. Vacuum-sealed spools with ±0.02mm diameter tolerance.',
+    badgeColor: '#E6292E',
+    title: 'Premium 3D Printer',
+    titleHighlight: 'Filament Collection',
+    description: 'Unleash Your Creativity with World-Class Quality',
+    mobileDescription: 'High Quality • Excellent Precision',
     primaryBtnText: 'Explore Filament Spools →',
     primaryBtnAction: 'link',
     primaryBtnTarget: '#filament-hub-section',
-    secondaryBtnText: 'Custom 3D Print',
-    secondaryBtnAction: 'link',
-    secondaryBtnTarget: '/custom-3d-print',
     imageType: 'filament',
     active: true,
     order: 1
@@ -147,44 +145,40 @@ export const DEFAULT_HERO_SLIDES = [
   {
     id: 'slide-2',
     badge: 'Ready-to-Ship Finished Prints',
-    badgeColor: '#10B981',
+    badgeColor: '#E6292E',
     title: 'Precision Manufactured',
     titleHighlight: '3D Printed Products',
-    description: 'Articulated dragons, ergonomic desk docks, Voronoi architectural decor, modular cable spines, and working planetary gearboxes.',
-    primaryBtnText: 'Shop 3D Print Products →',
-    primaryBtnAction: 'link',
-    primaryBtnTarget: '#section-3d-print-products',
-    secondaryBtnText: 'Upload Custom CAD',
-    secondaryBtnAction: 'link',
-    secondaryBtnTarget: '/custom-3d-print',
-    imageType: 'filament',
+    description: 'Articulated dragons, desk docks, Voronoi decor & planetary gearboxes.',
+    mobileDescription: 'Ready-to-Ship • Studio Finished',
+    primaryBtnText: 'Shop Now →',
+    primaryBtnAction: 'category',
+    primaryBtnTarget: '3d-products',
+    imageType: 'product',
     active: true,
     order: 2
   },
   {
     id: 'slide-3',
     badge: 'Bambu Lab & Voron Print Farm',
-    badgeColor: '#6366F1',
-    title: 'Instant Automated Online',
+    badgeColor: '#E6292E',
+    title: 'On-Demand Industrial',
     titleHighlight: 'Custom 3D Printing',
-    description: 'Upload your .STL or .STEP files for real-time slicing and pricing from ₹3.5/gram. Multi-color, engineering polymers, and 24-hr rush dispatch.',
-    primaryBtnText: 'Start Custom Print Job →',
+    description: 'Upload .STL or .STEP files for live slicing and instant quoting from ₹3.5/gram.',
+    mobileDescription: 'Instant CAD Quote • 24H Dispatch',
+    primaryBtnText: 'Upload CAD →',
     primaryBtnAction: 'link',
     primaryBtnTarget: '/custom-3d-print',
-    secondaryBtnText: 'View Spools Catalog',
-    secondaryBtnAction: 'link',
-    secondaryBtnTarget: '#filament-hub-section',
     imageType: 'custom',
     active: true,
     order: 3
   }
 ];
 
-export const DEFAULT_HERO_SIDE_BANNERS = [
+const DEFAULT_HERO_SIDE_BANNERS = [
   {
     id: 'side-1',
     badge: 'Spool Highlights',
-    badgeColor: '#EF4444',
+    badgeColor: '#E6292E',
     title: 'Hyper PLA & PETG-CF Spools',
     description: 'Up to 600mm/s high-flow printing. 30+ vibrant color shades in stock.',
     btnText: 'Shop Spools →',
@@ -209,17 +203,17 @@ export const DEFAULT_HERO_SIDE_BANNERS = [
   }
 ];
 
-export const DEFAULT_HERO_SETTINGS = {
+const DEFAULT_HERO_SETTINGS = {
   enabled: true,
   autoplay: true,
   autoplayInterval: 5000,
   showSideBanners: true
 };
 
-export const DEFAULT_FILAMENT_SECTION_SETTINGS = {
+const DEFAULT_FILAMENT_SECTION_SETTINGS = {
   enabled: true,
   title: '3D Printer Filament Spool Zone',
-  subtitle: 'Precision 1.75mm engineering filaments for rapid prototyping, combat robots & heat-resistant parts',
+  subtitle: '',
   icon: 'disc',
   badgeText: '',
   buttonText: 'Explore All 3D Filaments',
@@ -317,7 +311,7 @@ export const useCart = () => {
   return context;
 };
 
-export const normalizeCustom3dStudioSettings = (raw) => {
+const normalizeCustom3dStudioSettings = (raw) => {
   const merged = {
     ...DEFAULT_CUSTOM_3D_STUDIO_SETTINGS,
     ...(raw && typeof raw === 'object' ? raw : {}),
@@ -372,7 +366,7 @@ const VALID_ADMIN_TABS = [
   'settings'
 ];
 
-export const getInitialAdminTab = () => {
+const getInitialAdminTab = () => {
   if (typeof window !== 'undefined') {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -659,27 +653,28 @@ export const CartProvider = ({ children }) => {
   // Filter & Search state (Storefront)
   const [currentCategory, setCurrentCategory] = useState("all");
   const [currentTag, setCurrentTag] = useState("all");
-  const [maxPrice, setMaxPrice] = useState(5000);
+  const [maxPrice, setMaxPrice] = useState(50000);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("featured");
 
   // Silent Toast Notification handler (defined early so all effects & helpers can reference it)
   const showToast = useCallback(() => {}, []);
 
-  // Persist State to LocalStorage (Safely protected against QuotaExceededError)
+  // Persist State to LocalStorage only after initial mount (avoids 15+ sync writes on reload)
+  const hasMountedPersistRef = useRef(false);
   useEffect(() => {
+    if (!hasMountedPersistRef.current) {
+      hasMountedPersistRef.current = true;
+      return;
+    }
     safeSave(filamentSubcategoriesKey, filamentSubcategories);
   }, [filamentSubcategories]);
 
-  useEffect(() => {
-    safeSave(cartKey, items);
-  }, [items]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(cartKey, items); }, [items]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(wishlistKey, wishlist); }, [wishlist]);
 
   useEffect(() => {
-    safeSave(wishlistKey, wishlist);
-  }, [wishlist]);
-
-  useEffect(() => {
+    if (!hasMountedPersistRef.current) return;
     if (appliedCoupon) {
       safeSave(couponKey, appliedCoupon);
     } else {
@@ -687,53 +682,18 @@ export const CartProvider = ({ children }) => {
     }
   }, [appliedCoupon]);
 
-  useEffect(() => {
-    safeSave(productsKey, products);
-  }, [products]);
-
-  useEffect(() => {
-    safeSave(ordersKey, orders);
-  }, [orders]);
-
-  useEffect(() => {
-    safeSave(couponsKey, coupons);
-  }, [coupons]);
-
-  useEffect(() => {
-    safeSave(customersKey, customers);
-  }, [customers]);
-
-  useEffect(() => {
-    safeSave(settingsKey, storeSettings);
-  }, [storeSettings]);
-
-  useEffect(() => {
-    safeSave(navbarCategoriesKey, navbarCategories);
-  }, [navbarCategories]);
-
-  useEffect(() => {
-    safeSave(navbarSettingsKey, navbarSettings);
-  }, [navbarSettings]);
-
-  useEffect(() => {
-    safeSave(heroSlidesKey, heroSlides);
-  }, [heroSlides]);
-
-  useEffect(() => {
-    safeSave(heroSideBannersKey, heroSideBanners);
-  }, [heroSideBanners]);
-
-  useEffect(() => {
-    safeSave(heroSettingsKey, heroSettings);
-  }, [heroSettings]);
-
-  useEffect(() => {
-    safeSave(filamentSectionSettingsKey, filamentSectionSettings);
-  }, [filamentSectionSettings]);
-
-  useEffect(() => {
-    safeSave(custom3dStudioSettingsKey, custom3dStudioSettings);
-  }, [custom3dStudioSettings]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(productsKey, products); }, [products]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(ordersKey, orders); }, [orders]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(couponsKey, coupons); }, [coupons]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(customersKey, customers); }, [customers]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(settingsKey, storeSettings); }, [storeSettings]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(navbarCategoriesKey, navbarCategories); }, [navbarCategories]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(navbarSettingsKey, navbarSettings); }, [navbarSettings]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(heroSlidesKey, heroSlides); }, [heroSlides]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(heroSideBannersKey, heroSideBanners); }, [heroSideBanners]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(heroSettingsKey, heroSettings); }, [heroSettings]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(filamentSectionSettingsKey, filamentSectionSettings); }, [filamentSectionSettings]);
+  useEffect(() => { if (hasMountedPersistRef.current) safeSave(custom3dStudioSettingsKey, custom3dStudioSettings); }, [custom3dStudioSettings]);
 
   // Persist admin users list in sessionStorage (memory for active tab/reload, cleared on logout)
   useEffect(() => {
@@ -1088,96 +1048,82 @@ export const CartProvider = ({ children }) => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('creotex_auth_token') : null;
     if (!token || !Array.isArray(datasets) || datasets.length === 0) return;
 
-    const hasLocalKey = (key) => {
+    const hasStorageKey = (storeType, key) => {
       try {
-        return typeof localStorage !== 'undefined' && localStorage.getItem(key) !== null;
+        const store = storeType === 'session' ? sessionStorage : localStorage;
+        return typeof store !== 'undefined' && store.getItem(key) !== null;
       } catch {
         return false;
       }
     };
 
-    const hasSessionKey = (key) => {
-      try {
-        return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(key) !== null;
-      } catch {
-        return false;
+    const datasetConfig = {
+      orders: {
+        cacheKey: ADMIN_ORDERS_CACHE_KEY,
+        storageKey: ordersKey,
+        storage: 'local',
+        fetch: () => api.orders.getAll(),
+        apply: (data) => setOrders(data)
+      },
+      customers: {
+        cacheKey: ADMIN_CUSTOMERS_CACHE_KEY,
+        storageKey: customersKey,
+        storage: 'local',
+        fetch: () => api.customers.getAll(),
+        apply: (data) => setCustomers(data)
+      },
+      users: {
+        cacheKey: ADMIN_USERS_CACHE_KEY,
+        storageKey: ADMIN_USERS_SESSION_KEY,
+        storage: 'session',
+        fetch: () => api.auth.getAllUsers(),
+        apply: (data) => setUsers(data)
+      },
+      coupons: {
+        cacheKey: ADMIN_COUPONS_CACHE_KEY,
+        storageKey: couponsKey,
+        storage: 'local',
+        fetch: () => api.coupons.getAll(),
+        apply: (data) => {
+          const mapped = {};
+          data.forEach(c => {
+            if (!c?.code) return;
+            const code = String(c.code).toUpperCase();
+            mapped[code] = {
+              id: c.id || c._id,
+              code,
+              discountPercent: c.discountType === 'percentage' ? Number(c.discountValue) || 0 : 0,
+              flatDiscount: c.discountType === 'fixed' ? Number(c.discountValue) || 0 : 0,
+              maxDiscount: c.maxDiscount || null,
+              minOrder: Number(c.minOrderValue) || 0,
+              label: c.description || (c.discountType === 'percentage' ? `${c.discountValue}% OFF` : `₹${c.discountValue} OFF`),
+              isActive: c.isActive !== false,
+              usedCount: c.usedCount || 0
+            };
+          });
+          setCoupons(mapped);
+        }
       }
     };
 
     const tasks = [];
-
     for (const name of datasets) {
-      if (inFlightAdminSyncRef.current.has(name)) continue;
-
-      if (name === 'orders') {
-        if (!force && isSessionCacheFresh(ADMIN_ORDERS_CACHE_KEY) && hasLocalKey(ordersKey)) continue;
-        inFlightAdminSyncRef.current.add('orders');
-        tasks.push(
-          api.orders.getAll()
-            .then(res => {
-              if (isMountedRef.current && res?.data && Array.isArray(res.data)) {
-                setOrders(res.data);
-                markSessionCacheFresh(ADMIN_ORDERS_CACHE_KEY);
-              }
-            })
-            .finally(() => inFlightAdminSyncRef.current.delete('orders'))
-        );
-      } else if (name === 'customers') {
-        if (!force && isSessionCacheFresh(ADMIN_CUSTOMERS_CACHE_KEY) && hasLocalKey(customersKey)) continue;
-        inFlightAdminSyncRef.current.add('customers');
-        tasks.push(
-          api.customers.getAll()
-            .then(res => {
-              if (isMountedRef.current && res?.data && Array.isArray(res.data)) {
-                setCustomers(res.data);
-                markSessionCacheFresh(ADMIN_CUSTOMERS_CACHE_KEY);
-              }
-            })
-            .finally(() => inFlightAdminSyncRef.current.delete('customers'))
-        );
-      } else if (name === 'users') {
-        if (!force && isSessionCacheFresh(ADMIN_USERS_CACHE_KEY, 'session') && hasSessionKey(ADMIN_USERS_SESSION_KEY)) continue;
-        inFlightAdminSyncRef.current.add('users');
-        tasks.push(
-          api.auth.getAllUsers()
-            .then(res => {
-              if (isMountedRef.current && res?.data && Array.isArray(res.data)) {
-                setUsers(res.data);
-                markSessionCacheFresh(ADMIN_USERS_CACHE_KEY, 'session');
-              }
-            })
-            .finally(() => inFlightAdminSyncRef.current.delete('users'))
-        );
-      } else if (name === 'coupons') {
-        if (!force && isSessionCacheFresh(ADMIN_COUPONS_CACHE_KEY) && hasLocalKey(couponsKey)) continue;
-        inFlightAdminSyncRef.current.add('coupons');
-        tasks.push(
-          api.coupons.getAll()
-            .then(res => {
-              if (isMountedRef.current && res?.data && Array.isArray(res.data)) {
-                const mapped = {};
-                res.data.forEach(c => {
-                  if (!c?.code) return;
-                  const code = String(c.code).toUpperCase();
-                  mapped[code] = {
-                    id: c.id || c._id,
-                    code,
-                    discountPercent: c.discountType === 'percentage' ? Number(c.discountValue) || 0 : 0,
-                    flatDiscount: c.discountType === 'fixed' ? Number(c.discountValue) || 0 : 0,
-                    maxDiscount: c.maxDiscount || null,
-                    minOrder: Number(c.minOrderValue) || 0,
-                    label: c.description || (c.discountType === 'percentage' ? `${c.discountValue}% OFF` : `₹${c.discountValue} OFF`),
-                    isActive: c.isActive !== false,
-                    usedCount: c.usedCount || 0
-                  };
-                });
-                setCoupons(mapped);
-                markSessionCacheFresh(ADMIN_COUPONS_CACHE_KEY);
-              }
-            })
-            .finally(() => inFlightAdminSyncRef.current.delete('coupons'))
-        );
+      const cfg = datasetConfig[name];
+      if (!cfg || inFlightAdminSyncRef.current.has(name)) continue;
+      if (!force && isSessionCacheFresh(cfg.cacheKey, cfg.storage) && hasStorageKey(cfg.storage, cfg.storageKey)) {
+        continue;
       }
+      inFlightAdminSyncRef.current.add(name);
+      tasks.push(
+        cfg.fetch()
+          .then(res => {
+            if (isMountedRef.current && Array.isArray(res?.data)) {
+              cfg.apply(res.data);
+              markSessionCacheFresh(cfg.cacheKey, cfg.storage);
+            }
+          })
+          .finally(() => inFlightAdminSyncRef.current.delete(name))
+      );
     }
 
     if (tasks.length === 0) return;
@@ -1844,7 +1790,7 @@ export const CartProvider = ({ children }) => {
   const resetFilters = useCallback(() => {
     setCurrentCategory("all");
     setCurrentTag("all");
-    setMaxPrice(5000);
+    setMaxPrice(50000);
     setSearchQuery("");
     setSortBy("featured");
   }, []);

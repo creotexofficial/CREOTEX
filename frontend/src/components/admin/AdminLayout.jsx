@@ -25,6 +25,7 @@ import {
 import { useCart } from '../../context/CartContext';
 import { AdminDashboard } from './AdminDashboard';
 import { AdminUnsavedProvider, useAdminUnsaved } from './AdminUnsavedContext';
+import '../../styles/admin.css';
 
 // Lazy-loaded admin tabs so post-login initial load is minimal, then idle-prefetched for zero tab-switch lag
 const AdminProducts = lazy(() => import('./AdminProducts').then(m => ({ default: m.AdminProducts })));

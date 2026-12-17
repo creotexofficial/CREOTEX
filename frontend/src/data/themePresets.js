@@ -11,17 +11,17 @@ export const ACCENT_THEME_STORAGE_KEY = 'creotex_accent_theme_v1';
 export const STOREFRONT_THEME_PRESETS = [
   {
     id: 'crimson',
-    name: 'Crimson Carbon Red',
+    name: 'Theme 2 Carbon Red',
     badge: 'Primary Default',
-    description: 'Racing Crimson stealth look with high-contrast carbon-fiber accents.',
-    primary: '#EF4444',
-    primaryHover: '#DC2626',
-    primaryDark: '#B91C1C',
-    primarySoft: 'rgba(239, 68, 68, 0.14)',
-    primaryBorder: 'rgba(239, 68, 68, 0.45)',
-    primaryGlow: 'rgba(239, 68, 68, 0.36)',
-    primaryRgb: '239, 68, 68',
-    gradient: 'linear-gradient(135deg, #EF4444 0%, #DC2626 100%)',
+    description: 'Carbon black stealth finish with signature #E6292E crimson red accents.',
+    primary: '#E6292E',
+    primaryHover: '#FF3B40',
+    primaryDark: '#C21F24',
+    primarySoft: 'rgba(230, 41, 46, 0.14)',
+    primaryBorder: 'rgba(230, 41, 46, 0.45)',
+    primaryGlow: 'rgba(230, 41, 46, 0.28)',
+    primaryRgb: '230, 41, 46',
+    gradient: 'linear-gradient(135deg, #E6292E 0%, #C21F24 100%)',
     buttonText: '#FFFFFF'
   },
   {
@@ -86,7 +86,7 @@ export const STOREFRONT_THEME_PRESETS = [
   }
 ];
 
-export const getStorefrontThemePreset = (themeId) =>
+const getStorefrontThemePreset = (themeId) =>
   STOREFRONT_THEME_PRESETS.find((p) => p.id === themeId) || STOREFRONT_THEME_PRESETS[0];
 
 export const applyStorefrontAccentTheme = (themeId) => {

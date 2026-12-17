@@ -82,6 +82,15 @@ export const TrackOrderModal = () => {
     }
   }, [isTrackOrderOpen, trackOrderInitialQuery, fetchTracking]);
 
+  useEffect(() => {
+    if (!isTrackOrderOpen) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') closeTrackOrderModal();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isTrackOrderOpen, closeTrackOrderModal]);
+
   if (!isTrackOrderOpen) return null;
 
   const handleSubmit = (e) => {
@@ -105,6 +114,9 @@ export const TrackOrderModal = () => {
     <div
       className="modal-backdrop active"
       id="track-order-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Track your order"
       onClick={(e) => {
         if (e.target.id === 'track-order-modal') closeTrackOrderModal();
       }}

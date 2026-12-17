@@ -1,7 +1,20 @@
 import bcrypt from 'bcryptjs';
+import mongoose from 'mongoose';
 import asyncHandler from '../utils/asyncHandler.js';
 import generateToken from '../utils/generateToken.js';
 import User from '../models/User.js';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const sanitizeUserRecord = (u) => {
+  if (!u) return null;
+  const obj = typeof u.toObject === 'function' ? u.toObject() : { ...u };
+  delete obj.password;
+  delete obj.loginAttempts;
+  delete obj.lockUntil;
+  obj.id = obj._id ? obj._id.toString() : '';
+  return obj;
+};
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
@@ -9,12 +22,30 @@ import User from '../models/User.js';
 export const registerUser = asyncHandler(async (req, res) => {
   const { name, email, password, phone, city } = req.body;
 
-  if (!name || !email || !password) {
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string') {
+    res.status(400);
+    throw new Error('Please provide valid name, email, and password');
+  }
+
+  const cleanName = name.trim();
+  const cleanEmail = email.trim().toLowerCase();
+
+  if (!cleanName || !cleanEmail || !password) {
     res.status(400);
     throw new Error('Please provide name, email, and password');
   }
 
-  const userExists = await User.findOne({ email: email.toLowerCase() });
+  if (!EMAIL_REGEX.test(cleanEmail)) {
+    res.status(400);
+    throw new Error('Please provide a valid email address');
+  }
+
+  if (password.length < 6) {
+    res.status(400);
+    throw new Error('Password must be at least 6 characters long');
+  }
+
+  const userExists = await User.findOne({ email: cleanEmail });
 
   if (userExists) {
     res.status(400);
@@ -23,13 +54,13 @@ export const registerUser = asyncHandler(async (req, res) => {
 
   // Always enforce 'customer' role on public registration to prevent privilege escalation
   const user = await User.create({
-    name,
-    email: email.toLowerCase(),
+    name: cleanName,
+    email: cleanEmail,
     password,
-    phone: phone || '',
+    phone: typeof phone === 'string' ? phone.trim() : '',
     role: 'customer',
     tier: 'Hobbyist',
-    city: city || ''
+    city: typeof city === 'string' ? city.trim() : ''
   });
 
   if (user) {
@@ -61,13 +92,13 @@ export const registerUser = asyncHandler(async (req, res) => {
 export const loginUser = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
-  if (!email || !password) {
+  if (typeof email !== 'string' || typeof password !== 'string' || !email.trim() || !password) {
     res.status(400);
     throw new Error('Please provide email and password');
   }
 
   // Find user including password, loginAttempts, and lockUntil (lean for fast auth)
-  const user = await User.findOne({ email: email.toLowerCase() })
+  const user = await User.findOne({ email: email.trim().toLowerCase() })
     .select('+password +loginAttempts +lockUntil')
     .lean();
 
@@ -187,14 +218,20 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
     throw new Error('User not found');
   }
 
-  user.name = req.body.name || user.name;
-  user.phone = req.body.phone !== undefined ? req.body.phone : user.phone;
-  user.city = req.body.city !== undefined ? req.body.city : user.city;
-  user.state = req.body.state !== undefined ? req.body.state : user.state;
-  user.pincode = req.body.pincode !== undefined ? req.body.pincode : user.pincode;
-  user.address = req.body.address !== undefined ? req.body.address : user.address;
+  if (typeof req.body.name === 'string' && req.body.name.trim()) {
+    user.name = req.body.name.trim().slice(0, 100);
+  }
+  if (typeof req.body.phone === 'string') user.phone = req.body.phone.trim();
+  if (typeof req.body.city === 'string') user.city = req.body.city.trim();
+  if (typeof req.body.state === 'string') user.state = req.body.state.trim();
+  if (typeof req.body.pincode === 'string') user.pincode = req.body.pincode.trim();
+  if (typeof req.body.address === 'string') user.address = req.body.address.trim();
 
-  if (req.body.password) {
+  if (req.body.password !== undefined && req.body.password !== '') {
+    if (typeof req.body.password !== 'string' || req.body.password.length < 6) {
+      res.status(400);
+      throw new Error('Password must be at least 6 characters long');
+    }
     user.password = req.body.password;
   }
 
@@ -223,12 +260,18 @@ export const updateUserProfile = asyncHandler(async (req, res) => {
 export const createUserByAdmin = asyncHandler(async (req, res) => {
   const { name, email, password, phone, city, role, tier, status } = req.body;
 
-  if (!name || !email || !password) {
+  if (typeof name !== 'string' || typeof email !== 'string' || typeof password !== 'string' || !name.trim() || !email.trim() || password.length < 6) {
     res.status(400);
     throw new Error('Please provide name, email, and password (min 6 characters)');
   }
 
-  const userExists = await User.findOne({ email: String(email).toLowerCase() });
+  const cleanEmail = email.trim().toLowerCase();
+  if (!EMAIL_REGEX.test(cleanEmail)) {
+    res.status(400);
+    throw new Error('Please provide a valid email address');
+  }
+
+  const userExists = await User.findOne({ email: cleanEmail });
   if (userExists) {
     res.status(400);
     throw new Error('A user with this email address already exists');
@@ -246,24 +289,20 @@ export const createUserByAdmin = asyncHandler(async (req, res) => {
   }
 
   const user = await User.create({
-    name: String(name).trim(),
-    email: String(email).toLowerCase().trim(),
+    name: name.trim(),
+    email: cleanEmail,
     password,
-    phone: phone || '',
-    city: city || '',
+    phone: typeof phone === 'string' ? phone.trim() : '',
+    city: typeof city === 'string' ? city.trim() : '',
     role: requestedRole,
     tier: tier || 'Maker Pro',
     status: status || 'Active'
   });
 
-  const userObj = user.toObject();
-  delete userObj.password;
-  userObj.id = userObj._id ? userObj._id.toString() : '';
-
   res.status(201).json({
     success: true,
     message: 'User created successfully',
-    data: userObj
+    data: sanitizeUserRecord(user)
   });
 });
 
@@ -271,11 +310,8 @@ export const createUserByAdmin = asyncHandler(async (req, res) => {
 // @route   GET /api/auth/users
 // @access  Private/Admin
 export const getAllUsers = asyncHandler(async (req, res) => {
-  const usersRaw = await User.find({}).sort({ createdAt: -1 }).lean();
-  const users = usersRaw.map(u => ({
-    ...u,
-    id: u._id ? u._id.toString() : ''
-  }));
+  const usersRaw = await User.find({}).select('-password -loginAttempts -lockUntil').sort({ createdAt: -1 }).lean();
+  const users = usersRaw.map(sanitizeUserRecord);
   res.json({
     success: true,
     count: users.length,
@@ -287,18 +323,21 @@ export const getAllUsers = asyncHandler(async (req, res) => {
 // @route   GET /api/auth/users/:id
 // @access  Private/Admin
 export const getUserById = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.params.id).lean();
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    res.status(400);
+    throw new Error('Invalid user ID');
+  }
+
+  const user = await User.findById(req.params.id).select('-password -loginAttempts -lockUntil').lean();
 
   if (!user) {
     res.status(404);
     throw new Error('User not found');
   }
 
-  user.id = user._id ? user._id.toString() : '';
-
   res.json({
     success: true,
-    data: user
+    data: sanitizeUserRecord(user)
   });
 });
 
@@ -306,6 +345,11 @@ export const getUserById = asyncHandler(async (req, res) => {
 // @route   PUT /api/auth/users/:id
 // @access  Private/Admin
 export const updateUser = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    res.status(400);
+    throw new Error('Invalid user ID');
+  }
+
   const user = await User.findById(req.params.id);
 
   if (!user) {
@@ -336,14 +380,25 @@ export const updateUser = asyncHandler(async (req, res) => {
     user.role = req.body.role;
   }
 
-  user.name = req.body.name || user.name;
-  user.email = req.body.email ? String(req.body.email).toLowerCase() : user.email;
-  user.tier = req.body.tier || user.tier;
-  user.phone = req.body.phone !== undefined ? req.body.phone : user.phone;
-  user.city = req.body.city !== undefined ? req.body.city : user.city;
-  user.status = req.body.status || user.status;
+  if (typeof req.body.name === 'string' && req.body.name.trim()) user.name = req.body.name.trim();
+  if (typeof req.body.email === 'string' && req.body.email.trim()) {
+    const nextEmail = req.body.email.trim().toLowerCase();
+    if (!EMAIL_REGEX.test(nextEmail)) {
+      res.status(400);
+      throw new Error('Please provide a valid email address');
+    }
+    user.email = nextEmail;
+  }
+  if (typeof req.body.tier === 'string') user.tier = req.body.tier;
+  if (typeof req.body.phone === 'string') user.phone = req.body.phone;
+  if (typeof req.body.city === 'string') user.city = req.body.city;
+  if (typeof req.body.status === 'string') user.status = req.body.status;
 
-  if (req.body.password) {
+  if (req.body.password !== undefined && req.body.password !== '') {
+    if (typeof req.body.password !== 'string' || req.body.password.length < 6) {
+      res.status(400);
+      throw new Error('Password must be at least 6 characters long');
+    }
     user.password = req.body.password;
   }
 
@@ -352,7 +407,7 @@ export const updateUser = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     message: 'User updated successfully',
-    data: updatedUser
+    data: sanitizeUserRecord(updatedUser)
   });
 });
 
@@ -360,6 +415,11 @@ export const updateUser = asyncHandler(async (req, res) => {
 // @route   DELETE /api/auth/users/:id
 // @access  Private/SuperAdmin
 export const deleteUser = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    res.status(400);
+    throw new Error('Invalid user ID');
+  }
+
   const user = await User.findById(req.params.id);
 
   if (!user) {

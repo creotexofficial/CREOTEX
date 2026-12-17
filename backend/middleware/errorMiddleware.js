@@ -12,22 +12,30 @@ export const notFound = (req, res, next) => {
  */
 export const errorHandler = (err, req, res, next) => {
   // If status code is 200, set to 500 (Internal Server Error)
-  const statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  let statusCode = res.statusCode === 200 ? 500 : res.statusCode;
 
   // Handle Mongoose CastError (Bad ObjectId)
   let message = err.message;
   if (err.name === 'CastError' && err.kind === 'ObjectId') {
+    statusCode = 400;
     message = 'Resource not found or invalid identifier format';
+  }
+
+  // Handle Multer upload errors cleanly as 400
+  if (err.name === 'MulterError' || (message && message.startsWith('Unsupported'))) {
+    statusCode = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
   }
 
   // Handle Mongoose Duplicate Key Error
   if (err.code === 11000) {
+    statusCode = 400;
     const field = Object.keys(err.keyValue)[0];
     message = `Duplicate value entered for ${field}. Please use another value.`;
   }
 
   // Handle Mongoose ValidationError
   if (err.name === 'ValidationError') {
+    statusCode = 400;
     message = Object.values(err.errors).map(val => val.message).join(', ');
   }
 

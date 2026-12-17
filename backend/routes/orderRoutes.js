@@ -9,12 +9,12 @@ import {
   deleteOrder
 } from '../controllers/orderController.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
-import { orderLimiter } from '../middleware/rateLimiter.js';
+import { orderLimiter, trackLimiter } from '../middleware/rateLimiter.js';
 
 const router = express.Router();
 
 router.post('/', orderLimiter, protect, createOrder);
-router.get('/track/:query', trackOrderPublic);
+router.get('/track/:query', trackLimiter, trackOrderPublic);
 router.get('/my-orders', protect, getMyOrders);
 router.get('/', protect, adminOnly, getAllOrders);
 

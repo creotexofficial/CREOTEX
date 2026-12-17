@@ -1,7 +1,18 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import asyncHandler from '../utils/asyncHandler.js';
 import MediaAsset from '../models/MediaAsset.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
+
+const isSafeMediaUrl = (raw) => {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:image/') || trimmed.startsWith('/') || trimmed.startsWith('https://') || trimmed.startsWith('http://')) {
+    return !/^javascript:/i.test(trimmed);
+  }
+  return false;
+};
 
 const router = express.Router();
 
@@ -40,7 +51,7 @@ router.post(
     }
 
     const sanitized = items
-      .filter((item) => item && typeof item.url === 'string' && item.url.trim())
+      .filter((item) => item && isSafeMediaUrl(item.url))
       .map((item) => ({
         name: (item.name || 'Image Asset').toString().trim().slice(0, 120),
         url: item.url.trim(),
@@ -92,14 +103,24 @@ router.put(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error('Invalid media asset ID');
+    }
     const asset = await MediaAsset.findById(req.params.id);
     if (!asset) {
       res.status(404);
       throw new Error('Media asset not found');
     }
 
-    if (req.body.name !== undefined) asset.name = req.body.name;
-    if (req.body.url !== undefined) asset.url = req.body.url;
+    if (req.body.name !== undefined) asset.name = String(req.body.name).trim().slice(0, 120);
+    if (req.body.url !== undefined) {
+      if (!isSafeMediaUrl(req.body.url)) {
+        res.status(400);
+        throw new Error('Invalid or unsafe media URL');
+      }
+      asset.url = req.body.url.trim();
+    }
     if (req.body.width !== undefined) asset.width = Number(req.body.width) || asset.width;
     if (req.body.height !== undefined) asset.height = Number(req.body.height) || asset.height;
     if (req.body.sizeBytes !== undefined) asset.sizeBytes = Number(req.body.sizeBytes) || asset.sizeBytes;
@@ -120,6 +141,10 @@ router.delete(
   protect,
   adminOnly,
   asyncHandler(async (req, res) => {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      res.status(400);
+      throw new Error('Invalid media asset ID');
+    }
     const asset = await MediaAsset.findById(req.params.id);
     if (!asset) {
       res.status(404);
@@ -142,11 +167,11 @@ router.post(
   adminOnly,
   asyncHandler(async (req, res) => {
     const { url } = req.body || {};
-    if (!url) {
+    if (typeof url !== 'string' || !url.trim()) {
       res.status(400);
-      throw new Error('URL is required');
+      throw new Error('Valid URL is required');
     }
-    const result = await MediaAsset.deleteMany({ url });
+    const result = await MediaAsset.deleteMany({ url: url.trim() });
     res.json({
       success: true,
       deletedCount: result.deletedCount

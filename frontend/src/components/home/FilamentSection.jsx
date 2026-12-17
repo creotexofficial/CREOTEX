@@ -64,6 +64,13 @@ const FilamentSeriesCard = ({ sub, matchedProduct, animDelay, onNavigate }) => {
     ? (hoveredImg || '/filaments/spool_white_dragon.jpg')
     : (sub.image || '/filaments/spool_pla_blue.jpg');
 
+  const priceNum = sub?.price != null ? Number(sub.price) : null;
+  const origPriceNum = sub?.originalPrice != null ? Number(sub.originalPrice) : null;
+  const discountPercent =
+    priceNum != null && origPriceNum != null && origPriceNum > priceNum
+      ? Math.round(((origPriceNum - priceNum) / origPriceNum) * 100)
+      : 0;
+
   return (
     <div
       className="filament-clean-card"
@@ -95,6 +102,9 @@ const FilamentSeriesCard = ({ sub, matchedProduct, animDelay, onNavigate }) => {
             e.currentTarget.src = '/filaments/spool_pla_blue.jpg';
           }}
         />
+        {discountPercent > 0 && (
+          <span className="card-img-discount-badge">{discountPercent}% OFF</span>
+        )}
         {isTintedPreview && (
           <div
             className="filament-tint-overlay"
@@ -113,7 +123,7 @@ const FilamentSeriesCard = ({ sub, matchedProduct, animDelay, onNavigate }) => {
         )}
       </div>
 
-      {/* Metadata, Swatch Circles & Shop CTA Footer */}
+      {/* Metadata, Swatch Circles & Dynamic 2-Tier Shop CTA Footer */}
       <div className="filament-clean-info">
         <div className="filament-clean-category">
           {sub.subtitle || '1.75mm Precision Spool'}
@@ -126,10 +136,9 @@ const FilamentSeriesCard = ({ sub, matchedProduct, animDelay, onNavigate }) => {
             />
             <span>{sub.displayName}</span>
           </span>
-          <ArrowRight size={14} className="filament-clean-arrow" />
         </h4>
 
-        {/* Actual Color Swatches Row (max 11-12 dots + overflow count) */}
+        {/* Actual Color Swatches Row (max 11 dots + overflow count) */}
         {visibleColors.length > 0 && (
           <div
             className="filament-card-swatches"
@@ -163,32 +172,48 @@ const FilamentSeriesCard = ({ sub, matchedProduct, animDelay, onNavigate }) => {
           </div>
         )}
 
-        {sub.price != null && (
-          <div className="filament-clean-meta">
-            <span className="filament-clean-price-group">
-              <span className="filament-clean-price">
-                ₹{Number(sub.price).toLocaleString('en-IN')}
-              </span>
-              {sub.originalPrice != null && Number(sub.originalPrice) > Number(sub.price) && (
-                <span className="filament-clean-strike">
-                  ₹{Number(sub.originalPrice).toLocaleString('en-IN')}
+        <div className="filament-clean-meta">
+          {priceNum != null && (
+            <div className="filament-price-bar">
+              <span className="filament-clean-price-group">
+                <span className="filament-clean-price">
+                  ₹{priceNum.toLocaleString('en-IN')}
                 </span>
-              )}
-            </span>
-            <button
-              type="button"
-              className="filament-clean-cta"
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigate(sub.subCategoryKey);
-              }}
-              aria-label={`Shop ${sub.displayName}`}
-            >
-              <ShoppingBag size={12} />
-              <span>Shop</span>
-            </button>
-          </div>
-        )}
+                {origPriceNum != null && origPriceNum > priceNum && (
+                  <span className="filament-clean-strike">
+                    ₹{origPriceNum.toLocaleString('en-IN')}
+                  </span>
+                )}
+              </span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className={`filament-clean-cta ${hoveredColor ? 'has-live-color' : ''}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onNavigate(sub.subCategoryKey);
+            }}
+            aria-label={
+              hoveredColor
+                ? `Shop ${sub.displayName} in ${hoveredColor.name}`
+                : `Shop ${sub.displayName}`
+            }
+          >
+            {hoveredColor ? (
+              <span
+                className="cta-live-color-dot"
+                style={{ backgroundColor: hoveredColor.hex || '#FFFFFF' }}
+                aria-hidden="true"
+              />
+            ) : (
+              <ShoppingBag size={14} strokeWidth={2.2} className="filament-cta-icon" />
+            )}
+            <span className="filament-cta-label">Shop Now</span>
+            <ArrowRight size={14} strokeWidth={2.3} className="filament-cta-arrow" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -239,15 +264,18 @@ export const FilamentSection = () => {
   return (
     <section className="filament-section" id="filament-hub-section">
       <div className="container">
-        {/* 1. Compact Editorial Section Header */}
+        {/* 1. Clean Editorial Section Header */}
         <div className="section-header-clean">
           <div className="section-header-main">
-            <h3 className="section-title-clean">
-              {settings.title || '3D Printer Filament Spool Zone'}
-            </h3>
-            <p className="section-subtitle-clean">
-              {settings.subtitle || 'Precision 1.75mm virgin polymers with ±0.02mm laser diameter inspection. Vacuum sealed with desiccant for high-speed Bambu Lab, Voron & Creality 3D printers.'}
-            </p>
+            <h2 className="section-title-clean">
+              {!settings.title || settings.title === '3D Printer Filament Spool Zone' ? (
+                <>
+                  3D Printer <span className="section-title-accent">Filament Spool Zone</span>
+                </>
+              ) : (
+                settings.title
+              )}
+            </h2>
           </div>
 
           <div className="section-header-meta">
@@ -257,7 +285,7 @@ export const FilamentSection = () => {
               onClick={() => navigateToFilaments('all')}
             >
               <span>{settings.buttonText || 'Explore All 3D Filaments'}</span>
-              <ArrowRight size={14} />
+              <ArrowRight size={15} />
             </button>
           </div>
         </div>

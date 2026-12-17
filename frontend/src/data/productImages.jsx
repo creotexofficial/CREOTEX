@@ -29,10 +29,12 @@ export const REAL_PRODUCT_IMAGE_URLS = {
   "print-headphone-stand": "https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=600&auto=format&fit=crop&q=80",
   "print-voronoi-vase": "https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?w=600&auto=format&fit=crop&q=80",
   "print-cable-spine": "https://images.unsplash.com/photo-1588508065123-287b28e013da?w=600&auto=format&fit=crop&q=80",
+  "print-planetary-gearbox": "https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=600&auto=format&fit=crop&q=80",
   "print-lithophane-lamp": "https://images.unsplash.com/photo-1513506003901-1e6a229e2d15?w=600&auto=format&fit=crop&q=80",
   "print-drone-canopy": "https://images.unsplash.com/photo-1527977966376-1c8408f9f108?w=600&auto=format&fit=crop&q=80",
   "print-cyber-gecko": "https://images.unsplash.com/photo-1563770660941-20978e870e26?w=600&auto=format&fit=crop&q=80",
   "print-fan-duct": "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=600&auto=format&fit=crop&q=80",
+  "print-bit-tower": "https://images.unsplash.com/photo-1586864387967-d02ef85d93e8?w=600&auto=format&fit=crop&q=80",
   "print-ams-pods": "/filaments/refill_spool_pack.jpg",
   "print-hc-wall": "https://images.unsplash.com/photo-1586864387967-d02ef85d93e8?w=600&auto=format&fit=crop&q=80",
 
@@ -124,7 +126,7 @@ export const resolveImageUrl = (raw) => {
   return null;
 };
 
-export const ProductImage = ({ type, className = "product-svg-img" }) => {
+export const ProductImage = ({ type, alt = "Product", className = "product-svg-img", loading = "eager" }) => {
   const [loadError, setLoadError] = useState(false);
 
   // Automatically reset load error whenever image source type or URL changes
@@ -138,9 +140,9 @@ export const ProductImage = ({ type, className = "product-svg-img" }) => {
     return (
       <img
         src={resolvedUrl}
-        alt="Product"
+        alt={alt}
         className={className}
-        loading="eager"
+        loading={loading}
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => {
@@ -149,7 +151,6 @@ export const ProductImage = ({ type, className = "product-svg-img" }) => {
         style={{
           width: '100%',
           height: '100%',
-          objectFit: 'cover',
           display: 'block'
         }}
       />

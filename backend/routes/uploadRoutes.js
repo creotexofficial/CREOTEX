@@ -204,9 +204,9 @@ router.get('/download/:filename', protect, adminOnly, (req, res) => {
       }
     }
 
-    // Extract clean display name by removing the cad-timestamp prefix
-    let cleanDisplayName = path.basename(filePath).replace(/^cad-\d+-\d+-/, '');
-    if (!cleanDisplayName) cleanDisplayName = rawFilename;
+    // Extract clean display name by removing the cad-timestamp prefix and sanitize for Content-Disposition
+    let cleanDisplayName = path.basename(filePath).replace(/^cad-\d+-\d+-/, '').replace(/[^a-zA-Z0-9._-]/g, '_');
+    if (!cleanDisplayName) cleanDisplayName = 'model.stl';
     if (!path.extname(cleanDisplayName)) cleanDisplayName += '.stl';
 
     // 2. If only missing because it is a known seeded sample STL, stream in-memory without writing to disk
@@ -214,7 +214,8 @@ router.get('/download/:filename', protect, adminOnly, (req, res) => {
       if (seedCadFiles.includes(rawFilename)) {
         const sampleBuf = generateBinarySTL(rawFilename);
         res.setHeader('Content-Disposition', `attachment; filename="${cleanDisplayName}"`);
-        res.setHeader('Content-Type', 'application/vnd.ms-pki.stl, application/octet-stream');
+        res.setHeader('Content-Type', 'application/octet-stream');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         return res.send(sampleBuf);
       }
       return res.status(404).json({
@@ -224,7 +225,8 @@ router.get('/download/:filename', protect, adminOnly, (req, res) => {
     }
 
     res.setHeader('Content-Disposition', `attachment; filename="${cleanDisplayName}"`);
-    res.setHeader('Content-Type', 'application/vnd.ms-pki.stl, application/octet-stream');
+    res.setHeader('Content-Type', 'application/octet-stream');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
 
     const fileStream = fs.createReadStream(filePath);
     fileStream.pipe(res);

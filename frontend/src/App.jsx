@@ -2,15 +2,18 @@ import React, { Suspense, lazy } from 'react';
 import { CartProvider, useCart } from './context/CartContext';
 import { Header } from './components/layout/Header';
 import { MegaNav } from './components/layout/MegaNav';
+import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { HeroSlider } from './components/home/HeroSlider';
+import { UploadModelBanner } from './components/home/UploadModelBanner';
 import { FilamentSection } from './components/home/FilamentSection';
 import { CatalogSection } from './components/home/CatalogSection';
 import { ShowcaseSplitSections } from './components/home/ShowcaseSplitSections';
 import { ValueStrip } from './components/home/ValueStrip';
 import { Footer } from './components/layout/Footer';
 
-// Code-Splitting Lazy Components so regular home visitors download ONLY the storefront home code
-const NeuralBackground = lazy(() => import('./components/layout/NeuralBackground').then(m => ({ default: m.NeuralBackground })));
+import { NeuralBackground } from './components/layout/NeuralBackground';
+
+// Code-Splitting Routes & Modals so regular home visitors download ONLY the storefront home code
 const FilamentHubPage = lazy(() => import('./components/home/FilamentHubPage').then(m => ({ default: m.FilamentHubPage })));
 const Custom3DPrintPage = lazy(() => import('./components/home/Custom3DPrintPage').then(m => ({ default: m.Custom3DPrintPage })));
 const CartDrawer = lazy(() => import('./components/modals/CartDrawer').then(m => ({ default: m.CartDrawer })));
@@ -28,7 +31,7 @@ const AppContent = () => {
   if (currentView === 'admin') {
     const hasAuthToken = typeof window !== 'undefined' && Boolean(localStorage.getItem('creotex_auth_token'));
     return (
-      <Suspense fallback={<div style={{ minHeight: '100vh', background: '#09090B', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F97316' }}>Loading Creotex Suite...</div>}>
+      <Suspense fallback={<div style={{ minHeight: '100vh', background: '#0B0B0D', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--primary, #E6292E)' }}>Loading Creotex Suite...</div>}>
         {currentUser?.role === 'super_admin' && hasAuthToken ? (
           <AdminLayout />
         ) : (
@@ -91,36 +94,45 @@ const AppContent = () => {
 
   return (
     <>
-      {/* Optimized Canvas Particle Background (Lazy-loaded) */}
-      <Suspense fallback={null}>
-        <NeuralBackground />
-      </Suspense>
+      <NeuralBackground />
 
       <div className="creotex-app-root" style={{ position: 'relative', zIndex: 1 }}>
+        <a href="#main-content" className="skip-to-content">
+          Skip to main content
+        </a>
         {/* Layout Header */}
         <Header />
         <MegaNav />
 
-        {/* Main Content Sections: Strictly 2 Core Sections */}
+        {/* Main Storefront Sections */}
         <main id="main-content">
           <HeroSlider />
 
-          {/* Section 1: 3D Filament Spool */}
+          {/* Upload Your 3D Model Banner (Directly below Hero) */}
+          <UploadModelBanner />
+
+          {/* Section 1: 3D Printer Filament Spool Zone */}
           <FilamentSection />
 
-          {/* Section 2: 3D Print Product */}
+          {/* Section 2: Ready-to-Ship 3D Printed Products (Directly below Spool Zone) */}
           <CatalogSection />
 
-          {/* Section 3: 3D Filament & Custom 3D Model Split Showcases */}
+          {/* Section 3: Promotional Split Showcases & Custom 3D Services */}
           <ShowcaseSplitSections />
 
-          {/* 3D Print Quality & Trust Guarantee Strip */}
+          {/* Trust Features Strip */}
           <ValueStrip />
         </main>
 
 
         {/* Footer */}
         <Footer />
+
+        <MobileBottomNav
+          onOpenMore={(source) => {
+            window.dispatchEvent(new CustomEvent('creotex:open-mobile-drawer', { detail: { source } }));
+          }}
+        />
 
         {/* Interactive Drawers & Modals (Lazy Loaded on Demand) */}
         <Suspense fallback={null}>

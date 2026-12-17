@@ -4,8 +4,10 @@ import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import { DEFAULT_FILAMENT_COLORS, FILAMENT_SUBCATEGORIES } from '../../data/productsData';
 import { resolveImageUrl } from '../../data/productImages';
 import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
+import { ThumbnailCropEditor } from './ThumbnailCropEditor';
 import {
   CircleDot,
+  Crop,
   Layers,
   Plus,
   Edit3,
@@ -231,10 +233,14 @@ export const AdminFilamentHub = () => {
   const [selectedColorIndex, setSelectedColorIndex] = useState(0);
   // Active photo index within the selected color variant's gallery (0 = #1 primary cover)
   const [activeStudioImageIndex, setActiveStudioImageIndex] = useState(0);
+  const [isCoverCropOpen, setIsCoverCropOpen] = useState(false);
+  const [isStudioCropOpen, setIsStudioCropOpen] = useState(false);
+  const [isCreateCropOpen, setIsCreateCropOpen] = useState(false);
 
   // Reset active photo index when switching color variant
   React.useEffect(() => {
     setActiveStudioImageIndex(0);
+    setIsStudioCropOpen(false);
   }, [selectedColorIndex]);
 
   // Left column color search & filter state
@@ -269,7 +275,8 @@ export const AdminFilamentHub = () => {
         })
         .catch(() => {});
       setSubForm(prev => ({ ...prev, image: optimized.url }));
-      showToast(`Showcase cover photo uploaded to DB! Click "Save All Changes" to publish.`, 'success');
+      setIsCoverCropOpen(true);
+      showToast(`Showcase cover photo uploaded! Adjust/crop in preview, then click "Save All Changes".`, 'success');
     } catch {
       alert('Could not process the selected image file.');
     }
@@ -344,6 +351,8 @@ export const AdminFilamentHub = () => {
   const closeSubEditor = () => {
     setActiveSubKey(null);
     setSavedSubSnapshot('');
+    setIsCoverCropOpen(false);
+    setIsStudioCropOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -391,6 +400,7 @@ export const AdminFilamentHub = () => {
     });
 
     setIsCreateModalOpen(false);
+    setIsCreateCropOpen(false);
     // Reset create form to defaults
     setCreateForm({
       displayName: '',
@@ -1027,13 +1037,13 @@ export const AdminFilamentHub = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
-            {/* Visual Image Preview Box */}
+            {/* Visual Image Preview Box (4:3 Storefront Spool Zone Match) */}
             <div
               style={{
-                width: '76px',
-                height: '76px',
+                width: '108px',
+                aspectRatio: '4 / 3',
                 borderRadius: '10px',
-                background: '#0F172A',
+                background: '#FFFFFF',
                 border: '1.5px solid #EA580C',
                 overflow: 'hidden',
                 display: 'flex',
@@ -1041,7 +1051,7 @@ export const AdminFilamentHub = () => {
                 justifyContent: 'center',
                 padding: '4px',
                 flexShrink: 0,
-                boxShadow: '0 4px 14px rgba(0,0,0,0.18)'
+                boxShadow: '0 4px 14px rgba(0,0,0,0.14)'
               }}
             >
               <img
@@ -1074,6 +1084,26 @@ export const AdminFilamentHub = () => {
                   <UploadCloud size={14} /> Upload Custom Photo
                 </button>
 
+                {/* Adjust / Crop Thumbnail in Live Preview */}
+                <button
+                  type="button"
+                  onClick={() => setIsCoverCropOpen(prev => !prev)}
+                  className="admin-action-pill-btn secondary"
+                  style={{
+                    fontSize: '11px',
+                    padding: '6px 12px',
+                    height: '34px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    borderColor: isCoverCropOpen ? '#EA580C' : undefined,
+                    color: isCoverCropOpen ? '#EA580C' : undefined
+                  }}
+                  title="Adjust, zoom, rotate, or crop showcase thumbnail"
+                >
+                  <Crop size={13} /> {isCoverCropOpen ? 'Hide Crop Studio' : 'Adjust / Crop'}
+                </button>
+
                 {/* Quick Preset Spool Dropdown */}
                 <select
                   className="admin-select"
@@ -1087,6 +1117,11 @@ export const AdminFilamentHub = () => {
                   style={{ fontSize: '11px', height: '34px', padding: '4px 10px', minWidth: 0, flex: '1 1 200px', maxWidth: '100%' }}
                 >
                   <option value="">-- Choose from Database Spool Images ({databaseSpoolImages.length}) --</option>
+                  {subForm.image && !databaseSpoolImages.some(pr => pr.url === subForm.image) && (
+                    <option value={subForm.image}>
+                      {subForm.image.startsWith('data:') ? 'Custom / Cropped Photo' : subForm.image}
+                    </option>
+                  )}
                   {databaseSpoolImages.map(pr => (
                     <option key={pr.url} value={pr.url}>
                       {pr.label}
@@ -1128,6 +1163,21 @@ export const AdminFilamentHub = () => {
               </div>
             </div>
           </div>
+
+          {isCoverCropOpen && (
+            <ThumbnailCropEditor
+              imageSrc={subForm.image || '/filaments/spool_pla_blue.jpg'}
+              aspectRatio="4/3"
+              defaultBg="#FFFFFF"
+              sourceTag="Filament"
+              title={`Adjust & Crop "3D Filament Spool Zone" Thumbnail (${subForm.displayName})`}
+              onApply={(croppedUrl) => {
+                setSubForm(prev => ({ ...prev, image: croppedUrl }));
+                showToast('Category showcase thumbnail cropped! Click "Save All Changes" to publish.', 'success');
+              }}
+              onClose={() => setIsCoverCropOpen(false)}
+            />
+          )}
         </div>
 
         {/* 3. STREAMLINED SUBCATEGORY SETTINGS BAR (COMPACT MULTI-FIELD GRID) */}
@@ -1714,13 +1764,34 @@ export const AdminFilamentHub = () => {
               }}
             >
               {/* Studio Header */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', gap: '8px', flexWrap: 'wrap' }}>
                 <div style={{ fontSize: '13px', fontWeight: '900', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <Sparkles size={16} color="#0066CC" /> Live Spool Studio
                 </div>
-                <span style={{ fontSize: '11px', fontWeight: '800', color: '#0066CC', background: 'rgba(0, 102, 204, 0.1)', padding: '2px 8px', borderRadius: '4px' }}>
-                  Selected: #{selectedColorIndex + 1}
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {currentStudioImage && (
+                    <button
+                      type="button"
+                      onClick={() => setIsStudioCropOpen(prev => !prev)}
+                      className="admin-action-pill-btn secondary"
+                      style={{
+                        fontSize: '10.5px',
+                        padding: '3px 8px',
+                        height: '24px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        borderColor: isStudioCropOpen ? '#0066CC' : undefined,
+                        color: isStudioCropOpen ? '#0066CC' : undefined
+                      }}
+                    >
+                      <Crop size={11} /> {isStudioCropOpen ? 'Close Crop' : 'Adjust / Crop'}
+                    </button>
+                  )}
+                  <span style={{ fontSize: '11px', fontWeight: '800', color: '#0066CC', background: 'rgba(0, 102, 204, 0.1)', padding: '2px 8px', borderRadius: '4px' }}>
+                    Selected: #{selectedColorIndex + 1}
+                  </span>
+                </div>
               </div>
 
               {/* 1. Photorealistic 3D Spool Display Port */}
@@ -1769,6 +1840,26 @@ export const AdminFilamentHub = () => {
                   customImage={currentStudioImage}
                 />
               </div>
+
+              {isStudioCropOpen && currentStudioImage && (
+                <div style={{ marginBottom: '12px' }}>
+                  <ThumbnailCropEditor
+                    imageSrc={currentStudioImage}
+                    aspectRatio="4/3"
+                    defaultBg="#FFFFFF"
+                    sourceTag="Filament"
+                    title={`Adjust & Crop Photo #${activeStudioImageIndex + 1} (${activeColor.name})`}
+                    onApply={(croppedUrl) => {
+                      const nextImgs = activeColorImages.length > 0 ? [...activeColorImages] : [croppedUrl];
+                      const targetIdx = activeStudioImageIndex < nextImgs.length ? activeStudioImageIndex : 0;
+                      nextImgs[targetIdx] = croppedUrl;
+                      handleUpdateActiveColorImages(nextImgs);
+                      showToast(`Cropped Photo #${targetIdx + 1} for ${activeColor.name}!`, 'success');
+                    }}
+                    onClose={() => setIsStudioCropOpen(false)}
+                  />
+                </div>
+              )}
 
               {/* 1b. Mini Thumbnails Row for Active Color's Photos */}
               {activeColorImages.length > 0 && (
@@ -3009,7 +3100,8 @@ export const AdminFilamentHub = () => {
                       })
                       .catch(() => {});
                     setCreateForm(prev => ({ ...prev, image: optimized.url }));
-                    showToast('Custom showcase image attached!', 'success');
+                    setIsCreateCropOpen(true);
+                    showToast('Custom showcase image attached! You can adjust or crop it below.', 'success');
                   } catch {
                     alert('Could not process image file.');
                   }
@@ -3161,8 +3253,8 @@ export const AdminFilamentHub = () => {
                   <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
                     Home Page Showcase Spool Photo (Shown in "3D Printer Filament Spool Zone")
                   </label>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                    <div style={{ width: '42px', height: '42px', borderRadius: '6px', background: '#0F172A', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1px solid var(--border-color)' }}>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                    <div style={{ width: '56px', aspectRatio: '4 / 3', borderRadius: '6px', background: '#FFFFFF', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1px solid var(--border-color)' }}>
                       <img
                         src={createForm.image || '/filaments/spool_pla_blue.jpg'}
                         alt="Preview"
@@ -3174,9 +3266,14 @@ export const AdminFilamentHub = () => {
                       className="admin-select"
                       value={createForm.image}
                       onChange={e => setCreateForm({ ...createForm, image: e.target.value })}
-                      style={{ flex: 1, minWidth: 0, maxWidth: '100%', fontSize: '12px', height: '36px' }}
+                      style={{ flex: 1, minWidth: '160px', maxWidth: '100%', fontSize: '12px', height: '36px' }}
                     >
                       <option value="">-- Pick from Database Images ({databaseSpoolImages.length}) --</option>
+                      {createForm.image && !databaseSpoolImages.some(pr => pr.url === createForm.image) && (
+                        <option value={createForm.image}>
+                          {createForm.image.startsWith('data:') ? 'Custom / Cropped Photo' : createForm.image}
+                        </option>
+                      )}
                       {databaseSpoolImages.map(pr => (
                         <option key={pr.url} value={pr.url}>{pr.label}</option>
                       ))}
@@ -3189,7 +3286,40 @@ export const AdminFilamentHub = () => {
                     >
                       <UploadCloud size={13} /> Upload File
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsCreateCropOpen(prev => !prev)}
+                      className="admin-action-pill-btn secondary"
+                      style={{
+                        fontSize: '11px',
+                        padding: '6px 12px',
+                        height: '36px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        whiteSpace: 'nowrap',
+                        borderColor: isCreateCropOpen ? 'var(--primary)' : undefined,
+                        color: isCreateCropOpen ? 'var(--primary)' : undefined
+                      }}
+                    >
+                      <Crop size={13} /> {isCreateCropOpen ? 'Hide Crop' : 'Adjust / Crop'}
+                    </button>
                   </div>
+
+                  {isCreateCropOpen && (
+                    <ThumbnailCropEditor
+                      imageSrc={createForm.image || '/filaments/spool_pla_blue.jpg'}
+                      aspectRatio="4/3"
+                      defaultBg="#FFFFFF"
+                      sourceTag="Filament"
+                      title="Adjust & Crop New Category Showcase Thumbnail"
+                      onApply={(croppedUrl) => {
+                        setCreateForm(prev => ({ ...prev, image: croppedUrl }));
+                        showToast('New subcategory thumbnail cropped!', 'success');
+                      }}
+                      onClose={() => setIsCreateCropOpen(false)}
+                    />
+                  )}
                 </div>
 
                 {/* Subtitle / Description */}
