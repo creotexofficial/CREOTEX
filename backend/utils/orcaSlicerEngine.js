@@ -22,7 +22,7 @@ let cachedCliPath;
  * Resolve an installed headless OrcaSlicer binary if available on the host.
  * Returns null on standard 500MB Node hosts where only the hybrid engine runs.
  */
-export function resolveOrcaCliBinary() {
+function resolveOrcaCliBinary() {
   if (cachedCliPath !== undefined) return cachedCliPath;
 
   const envBin = process.env.ORCA_SLICER_BIN?.trim();
@@ -61,7 +61,7 @@ export function getSlicerCapabilities() {
 /**
  * Format duration in seconds to compact "Xh Ym" display string.
  */
-export function formatDuration(totalSeconds) {
+function formatDuration(totalSeconds) {
   const safeSecs = Math.max(60, Math.round(Number(totalSeconds) || 0));
   const hours = Math.floor(safeSecs / 3600);
   const mins = Math.max(1, Math.round((safeSecs % 3600) / 60));
@@ -152,7 +152,7 @@ function extractZipEntries(zipBuffer, predicate) {
 /**
  * Parse OrcaSlicer / Bambu Studio Metadata/slice_info.config & project_settings.config & G-code headers.
  */
-export function parseOrcaMetadataBuffers({ sliceInfoXml = '', projectSettingsJson = '', gcodeText = '' }) {
+function parseOrcaMetadataBuffers({ sliceInfoXml = '', projectSettingsJson = '', gcodeText = '' }) {
   let weightGrams = 0;
   let lengthMm = 0;
   let timeSeconds = 0;
@@ -262,7 +262,7 @@ function signedTetraVolume(x1, y1, z1, x2, y2, z2, x3, y3, z3) {
 /**
  * Parse binary or ASCII .STL file on disk for exact bounding box and mesh volume (cm3).
  */
-export function parseStlMetrics(filePath) {
+function parseStlMetrics(filePath) {
   const stat = fs.statSync(filePath);
   if (stat.size > 52 * 1024 * 1024) {
     throw new Error('CAD file exceeds 50MB inspection limit.');
@@ -426,7 +426,7 @@ function parse3mfModelGeometry(modelXml) {
 /**
  * Read a .3mf package and extract OrcaSlicer metadata and/or 3D mesh geometry.
  */
-export function parse3mfPackage(filePath) {
+function parse3mfPackage(filePath) {
   const stat = fs.statSync(filePath);
   if (stat.size > MAX_3MF_BUFFER_BYTES) {
     throw new Error('3MF file exceeds 35MB safe memory limit.');
@@ -472,7 +472,7 @@ export function parse3mfPackage(filePath) {
 /**
  * Calibrated OrcaSlicer process physics estimator using true mesh volume & profile speeds.
  */
-export function computeHybridOrcaEstimate(geometry, params = {}) {
+function computeHybridOrcaEstimate(geometry, params = {}) {
   const scaleFactor = Math.max(0.25, Math.min(4.0, (Number(params.scalePercent) || 100) / 100));
   const scaledDims = {
     x: Math.max(2, Math.round((geometry?.dimensions?.x || 60) * scaleFactor)),

@@ -96,7 +96,7 @@ const request = async (endpoint, options = {}) => {
       throw error;
     }
 
-    // Invalidate cached timestamps only when mutating API calls succeed
+    // Sync storefront cache version & invalidate stale timestamps when mutating API calls succeed
     const method = (options.method || 'GET').toUpperCase();
     if (method !== 'GET') {
       const clearCacheKey = (key) => {
@@ -108,6 +108,16 @@ const request = async (endpoint, options = {}) => {
         } catch {}
       };
       if (endpoint.startsWith('/products') || endpoint.startsWith('/settings') || endpoint.startsWith('/media')) {
+        const nextVersion = data?.storefrontVersion ?? data?.data?.storefrontVersion;
+        if (nextVersion != null) {
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('creotex_storefront_version', String(nextVersion));
+            }
+          } catch {}
+        } else if (endpoint.startsWith('/products') || endpoint.startsWith('/settings')) {
+          clearCacheKey('creotex_storefront_version');
+        }
         clearCacheKey('creotex_storefront_cache_ts');
       }
       if (endpoint.startsWith('/orders')) {
@@ -276,6 +286,7 @@ export const api = {
   // Store Settings
   settings: {
     get: () => request('/settings'),
+    getVersion: () => request('/settings/version'),
     update: (settingsData) =>
       request('/settings', {
         method: 'PUT',

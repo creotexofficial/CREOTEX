@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import asyncHandler from '../utils/asyncHandler.js';
 import Product from '../models/Product.js';
+import StoreSettings from '../models/StoreSettings.js';
 import { escapeRegex } from '../utils/escapeRegex.js';
 
 // @desc    Fetch all products with filtering, search & sorting
@@ -209,9 +210,12 @@ export const createProduct = asyncHandler(async (req, res) => {
   const productObj = product.toObject ? product.toObject() : product;
   productObj.id = product.customId || product._id.toString();
 
+  const storefrontVersion = await StoreSettings.bumpStorefrontVersion().catch(() => null);
+
   res.status(201).json({
     success: true,
     message: 'Product added successfully to catalog',
+    ...(storefrontVersion != null ? { storefrontVersion } : {}),
     data: productObj
   });
 });
@@ -246,10 +250,12 @@ export const updateProduct = asyncHandler(async (req, res) => {
   });
 
   const updatedProduct = await product.save();
+  const storefrontVersion = await StoreSettings.bumpStorefrontVersion().catch(() => null);
 
   res.json({
     success: true,
     message: 'Product updated successfully',
+    ...(storefrontVersion != null ? { storefrontVersion } : {}),
     data: updatedProduct
   });
 });
@@ -266,10 +272,12 @@ export const deleteProduct = asyncHandler(async (req, res) => {
   }
 
   await Product.deleteOne({ _id: product._id });
+  const storefrontVersion = await StoreSettings.bumpStorefrontVersion().catch(() => null);
 
   res.json({
     success: true,
-    message: 'Product removed from catalog'
+    message: 'Product removed from catalog',
+    ...(storefrontVersion != null ? { storefrontVersion } : {})
   });
 });
 
@@ -283,10 +291,12 @@ export const deleteProductsBySubcategory = asyncHandler(async (req, res) => {
       $options: 'i'
     }
   });
+  const storefrontVersion = await StoreSettings.bumpStorefrontVersion().catch(() => null);
 
   res.json({
     success: true,
-    message: `${result.deletedCount} product(s) removed from subcategory`
+    message: `${result.deletedCount} product(s) removed from subcategory`,
+    ...(storefrontVersion != null ? { storefrontVersion } : {})
   });
 });
 

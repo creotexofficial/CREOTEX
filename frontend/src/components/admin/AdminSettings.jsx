@@ -262,11 +262,11 @@ export const AdminSettings = () => {
     } catch {}
   };
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
     const ps = formData.paymentSettings || DEFAULT_PAYOUT_SETTINGS;
     const ka = formData.keepAliveSettings || DEFAULT_KEEP_ALIVE_SETTINGS;
-    updateStoreSettings({
+    const saved = await updateStoreSettings({
       ...formData,
       gstRate: parseFloat(formData.gstRate) || 18,
       freeShippingThreshold: parseFloat(formData.freeShippingThreshold) || 999,
@@ -291,9 +291,11 @@ export const AdminSettings = () => {
         externalMonitorNote: String(ka.externalMonitorNote || '').trim()
       }
     });
-    setSavedNotice('Global store, payout & keep-alive settings saved!');
-    setTimeout(() => setSavedNotice(''), 3000);
-    return true;
+    if (saved) {
+      setSavedNotice('Global store, payout & keep-alive settings saved!');
+      setTimeout(() => setSavedNotice(''), 3000);
+    }
+    return saved !== false;
   };
 
   useAdminUnsavedGuard('global-settings', {

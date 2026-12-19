@@ -52,7 +52,7 @@ export const protect = asyncHandler(async (req, res, next) => {
  * Grant access to specific roles
  * Example: authorize('super_admin', 'admin')
  */
-export const authorize = (...roles) => {
+const authorize = (...roles) => {
   return (req, res, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
       res.status(403);

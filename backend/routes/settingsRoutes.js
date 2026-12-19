@@ -1,8 +1,10 @@
 import express from 'express';
-import { getSettings, updateSettings } from '../controllers/settingsController.js';
+import { getSettings, getSettingsVersion, updateSettings } from '../controllers/settingsController.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
+
+router.get('/version', getSettingsVersion);
 
 router
   .route('/')

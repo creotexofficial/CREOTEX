@@ -43,19 +43,7 @@ const QUICK_DESTINATIONS = [
 const ALL_BANNER_IMAGES = [
   { src: '/hero/hero-desktop-spools.jpg', label: 'Hero Spools', type: 'filament' },
   { src: '/hero/hero-3d-products.jpg', label: 'Hero 3D Products', type: 'product' },
-  { src: '/hero/hero-products-desktop-1.jpg', label: 'Hero Custom Prints', type: 'custom' },
-  { src: '/filaments/spool_petg_orange.jpg', label: 'PETG Orange', type: 'filament' },
-  { src: '/filaments/spool_pla_blue.jpg', label: 'PLA Blue', type: 'filament' },
-  { src: '/filaments/spool_petg_cf.jpg', label: 'PETG Carbon', type: 'custom' },
-  { src: '/filaments/dragon_model_black.jpg', label: '3D Dragon', type: 'product' },
-  { src: '/filaments/spool_abs_red.jpg', label: 'ABS Red', type: 'filament' },
-  { src: '/filaments/spool_asa_teal.jpg', label: 'ASA Teal', type: 'filament' },
-  { src: '/filaments/spool_pla_matte.jpg', label: 'PLA Matte', type: 'filament' },
-  { src: '/filaments/spool_petg_trans.jpg', label: 'PETG Clear', type: 'filament' },
-  { src: '/filaments/spool_black_dragon.jpg', label: 'Black Spool', type: 'filament' },
-  { src: '/filaments/spool_white_dragon.jpg', label: 'White Spool', type: 'filament' },
-  { src: '/filaments/spool_yellow_dragon.jpg', label: 'Yellow Spool', type: 'filament' },
-  { src: '/filaments/refill_spool_pack.jpg', label: 'Refill Pack', type: 'filament' }
+  { src: '/hero/hero-products-desktop-1.jpg', label: 'Hero Custom Prints', type: 'custom' }
 ];
 
 const EMPTY_SLIDE = {
@@ -192,58 +180,30 @@ export const AdminHeroBanners = () => {
     mediaLibraryService.list().then(setLibraryAssets).catch(() => {});
   }, [isSlideModalOpen]);
 
-  // Collect every image from the database (library, slides, filament subcategories/colors, products, studio assets)
+  // Collect uploaded images strictly from the Database Image Library (MediaAsset)
   const databaseImages = useMemo(() => {
     const deletedSet = new Set(
       (deletedMediaUrls || []).flatMap((u) => [u, resolveImageUrl(u)].filter(Boolean))
     );
     const seen = new Set();
     const list = [];
-    const pushImg = (rawSrc, label, type = 'filament', source = 'Studio') => {
+    const pushImg = (rawSrc, label, type = 'filament', source = 'Library DB') => {
+      if (!rawSrc || (typeof rawSrc === 'string' && rawSrc.trim().startsWith('/filaments/'))) return;
       const resolved = resolveImageUrl(rawSrc) || (typeof rawSrc === 'string' && rawSrc.startsWith('data:') ? rawSrc : null);
       if (!resolved || seen.has(resolved)) return;
       if (deletedSet.has(rawSrc) || deletedSet.has(resolved)) return;
       seen.add(resolved);
-      list.push({ src: resolved, label: label || 'Banner Photo', type, source });
+      list.push({ src: resolved, label: label || 'Library Photo', type, source });
     };
 
     (libraryAssets || []).forEach((item) => {
-      pushImg(item.url, item.name || 'Library Photo', 'filament', 'Library DB');
-    });
-
-    (heroSlides || []).forEach((s, idx) => {
-      if (s?.imageUrl) {
-        pushImg(s.imageUrl, `Slide #${idx + 1}: ${s.titleHighlight || s.title || 'Banner'}`, s.imageType || 'filament', 'Slide DB');
-      }
-    });
-
-    (filamentSubcategories || []).forEach((sub) => {
-      if (sub?.image) {
-        pushImg(sub.image, `${sub.displayName || sub.subCategoryKey}`, 'filament', 'Filament DB');
-      }
-      (sub?.colors || []).forEach((col) => {
-        if (col?.image) {
-          pushImg(col.image, `${sub.displayName || 'Filament'} - ${col.name || 'Color'}`, 'filament', 'Filament DB');
-        }
-        (col?.images || []).forEach((extraImg, i) => {
-          pushImg(extraImg, `${sub.displayName || 'Filament'} ${col.name || ''} #${i + 1}`, 'filament', 'Filament DB');
-        });
-      });
-    });
-
-    (products || []).forEach((p) => {
-      if (p?.image) {
-        const typeGuess = p.category === 'filaments' ? 'filament' : 'product';
-        pushImg(p.image, p.name || p.sku || 'Product', typeGuess, 'Product DB');
-      }
-    });
-
-    ALL_BANNER_IMAGES.forEach((img) => {
-      pushImg(img.src, img.label, img.type, 'Studio');
+      const srcLower = String(item?.source || '').toLowerCase();
+      const guessedType = srcLower.includes('product') ? 'product' : srcLower.includes('custom') ? 'custom' : 'filament';
+      pushImg(item.url, item.name || 'Library Photo', guessedType, item.source || 'Library DB');
     });
 
     return list;
-  }, [libraryAssets, heroSlides, filamentSubcategories, products, deletedMediaUrls]);
+  }, [libraryAssets, deletedMediaUrls]);
 
   // Side Banner Modal State
   const [isSideModalOpen, setIsSideModalOpen] = useState(false);
@@ -1171,7 +1131,7 @@ export const AdminHeroBanners = () => {
                         src={getSlideThumb(slideForm)}
                         alt="Selected banner"
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        onError={(e) => { e.currentTarget.src = '/filaments/spool_petg_orange.jpg'; }}
+                        onError={(e) => { e.currentTarget.src = '/hero/hero-desktop-spools.jpg'; }}
                       />
                     </div>
                     <div style={{ flex: 1, minWidth: 0, maxWidth: '100%' }}>

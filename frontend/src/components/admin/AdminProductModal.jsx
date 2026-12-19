@@ -19,39 +19,11 @@ import {
 } from 'lucide-react';
 import { CATEGORIES_METADATA, DEFAULT_FILAMENT_COLORS } from '../../data/productsData';
 import { ProductImage, resolveImageUrl } from '../../data/productImages';
-import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
+import { compressImageFile, mediaLibraryService, findMatchingMediaAsset, resolveAssetColorMeta } from '../../services/mediaLibraryService';
 import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import { ThumbnailCropEditor } from './ThumbnailCropEditor';
 
-const READY_PRINT_IMAGE_PRESETS = [
-  { value: 'print-dragon-crystal', label: 'Articulated Crystal Dragon' },
-  { value: 'print-headphone-stand', label: 'Headphone & Controller Dock' },
-  { value: 'print-voronoi-vase', label: 'Voronoi Geometric Planter & Vase' },
-  { value: 'print-cable-spine', label: 'Modular Cable Management Spine' },
-  { value: 'print-planetary-gearbox', label: 'Working Planetary Gearbox' },
-  { value: 'print-lithophane-lamp', label: 'Lithophane LED Moon Lamp' },
-  { value: 'print-drone-canopy', label: 'FPV Drone TPU Canopy & Bumpers' },
-  { value: 'print-cyber-gecko', label: 'Articulated Cyber Gecko' },
-  { value: 'print-fan-duct', label: 'Dual 5015 Blower Fan Duct' },
-  { value: 'print-bit-tower', label: '36-Hex Bit Rotating Dock' },
-  { value: 'print-ams-pods', label: 'Bambu AMS Spool Pods Kit' },
-  { value: 'print-hc-wall', label: 'Modular Honeycomb Storage Wall' },
-  { value: 'nozzle-set', label: 'Hardened Steel Nozzles Set' }
-];
-
-const PRESET_SPOOL_IMAGES = [
-  { label: 'Hyper PLA (Royal Blue)', url: '/filaments/spool_pla_blue.jpg' },
-  { label: 'PLA+ / Pitch Black Spool', url: '/filaments/spool_black_dragon.jpg' },
-  { label: 'PLA Matte (Army Olive)', url: '/filaments/spool_pla_matte.jpg' },
-  { label: 'PETG (Signal Orange)', url: '/filaments/spool_petg_orange.jpg' },
-  { label: 'PETG-CF (Carbon Fiber Gray)', url: '/filaments/spool_petg_cf.jpg' },
-  { label: 'PETG Transparent Spool', url: '/filaments/spool_petg_trans.jpg' },
-  { label: 'ABS (Crimson Red)', url: '/filaments/spool_abs_red.jpg' },
-  { label: 'ASA (Pacific Teal)', url: '/filaments/spool_asa_teal.jpg' },
-  { label: 'TPU / Sunflower Yellow', url: '/filaments/spool_yellow_dragon.jpg' },
-  { label: 'Bone White Dragon Spool', url: '/filaments/spool_white_dragon.jpg' },
-  { label: 'Refill Spool Pack', url: '/filaments/refill_spool_pack.jpg' }
-];
+const isDeletedStaticAsset = (url) => typeof url === 'string' && url.trim().startsWith('/filaments/');
 
 const PRODUCT_DRAFT_KEY = 'creotex_admin_last_product_form';
 
@@ -67,7 +39,7 @@ const INITIAL_DEFAULT_PRODUCT = {
   stock: 50,
   rating: 4.9,
   badge: 'Ready to Ship',
-  image: 'print-dragon-crystal',
+  image: '',
   shortDesc: 'Precision 3D printed product manufactured on calibrated Bambu Lab print farms.',
   tags: '3D Print, Ready-to-Ship, PLA+',
   isDeal: false,
@@ -90,7 +62,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
     stock: 50,
     rating: 4.9,
     badge: 'Ready to Ship',
-    image: 'print-dragon-crystal',
+    image: '',
     shortDesc: '',
     tags: '3D Print, Ready-to-Ship',
     isDeal: false,
@@ -121,6 +93,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
   const [colorFileName, setColorFileName] = useState('');
   const [colorEditingIndex, setColorEditingIndex] = useState(null);
   const [isColorCropOpen, setIsColorCropOpen] = useState(false);
+  const [isColorManualImg, setIsColorManualImg] = useState(false);
   const colorFileInputRef = useRef(null);
 
   // Initialize or restore last saved changes as defaults
@@ -133,28 +106,30 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
     }
 
     mediaLibraryService
-      .list()
+      .list({ forceRefresh: true })
       .then((items) => {
         if (Array.isArray(items)) setLibraryAssets(items);
       })
       .catch(() => {});
 
-    const presetValuesSet = new Set([
-      ...READY_PRINT_IMAGE_PRESETS.map(p => p.value),
-      ...PRESET_SPOOL_IMAGES.map(p => p.url)
-    ]);
-
     if (product) {
-      const img = product.image || 'print-dragon-crystal';
+      const rawImg = product.image || '';
+      const img = isDeletedStaticAsset(rawImg) ? '' : rawImg;
       const normalizedCat = VALID_PRODUCT_CATEGORIES.includes(product.category) ? product.category : '3d-products';
+      const cleanedColors = (product.colors || (normalizedCat === 'filaments' ? DEFAULT_FILAMENT_COLORS : [])).map(c => ({
+        ...c,
+        image: isDeletedStaticAsset(c?.image) ? '' : (c?.image || ''),
+        images: Array.isArray(c?.images) ? c.images.filter(u => u && !isDeletedStaticAsset(u)) : []
+      }));
       const nextProductForm = {
         ...product,
+        image: img,
         category: normalizedCat,
         categoryLabel: product.categoryLabel || (normalizedCat === 'filaments' ? '3D Filament Spool' : '3D Print Product'),
         subCategory: product.subCategory || '',
         tags: Array.isArray(product.tags) ? product.tags.join(', ') : (product.tags || ''),
         specs: product.specs || {},
-        colors: product.colors || (normalizedCat === 'filaments' ? DEFAULT_FILAMENT_COLORS : []),
+        colors: cleanedColors,
         spoolTypes: product.spoolTypes || ['Filament with Spool', 'Refill'],
         weights: product.weights || ['1 kg', '3 kg']
       };
@@ -165,8 +140,6 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
       if (img.startsWith('data:')) {
         setImageSourceTab('file');
         setUploadedFileName('Custom Uploaded File');
-      } else if (presetValuesSet.has(img)) {
-        setImageSourceTab('preset');
       } else if (img.startsWith('http://') || img.startsWith('https://') || img.startsWith('//') || img.startsWith('/')) {
         setImageSourceTab('url');
         setLiveUrlInput(img);
@@ -185,7 +158,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
 
       if (lastSaved) {
         const safeCat = VALID_PRODUCT_CATEGORIES.includes(lastSaved.category) ? lastSaved.category : '3d-products';
-        const safeImg = (lastSaved.image && !String(lastSaved.image).startsWith('motor-'))
+        const safeImg = (lastSaved.image && !String(lastSaved.image).startsWith('motor-') && !isDeletedStaticAsset(lastSaved.image))
           ? lastSaved.image
           : INITIAL_DEFAULT_PRODUCT.image;
         const nextAddForm = {
@@ -203,8 +176,6 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
           setImageSourceTab('file');
           setUploadedFileName(lastSaved.uploadedFileName || 'Custom Uploaded File');
           setUploadedFileSize(lastSaved.uploadedFileSize || '');
-        } else if (presetValuesSet.has(safeImg)) {
-          setImageSourceTab('preset');
         } else if (safeImg.startsWith('http://') || safeImg.startsWith('https://') || safeImg.startsWith('/')) {
           setImageSourceTab('url');
           setLiveUrlInput(safeImg);
@@ -308,26 +279,28 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
   };
 
   const mediaPresetOptions = useMemo(() => {
-    const seen = new Set([
-      ...READY_PRINT_IMAGE_PRESETS.map(p => p.value),
-      ...PRESET_SPOOL_IMAGES.map(p => p.url)
-    ]);
+    const seen = new Set();
     const list = [];
     (libraryAssets || []).forEach((item) => {
-      if (!item?.url || seen.has(item.url)) return;
+      if (!item?.url || isDeletedStaticAsset(item.url) || seen.has(item.url)) return;
       seen.add(item.url);
-      list.push({ value: item.url, label: item.name || 'Uploaded Image' });
+      const meta = resolveAssetColorMeta(
+        { colorName: item.colorName || '', hexCode: item.hexCode || '', label: item.name || '' },
+        DEFAULT_FILAMENT_COLORS
+      );
+      list.push({
+        value: item.url,
+        label: item.name || 'Uploaded Image',
+        colorName: meta.colorName,
+        hexCode: meta.hexCode
+      });
     });
     return list;
   }, [libraryAssets]);
 
   const isPresetKnown = useMemo(() => {
     const val = formData.image || '';
-    return (
-      READY_PRINT_IMAGE_PRESETS.some(p => p.value === val) ||
-      PRESET_SPOOL_IMAGES.some(p => p.url === val) ||
-      mediaPresetOptions.some(p => p.value === val)
-    );
+    return mediaPresetOptions.some(p => p.value === val);
   }, [formData.image, mediaPresetOptions]);
 
   useAdminUnsavedGuard('product-modal', {
@@ -455,8 +428,37 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
       const optimized = await compressImageFile(file);
       mediaLibraryService.saveSingleToDatabase({ ...optimized, source: 'Product' }).catch(() => {});
       setNewColorImage(optimized.url);
+      setIsColorManualImg(true);
     } catch {
       alert('Could not process the selected image file.');
+    }
+  };
+
+  const handleProductColorNameChange = (val) => {
+    setNewColorName(val);
+    if (isColorManualImg) return;
+    const matched = findMatchingMediaAsset(val, '', mediaPresetOptions);
+    if (matched?.value) {
+      setNewColorImage(matched.value);
+      const meta = resolveAssetColorMeta(matched, DEFAULT_FILAMENT_COLORS);
+      if (meta.hexCode) setNewColorHex(meta.hexCode);
+    } else {
+      setNewColorImage('');
+      if (val.trim()) {
+        const palMatch = resolveAssetColorMeta({ colorName: val }, DEFAULT_FILAMENT_COLORS);
+        if (palMatch.hexCode) setNewColorHex(palMatch.hexCode);
+      }
+    }
+  };
+
+  const handleProductColorHexChange = (val) => {
+    setNewColorHex(val);
+    if (isColorManualImg) return;
+    const matched = findMatchingMediaAsset('', val, mediaPresetOptions);
+    if (matched?.value) {
+      setNewColorImage(matched.value);
+      const meta = resolveAssetColorMeta(matched, DEFAULT_FILAMENT_COLORS);
+      if (!newColorName.trim() && meta.colorName) setNewColorName(meta.colorName);
     }
   };
 
@@ -484,6 +486,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
     setNewColorHex('#DC2626');
     setNewColorImage('');
     setColorFileName('');
+    setIsColorManualImg(false);
     setColorEditingIndex(null);
   };
 
@@ -494,6 +497,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
     setNewColorHex(target.hex || '#000000');
     setNewColorImage(target.image || '');
     setColorFileName(target.image?.startsWith('data:') ? 'Uploaded File' : '');
+    setIsColorManualImg(Boolean(target.image));
     setColorImageTab(target.image?.startsWith('data:') ? 'file' : 'url');
     setColorEditingIndex(index);
   };
@@ -809,15 +813,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
 
                   <button
                     type="button"
-                    onClick={() => {
-                      setImageSourceTab('preset');
-                      if (!formData.image || String(formData.image).startsWith('motor-')) {
-                        const fallbackImg = formData.category === 'filaments'
-                          ? '/filaments/spool_pla_blue.jpg'
-                          : 'print-dragon-crystal';
-                        setFormData(prev => ({ ...prev, image: fallbackImg }));
-                      }
-                    }}
+                    onClick={() => setImageSourceTab('preset')}
                     style={{
                       padding: '6px 12px',
                       borderRadius: '8px',
@@ -834,7 +830,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                     }}
                   >
                     <Boxes size={14} />
-                    <span>Catalog Presets</span>
+                    <span>Database Library ({mediaPresetOptions.length})</span>
                   </button>
                 </div>
               </div>
@@ -965,86 +961,10 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                         </button>
                       </div>
 
-                      {/* Quick Sample Image Test Buttons */}
-                      <div style={{ marginTop: '10px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
-                        <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>Quick Samples:</span>
-                        <button
-                          type="button"
-                          onClick={() => handleLiveUrlChange('/filaments/dragon_model_black.jpg')}
-                          style={{
-                            background: 'var(--bg-card)',
-                            border: '1px solid var(--border-color)',
-                            color: 'var(--primary)',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '0.72rem',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}
-                        >
-                          <Zap size={11} /> 3D Dragon
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleLiveUrlChange('/filaments/spool_abs_red.jpg')}
-                          style={{
-                            background: 'var(--bg-card)',
-                            border: '1px solid var(--border-color)',
-                            color: 'var(--primary)',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '0.72rem',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}
-                        >
-                          <Zap size={11} /> Crimson Spool
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleLiveUrlChange('https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=600&auto=format&fit=crop&q=80')}
-                          style={{
-                            background: 'var(--bg-card)',
-                            border: '1px solid var(--border-color)',
-                            color: 'var(--primary)',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '0.72rem',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}
-                        >
-                          <Zap size={11} /> Desk Dock
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleLiveUrlChange('https://images.unsplash.com/photo-1578749556568-bc2c40e68b61?w=600&auto=format&fit=crop&q=80')}
-                          style={{
-                            background: 'var(--bg-card)',
-                            border: '1px solid var(--border-color)',
-                            color: 'var(--primary)',
-                            padding: '3px 8px',
-                            borderRadius: '6px',
-                            fontSize: '0.72rem',
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}
-                        >
-                          <Zap size={11} /> Voronoi Vase
-                        </button>
-                      </div>
                     </div>
                   )}
 
-                  {/* TAB 3: CATALOG PRESETS & DATABASE MEDIA */}
+                  {/* TAB 3: DATABASE MEDIA LIBRARY */}
                   {imageSourceTab === 'preset' && (
                     <div>
                       <select
@@ -1055,92 +975,78 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                           setFormData({ ...formData, image: e.target.value });
                         }}
                       >
+                        <option value="">-- Select from Database Image Library ({mediaPresetOptions.length}) --</option>
                         {!isPresetKnown && formData.image && (
                           <option value={formData.image}>
                             Custom / Uploaded Image ({formData.image.startsWith('data:') ? 'Cropped / Local File' : formData.image})
                           </option>
                         )}
-                        <optgroup label="Ready-to-Ship 3D Printed Products">
-                          {READY_PRINT_IMAGE_PRESETS.map((item) => (
-                            <option key={item.value} value={item.value}>
-                              {item.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="3D Filament Spools">
-                          {PRESET_SPOOL_IMAGES.map((item) => (
-                            <option key={item.url} value={item.url}>
-                              {item.label}
-                            </option>
-                          ))}
-                        </optgroup>
-                        {mediaPresetOptions.length > 0 && (
-                          <optgroup label="Uploaded Media Library (Database)">
-                            {mediaPresetOptions.map((item) => (
-                              <option key={item.value} value={item.value}>
-                                {item.label}
-                              </option>
-                            ))}
-                          </optgroup>
-                        )}
+                        {mediaPresetOptions.map((item) => (
+                          <option key={item.value} value={item.value}>
+                            {item.label}
+                          </option>
+                        ))}
                       </select>
 
-                      {/* Clickable Visual Thumbnail Quick-Picker */}
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fill, minmax(54px, 1fr))',
-                          gap: '6px',
-                          marginTop: '10px',
-                          maxHeight: '132px',
-                          overflowY: 'auto',
-                          padding: '4px',
-                          borderRadius: '10px',
-                          background: 'var(--bg-card)',
-                          border: '1px solid var(--border-color)'
-                        }}
-                      >
-                        {(formData.category === 'filaments'
-                          ? [...PRESET_SPOOL_IMAGES.map(s => ({ value: s.url, label: s.label })), ...READY_PRINT_IMAGE_PRESETS]
-                          : [...READY_PRINT_IMAGE_PRESETS, ...PRESET_SPOOL_IMAGES.map(s => ({ value: s.url, label: s.label }))]
-                        ).map((preset) => {
-                          const thumbUrl = resolveImageUrl(preset.value) || preset.value;
-                          const isSelected = formData.image === preset.value;
-                          return (
-                            <button
-                              key={preset.value}
-                              type="button"
-                              title={preset.label}
-                              onClick={() => {
-                                setImageError('');
-                                setFormData(prev => ({ ...prev, image: preset.value }));
-                              }}
-                              style={{
-                                width: '100%',
-                                aspectRatio: '4 / 3',
-                                borderRadius: '7px',
-                                padding: '2px',
-                                background: '#FFFFFF',
-                                border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border-color)',
-                                boxShadow: isSelected ? '0 0 0 2px rgba(230, 41, 46, 0.2)' : 'none',
-                                cursor: 'pointer',
-                                overflow: 'hidden',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center'
-                              }}
-                            >
-                              <img
-                                src={thumbUrl}
-                                alt={preset.label}
-                                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-                              />
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {/* Clickable Visual Thumbnail Quick-Picker (Strictly Database Library) */}
+                      {mediaPresetOptions.length > 0 ? (
+                        <div
+                          style={{
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(54px, 1fr))',
+                            gap: '6px',
+                            marginTop: '10px',
+                            maxHeight: '148px',
+                            overflowY: 'auto',
+                            padding: '6px',
+                            borderRadius: '10px',
+                            background: 'var(--bg-card)',
+                            border: '1px solid var(--border-color)'
+                          }}
+                        >
+                          {mediaPresetOptions.map((preset) => {
+                            const thumbUrl = resolveImageUrl(preset.value) || preset.value;
+                            const isSelected = formData.image === preset.value;
+                            return (
+                              <button
+                                key={preset.value}
+                                type="button"
+                                title={preset.label}
+                                onClick={() => {
+                                  setImageError('');
+                                  setFormData(prev => ({ ...prev, image: preset.value }));
+                                }}
+                                style={{
+                                  width: '100%',
+                                  aspectRatio: '4 / 3',
+                                  borderRadius: '7px',
+                                  padding: '2px',
+                                  background: '#FFFFFF',
+                                  border: isSelected ? '2px solid var(--primary)' : '1px solid var(--border-color)',
+                                  boxShadow: isSelected ? '0 0 0 2px rgba(230, 41, 46, 0.2)' : 'none',
+                                  cursor: 'pointer',
+                                  overflow: 'hidden',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center'
+                                }}
+                              >
+                                <img
+                                  src={thumbUrl}
+                                  alt={preset.label}
+                                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div style={{ marginTop: '10px', padding: '12px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px dashed var(--border-color)', fontSize: '0.78rem', color: 'var(--text-muted)', textAlign: 'center' }}>
+                          No images uploaded in the Database Image Library yet. Upload a file to save it to the library.
+                        </div>
+                      )}
                       <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '6px' }}>
-                        Select from the dropdown or click any thumbnail, then adjust/crop in Live Preview.
+                        Showing {mediaPresetOptions.length} image(s) from Database Image Library.
                       </div>
                     </div>
                   )}
@@ -1323,11 +1229,17 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                     </label>
                     <input
                       type="text"
+                      list="product-library-color-names"
                       className="admin-form-input"
-                      placeholder="e.g. Fire Red, Army Green"
+                      placeholder="e.g. Silver, Fire Red, Army Green"
                       value={newColorName}
-                      onChange={e => setNewColorName(e.target.value)}
+                      onChange={e => handleProductColorNameChange(e.target.value)}
                     />
+                    <datalist id="product-library-color-names">
+                      {Array.from(new Set(mediaPresetOptions.map(pr => pr.colorName).filter(Boolean))).map((cName) => (
+                        <option key={cName} value={cName} />
+                      ))}
+                    </datalist>
                   </div>
 
                   {/* Color Hex Picker */}
@@ -1339,7 +1251,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                       <input
                         type="color"
                         value={newColorHex}
-                        onChange={e => setNewColorHex(e.target.value)}
+                        onChange={e => handleProductColorHexChange(e.target.value)}
                         style={{
                           width: '40px',
                           height: '38px',
@@ -1355,7 +1267,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                         className="admin-form-input"
                         placeholder="#DC2626"
                         value={newColorHex}
-                        onChange={e => setNewColorHex(e.target.value)}
+                        onChange={e => handleProductColorHexChange(e.target.value)}
                         style={{ flex: 1 }}
                       />
                     </div>
@@ -1407,7 +1319,7 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                         }}
                       >
                         <Zap size={11} />
-                        <span>Presets</span>
+                        <span>Library ({mediaPresetOptions.length})</span>
                       </button>
                       <button
                         type="button"
@@ -1436,35 +1348,50 @@ export const AdminProductModal = ({ product, isOpen, onClose, onSave }) => {
                     <input
                       type="text"
                       className="admin-form-input"
-                      placeholder="e.g. /filaments/spool_abs_red.jpg or https://..."
+                      placeholder="https://..."
                       value={newColorImage}
                       onChange={e => setNewColorImage(e.target.value)}
                     />
                   )}
 
                   {colorImageTab === 'preset' && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '6px', maxHeight: '120px', overflowY: 'auto' }}>
-                      {PRESET_SPOOL_IMAGES.map(pr => (
-                        <div
-                          key={pr.url}
-                          onClick={() => setNewColorImage(pr.url)}
-                          style={{
-                            border: `1.5px solid ${newColorImage === pr.url ? '#0066CC' : 'var(--border-color)'}`,
-                            padding: '4px 6px',
-                            borderRadius: '6px',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px',
-                            fontSize: '11px',
-                            background: newColorImage === pr.url ? 'rgba(0,102,204,0.1)' : 'var(--bg-card)'
-                          }}
-                        >
-                          <img src={pr.url} alt={pr.label} style={{ width: '22px', height: '22px', objectFit: 'contain' }} />
-                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{pr.label}</span>
-                        </div>
-                      ))}
-                    </div>
+                    mediaPresetOptions.length > 0 ? (
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: '6px', maxHeight: '140px', overflowY: 'auto' }}>
+                        {mediaPresetOptions.map(pr => (
+                          <div
+                            key={pr.value}
+                            onClick={() => {
+                              setNewColorImage(pr.value);
+                              setIsColorManualImg(false);
+                              const meta = resolveAssetColorMeta(pr, DEFAULT_FILAMENT_COLORS);
+                              if (meta.colorName) setNewColorName(meta.colorName);
+                              if (meta.hexCode) setNewColorHex(meta.hexCode);
+                            }}
+                            title={pr.colorName ? `${pr.colorName}${pr.hexCode ? ` (${pr.hexCode})` : ''}` : pr.label}
+                            style={{
+                              border: `1.5px solid ${newColorImage === pr.value ? '#0066CC' : 'var(--border-color)'}`,
+                              padding: '4px 6px',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              fontSize: '11px',
+                              background: newColorImage === pr.value ? 'rgba(0,102,204,0.1)' : 'var(--bg-card)'
+                            }}
+                          >
+                            <img src={resolveImageUrl(pr.value) || pr.value} alt={pr.label} style={{ width: '24px', height: '24px', objectFit: 'contain', borderRadius: '4px', background: '#FFFFFF' }} />
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {pr.colorName || pr.label}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={{ padding: '10px', borderRadius: '8px', background: 'var(--bg-surface)', border: '1px dashed var(--border-color)', fontSize: '11.5px', color: 'var(--text-muted)', textAlign: 'center' }}>
+                        No images uploaded in the Database Image Library yet.
+                      </div>
+                    )
                   )}
 
                   {colorImageTab === 'file' && (

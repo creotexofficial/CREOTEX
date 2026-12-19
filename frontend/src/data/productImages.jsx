@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
  * CreotexShop - Real Product Image URLs Mapping
  * High-definition, authentic photographs for each robotics & maker component.
  */
-export const REAL_PRODUCT_IMAGE_URLS = {
+const REAL_PRODUCT_IMAGE_URLS = {
   // 1. FASTENERS & HARDWARE
   "fasteners-m3-kit": "https://images.unsplash.com/photo-1589939705384-5185137a7f0f?w=600&auto=format&fit=crop&q=80",
   "fasteners-m4-black": "https://images.unsplash.com/photo-1586864387967-d02ef85d93e8?w=600&auto=format&fit=crop&q=80",

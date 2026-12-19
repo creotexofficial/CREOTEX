@@ -45,6 +45,7 @@ const DEFAULT_STORE_SETTINGS = {
 };
 
 const STOREFRONT_CACHE_KEY = 'creotex_storefront_cache_ts';
+const STOREFRONT_VERSION_KEY = 'creotex_storefront_version';
 const ADMIN_CACHE_KEY = 'creotex_admin_cache_ts';
 const ADMIN_ORDERS_CACHE_KEY = 'creotex_admin_orders_cache_ts';
 const ADMIN_CUSTOMERS_CACHE_KEY = 'creotex_admin_customers_cache_ts';
@@ -227,12 +228,17 @@ const DEFAULT_FILAMENT_SECTION_SETTINGS = {
   customShelfProductIds: [],
   hiddenSubcategoryKeys: [],
   spoolTypeEnabled: true,
+  spoolTypeAvailable: true,
+  spoolTagEnabled: false,
+  spoolTagText: 'BEST',
   refillEnabled: true,
+  refillAvailable: true,
   refillNewBadge: true,
+  refillTagText: 'NEW',
   customTypeOptions: [],
   netWeightOptions: [
-    { id: '1kg', label: '1 kg', multiplier: 1, enabled: true, isDefault: true },
-    { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true, isDefault: true }
+    { id: '1kg', label: '1 kg', multiplier: 1, enabled: true, available: true, isDefault: true },
+    { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true, available: true, isDefault: true }
   ]
 };
 
@@ -455,8 +461,10 @@ export const CartProvider = ({ children }) => {
   const safeSave = (key, value) => {
     try {
       localStorage.setItem(key, typeof value === 'string' ? value : JSON.stringify(value));
+      return true;
     } catch (e) {
       console.warn(`[LocalStorage] Quota exceeded or error saving "${key}":`, e.message);
+      return false;
     }
   };
 
@@ -573,6 +581,10 @@ export const CartProvider = ({ children }) => {
   const [filamentSubcategories, setFilamentSubcategories] = useState(
     () => load(filamentSubcategoriesKey, FILAMENT_SUBCATEGORIES)
   );
+  const productsRef = useRef(products);
+  productsRef.current = products;
+  const filamentSubcategoriesRef = useRef(filamentSubcategories);
+  filamentSubcategoriesRef.current = filamentSubcategories;
   const [activeFilamentSubcategory, setActiveFilamentSubcategory] = useState(() =>
     getFilamentKeyFromPath(load(filamentSubcategoriesKey, FILAMENT_SUBCATEGORIES))
   );
@@ -667,7 +679,11 @@ export const CartProvider = ({ children }) => {
       hasMountedPersistRef.current = true;
       return;
     }
-    safeSave(filamentSubcategoriesKey, filamentSubcategories);
+    const ok = safeSave(filamentSubcategoriesKey, filamentSubcategories);
+    if (!ok) {
+      clearSessionCache(STOREFRONT_CACHE_KEY);
+      clearSessionCache(STOREFRONT_VERSION_KEY);
+    }
   }, [filamentSubcategories]);
 
   useEffect(() => { if (hasMountedPersistRef.current) safeSave(cartKey, items); }, [items]);
@@ -682,7 +698,14 @@ export const CartProvider = ({ children }) => {
     }
   }, [appliedCoupon]);
 
-  useEffect(() => { if (hasMountedPersistRef.current) safeSave(productsKey, products); }, [products]);
+  useEffect(() => {
+    if (!hasMountedPersistRef.current) return;
+    const ok = safeSave(productsKey, products);
+    if (!ok) {
+      clearSessionCache(STOREFRONT_CACHE_KEY);
+      clearSessionCache(STOREFRONT_VERSION_KEY);
+    }
+  }, [products]);
   useEffect(() => { if (hasMountedPersistRef.current) safeSave(ordersKey, orders); }, [orders]);
   useEffect(() => { if (hasMountedPersistRef.current) safeSave(couponsKey, coupons); }, [coupons]);
   useEffect(() => { if (hasMountedPersistRef.current) safeSave(customersKey, customers); }, [customers]);
@@ -726,31 +749,45 @@ export const CartProvider = ({ children }) => {
     }
   }, [currentUser]);
 
-  // Super Admin 1-Hour Session Auto-Expiration Watcher
+  // Super Admin 1-Hour Session Auto-Expiration Watcher (auto-saves active edits before logout)
   useEffect(() => {
     if (!currentUser || currentUser.role !== 'super_admin') return;
 
-    const checkAdminSession = () => {
-      const sessionStart = parseInt(localStorage.getItem('creotex_admin_session_start') || '0', 10);
-      const ONE_HOUR_MS = 60 * 60 * 1000;
+    let isAutoLoggingOut = false;
 
-      if (sessionStart && (Date.now() - sessionStart >= ONE_HOUR_MS)) {
-        console.warn('Super Admin session expired after 1 hour.');
-        setCurrentUser(null);
-        localStorage.removeItem(authKey);
-        localStorage.removeItem('creotex_auth_token');
-        localStorage.removeItem('creotex_admin_session_start');
-        clearAllAdminCaches();
-        clearSessionCache(PROFILE_CACHE_KEY);
-        setCurrentView('admin');
-        showToast('Super Admin session expired (1 hour limit reached). Please sign in again.', 'warning');
+    const completeSessionLogout = async ({ saveToServer, toastMsg }) => {
+      if (isAutoLoggingOut) return;
+      isAutoLoggingOut = true;
+
+      let savedTitles = [];
+      let failedTitles = [];
+
+      if (saveToServer && typeof adminExitInterceptorRef.current?.autoSaveAll === 'function') {
+        try {
+          const res = await adminExitInterceptorRef.current.autoSaveAll();
+          if (res?.savedTitles) savedTitles = res.savedTitles;
+          if (res?.failedTitles) failedTitles = res.failedTitles;
+        } catch {}
       }
-    };
 
-    checkAdminSession();
-    const interval = setInterval(checkAdminSession, 30000);
+      try {
+        window.dispatchEvent(new CustomEvent('creotex:backup-admin-drafts'));
+      } catch {}
 
-    const handleSessionExpiredEvent = () => {
+      try {
+        if (savedTitles.length > 0) {
+          sessionStorage.setItem(
+            'creotex_admin_last_autosave_msg',
+            `1-hour session completed — automatically saved: ${savedTitles.join(', ')}.`
+          );
+        } else if (failedTitles.length > 0 || !saveToServer) {
+          sessionStorage.setItem(
+            'creotex_admin_last_autosave_msg',
+            'Session expired — any pending editor changes were backed up locally for recovery upon sign-in.'
+          );
+        }
+      } catch {}
+
       setCurrentUser(null);
       localStorage.removeItem(authKey);
       localStorage.removeItem('creotex_auth_token');
@@ -758,7 +795,37 @@ export const CartProvider = ({ children }) => {
       clearAllAdminCaches();
       clearSessionCache(PROFILE_CACHE_KEY);
       setCurrentView('admin');
-      showToast('Super Admin session expired. Please sign in again.', 'warning');
+      showToast(
+        savedTitles.length > 0
+          ? `${toastMsg} Auto-saved: ${savedTitles.join(', ')}`
+          : toastMsg,
+        savedTitles.length > 0 ? 'success' : 'warning'
+      );
+    };
+
+    const checkAdminSession = () => {
+      const sessionStart = parseInt(localStorage.getItem('creotex_admin_session_start') || '0', 10);
+      const ONE_HOUR_MS = 60 * 60 * 1000;
+      const PRE_LOGOUT_SAVE_MS = ONE_HOUR_MS - 15000; // Run 15s before 1h JWT expiry so server saves succeed cleanly
+
+      if (sessionStart && (Date.now() - sessionStart >= PRE_LOGOUT_SAVE_MS)) {
+        const stillValidForServer = Date.now() - sessionStart < ONE_HOUR_MS;
+        console.warn('Super Admin 1-hour session limit reached — saving active work and logging out.');
+        completeSessionLogout({
+          saveToServer: stillValidForServer,
+          toastMsg: '1-hour session ended (Please sign in again).'
+        });
+      }
+    };
+
+    checkAdminSession();
+    const interval = setInterval(checkAdminSession, 10000);
+
+    const handleSessionExpiredEvent = () => {
+      completeSessionLogout({
+        saveToServer: false,
+        toastMsg: 'Super Admin session expired. Pending work backed up locally — sign in to continue.'
+      });
     };
 
     window.addEventListener('creotex:session-expired', handleSessionExpiredEvent);
@@ -887,39 +954,66 @@ export const CartProvider = ({ children }) => {
     };
   }, []);
 
-  // Initial Sync with Live Backend API (Skipped when local cache is fresh and not modified)
-  useEffect(() => {
-    let isMounted = true;
+  const lastVersionCheckRef = useRef(0);
+  const inFlightStorefrontSyncRef = useRef(null);
 
-    const setIfChanged = (setter, nextVal) => {
-      setter(prev => {
+  // Smart Storefront Sync: fetches full catalog/settings ONLY when uncached or when server storefrontVersion changed
+  const syncStorefrontIfNeeded = useCallback(async ({ force = false } = {}) => {
+    if (inFlightStorefrontSyncRef.current) {
+      return inFlightStorefrontSyncRef.current;
+    }
+
+    const runSync = async () => {
+      const setIfChanged = (setter, nextVal) => {
+        setter(prev => {
+          try {
+            if (JSON.stringify(prev) === JSON.stringify(nextVal)) return prev;
+          } catch {}
+          return nextVal;
+        });
+      };
+
+      const hasLocalStorefront = (() => {
         try {
-          if (JSON.stringify(prev) === JSON.stringify(nextVal)) return prev;
+          return Boolean(
+            localStorage.getItem(productsKey) &&
+            localStorage.getItem(settingsKey) &&
+            localStorage.getItem(filamentSubcategoriesKey)
+          );
         } catch {
-          // fallback to update
+          return false;
         }
-        return nextVal;
-      });
-    };
+      })();
 
-    const hasLocalStorefront = (() => {
-      try {
-        return Boolean(localStorage.getItem(productsKey) && localStorage.getItem(settingsKey));
-      } catch {
-        return false;
+      if (!force && hasLocalStorefront) {
+        let shouldFetch = false;
+        try {
+          lastVersionCheckRef.current = Date.now();
+          const verRes = await api.settings.getVersion();
+          const serverVer = verRes?.data?.version;
+          const localVer = localStorage.getItem(STOREFRONT_VERSION_KEY);
+          if (serverVer == null || String(serverVer) !== String(localVer)) {
+            shouldFetch = true;
+          }
+        } catch (err) {
+          // Fallback for older backends without /api/settings/version
+          if (err?.status === 404) {
+            shouldFetch = !isSessionCacheFresh(STOREFRONT_CACHE_KEY);
+          } else {
+            // Network/cold-start error: keep cached data rather than hammering DB
+            shouldFetch = false;
+          }
+        }
+        if (!shouldFetch) {
+          return false;
+        }
       }
-    })();
 
-    const shouldSkipStorefrontFetch =
-      isSessionCacheFresh(STOREFRONT_CACHE_KEY) &&
-      hasLocalStorefront;
-
-    if (!shouldSkipStorefrontFetch) {
-      Promise.allSettled([
+      const results = await Promise.allSettled([
         // 1. Fetch live products from backend
-        api.products.getAll({ limit: 150 })
+        api.products.getAll({ limit: 200 })
           .then(res => {
-            if (!isMounted) return false;
+            if (!isMountedRef.current) return false;
             if (res && res.data && Array.isArray(res.data)) {
               setIfChanged(setProducts, res.data);
               return true;
@@ -934,7 +1028,7 @@ export const CartProvider = ({ children }) => {
         // 2. Fetch live store settings from backend
         api.settings.get()
           .then(res => {
-            if (!isMounted) return false;
+            if (!isMountedRef.current) return false;
             if (res && res.data) {
               setStoreSettings(prev => {
                 const merged = {
@@ -992,19 +1086,39 @@ export const CartProvider = ({ children }) => {
                   return merged;
                 });
               }
+              if (res.data.storefrontVersion != null) {
+                try {
+                  localStorage.setItem(STOREFRONT_VERSION_KEY, String(res.data.storefrontVersion));
+                } catch {}
+              }
               return true;
             }
             return false;
           })
           .catch(() => false)
-      ]).then((results) => {
-        if (!isMounted) return;
-        const okCount = results.filter(r => r.status === 'fulfilled' && r.value === true).length;
-        if (okCount === 2) {
-          markSessionCacheFresh(STOREFRONT_CACHE_KEY);
-        }
-      });
-    }
+      ]);
+
+      if (!isMountedRef.current) return false;
+      const okCount = results.filter(r => r.status === 'fulfilled' && r.value === true).length;
+      if (okCount === 2) {
+        markSessionCacheFresh(STOREFRONT_CACHE_KEY);
+        return true;
+      }
+      return false;
+    };
+
+    const promise = runSync().finally(() => {
+      inFlightStorefrontSyncRef.current = null;
+    });
+    inFlightStorefrontSyncRef.current = promise;
+    return promise;
+  }, [productsKey, settingsKey, filamentSubcategoriesKey]);
+
+  // Initial Sync with Live Backend API + Same-Browser Tab Sync + Focus Version Check
+  useEffect(() => {
+    let isMounted = true;
+
+    syncStorefrontIfNeeded();
 
     // 3. Verify JWT token via /api/auth/profile only when profile cache is stale
     const token = localStorage.getItem('creotex_auth_token');
@@ -1038,10 +1152,40 @@ export const CartProvider = ({ children }) => {
       localStorage.removeItem(authKey);
     }
 
+    // Instant cross-tab sync within the same browser (0 DB requests)
+    const handleStorageSync = (e) => {
+      if (!e?.key || !e.newValue) return;
+      try {
+        const parsed = JSON.parse(e.newValue);
+        if (e.key === productsKey && Array.isArray(parsed)) setProducts(parsed);
+        else if (e.key === filamentSubcategoriesKey && Array.isArray(parsed)) setFilamentSubcategories(parsed);
+        else if (e.key === settingsKey && parsed && typeof parsed === 'object') setStoreSettings(parsed);
+        else if (e.key === navbarCategoriesKey && Array.isArray(parsed)) setNavbarCategories(parsed);
+        else if (e.key === navbarSettingsKey && parsed) setNavbarSettings(parsed);
+        else if (e.key === heroSlidesKey && Array.isArray(parsed)) setHeroSlides(normalizeHeroSlides(parsed));
+        else if (e.key === heroSideBannersKey && Array.isArray(parsed)) setHeroSideBanners(parsed);
+        else if (e.key === filamentSectionSettingsKey && parsed) setFilamentSectionSettings(parsed);
+        else if (e.key === custom3dStudioSettingsKey && parsed) setCustom3dStudioSettings(normalizeCustom3dStudioSettings(parsed));
+      } catch {}
+    };
+
+    // Lightweight version check when returning to tab (pulls updates immediately if admin saved anywhere)
+    const handleVisibilitySync = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (currentViewRef.current === 'admin') return;
+      if (Date.now() - lastVersionCheckRef.current < 5000) return;
+      syncStorefrontIfNeeded();
+    };
+
+    window.addEventListener('storage', handleStorageSync);
+    document.addEventListener('visibilitychange', handleVisibilitySync);
+
     return () => {
       isMounted = false;
+      window.removeEventListener('storage', handleStorageSync);
+      document.removeEventListener('visibilitychange', handleVisibilitySync);
     };
-  }, []);
+  }, [syncStorefrontIfNeeded]);
 
   // Helper to sync only requested admin datasets if not already fresh in cache
   const syncAdminDatasets = useCallback(async (datasets = [], { force = false } = {}) => {
@@ -1306,63 +1450,138 @@ export const CartProvider = ({ children }) => {
   }, [filamentSubcategories]);
 
   // 3D Filament Subcategory & Color Variant CRUD
-  const updateFilamentSubcategory = useCallback((subCategoryKey, updatedMeta) => {
-    setFilamentSubcategories(prev => {
-      const next = prev.map(sub => {
-        const match = (sub.subCategoryKey && sub.subCategoryKey.toLowerCase() === subCategoryKey.toLowerCase()) ||
-                      (sub.id && updatedMeta.id && sub.id === updatedMeta.id);
-        if (match) {
-          return { ...sub, ...updatedMeta };
+  const updateFilamentSubcategory = useCallback(async (subCategoryKey, updatedMeta) => {
+    const keyLower = String(subCategoryKey || '').toLowerCase();
+    const currentSubs = filamentSubcategoriesRef.current || [];
+    const nextSubs = currentSubs.map(sub => {
+      const match = (sub.subCategoryKey && sub.subCategoryKey.toLowerCase() === keyLower) ||
+                    (sub.id && updatedMeta.id && sub.id === updatedMeta.id);
+      if (match) {
+        return { ...sub, ...updatedMeta };
+      }
+      return sub;
+    });
+    setFilamentSubcategories(nextSubs);
+
+    const currentProducts = productsRef.current || [];
+    let matchedProd = null;
+    const nextProducts = currentProducts.map(prod => {
+      const match = (prod.subCategory && prod.subCategory.toLowerCase() === keyLower) ||
+                    (prod.category === 'filaments' && updatedMeta.productId && prod.id === updatedMeta.productId);
+      if (!match) return prod;
+
+      const updatedColors = updatedMeta.colors !== undefined ? updatedMeta.colors : (prod.colors || DEFAULT_FILAMENT_COLORS);
+      const discountStr = (updatedMeta.originalPrice && updatedMeta.price && updatedMeta.originalPrice > updatedMeta.price)
+        ? `${Math.round(((updatedMeta.originalPrice - updatedMeta.price) / updatedMeta.originalPrice) * 100)}% OFF`
+        : prod.discount;
+
+      const updatedProd = {
+        ...prod,
+        name: updatedMeta.productName || prod.name,
+        price: updatedMeta.price !== undefined ? parseFloat(updatedMeta.price) : prod.price,
+        originalPrice: updatedMeta.originalPrice !== undefined ? parseFloat(updatedMeta.originalPrice) : prod.originalPrice,
+        discount: discountStr,
+        badge: updatedMeta.badge !== undefined ? updatedMeta.badge : prod.badge,
+        shortDesc: updatedMeta.desc !== undefined ? updatedMeta.desc : prod.shortDesc,
+        stock: updatedMeta.stock !== undefined ? parseInt(updatedMeta.stock, 10) : prod.stock,
+        image: updatedMeta.image !== undefined ? updatedMeta.image : prod.image,
+        colors: updatedColors,
+        spoolTypes: updatedMeta.spoolTypes || prod.spoolTypes || ['Filament with Spool', 'Refill'],
+        weights: updatedMeta.weights || prod.weights || ['1 kg', '3 kg'],
+        specs: {
+          ...prod.specs,
+          ...(updatedMeta.specs || {}),
+          "Print Temp": updatedMeta.printTemp || prod.specs?.["Print Temp"],
+          "Bed Temp": updatedMeta.bedTemp || prod.specs?.["Bed Temp"],
+          "Recommended Speed": updatedMeta.speed || prod.specs?.["Recommended Speed"],
+          "Impact Strength": updatedMeta.strength || prod.specs?.["Impact Strength"]
         }
-        return sub;
-      });
-      api.settings.update({ filamentSubcategories: next }).catch(err => console.warn('[CartContext] Could not update filament subcategories in MongoDB:', err.message));
-      return next;
+      };
+      matchedProd = updatedProd;
+      return updatedProd;
     });
 
-    setProducts(prev => prev.map(prod => {
-      const match = (prod.subCategory && prod.subCategory.toLowerCase() === subCategoryKey.toLowerCase()) ||
-                    (prod.category === 'filaments' && updatedMeta.productId && prod.id === updatedMeta.productId);
+    let createdProd = null;
+    if (!matchedProd) {
+      const targetSub = nextSubs.find(s => s.subCategoryKey?.toLowerCase() === keyLower) || updatedMeta;
+      const cleanKey = (targetSub.subCategoryKey || subCategoryKey || 'CUSTOM').trim();
+      const slugKey = cleanKey.toUpperCase().replace(/[^A-Z0-9]/g, '') || Date.now().toString(36).toUpperCase();
+      const newProdId = `fil-${targetSub.id || Date.now().toString(36)}`;
+      const sellingPrice = parseFloat(updatedMeta.price ?? targetSub.price) || 899;
+      const mrpPrice = parseFloat(updatedMeta.originalPrice ?? targetSub.originalPrice) || 1399;
+      createdProd = {
+        id: newProdId,
+        customId: newProdId,
+        name: `Creotex ${targetSub.displayName || cleanKey} 1.75mm - Multi-Color`,
+        category: 'filaments',
+        subCategory: cleanKey,
+        categoryLabel: '3D Printing & Filaments',
+        price: sellingPrice,
+        originalPrice: mrpPrice,
+        discount: mrpPrice > sellingPrice ? `${Math.round(((mrpPrice - sellingPrice) / mrpPrice) * 100)}% OFF` : '',
+        rating: 4.9,
+        reviewsCount: 12,
+        stock: parseInt(updatedMeta.stock ?? targetSub.stock, 10) || 150,
+        isBestSeller: false,
+        isFeatured: targetSub.published !== false,
+        isDeal: false,
+        badge: targetSub.badge || 'High Precision',
+        shortDesc: targetSub.desc || '',
+        specs: {
+          "Material": targetSub.displayName || cleanKey,
+          "Diameter": "1.75mm ± 0.02mm Precision",
+          "Print Temp": targetSub.printTemp || '200°C - 230°C',
+          "Bed Temp": targetSub.bedTemp || '50°C - 65°C',
+          "Recommended Speed": targetSub.speed || 'Up to 500 mm/s',
+          "Impact Strength": targetSub.strength || 'High Durability'
+        },
+        tags: [cleanKey, 'Filaments', '3D Printing'],
+        sku: `CTX-3DP-${slugKey}`,
+        image: targetSub.image || '/filaments/spool_pla_blue.jpg',
+        colors: updatedMeta.colors || targetSub.colors || DEFAULT_FILAMENT_COLORS,
+        spoolTypes: ['Filament with Spool', 'Refill'],
+        weights: ['1 kg', '3 kg']
+      };
+      setProducts([createdProd, ...nextProducts]);
+    } else {
+      setProducts(nextProducts);
+    }
 
-      if (match) {
-        const updatedColors = updatedMeta.colors !== undefined ? updatedMeta.colors : (prod.colors || DEFAULT_FILAMENT_COLORS);
-        const discountStr = (updatedMeta.originalPrice && updatedMeta.price && updatedMeta.originalPrice > updatedMeta.price)
-          ? `${Math.round(((updatedMeta.originalPrice - updatedMeta.price) / updatedMeta.originalPrice) * 100)}% OFF`
-          : prod.discount;
-
-        const updatedProd = {
-          ...prod,
-          name: updatedMeta.productName || prod.name,
-          price: updatedMeta.price !== undefined ? parseFloat(updatedMeta.price) : prod.price,
-          originalPrice: updatedMeta.originalPrice !== undefined ? parseFloat(updatedMeta.originalPrice) : prod.originalPrice,
-          discount: discountStr,
-          badge: updatedMeta.badge !== undefined ? updatedMeta.badge : prod.badge,
-          shortDesc: updatedMeta.desc !== undefined ? updatedMeta.desc : prod.shortDesc,
-          stock: updatedMeta.stock !== undefined ? parseInt(updatedMeta.stock, 10) : prod.stock,
-          image: updatedMeta.image !== undefined ? updatedMeta.image : prod.image,
-          colors: updatedColors,
-          spoolTypes: updatedMeta.spoolTypes || prod.spoolTypes || ['Filament with Spool', 'Refill'],
-          weights: updatedMeta.weights || prod.weights || ['1 kg', '3 kg'],
-          specs: {
-            ...prod.specs,
-            ...(updatedMeta.specs || {}),
-            "Print Temp": updatedMeta.printTemp || prod.specs?.["Print Temp"],
-            "Bed Temp": updatedMeta.bedTemp || prod.specs?.["Bed Temp"],
-            "Recommended Speed": updatedMeta.speed || prod.specs?.["Recommended Speed"],
-            "Impact Strength": updatedMeta.strength || prod.specs?.["Impact Strength"]
-          }
-        };
-
-        api.products.update(prod.id, updatedProd).catch(err => console.warn('[CartContext] Could not update filament product in MongoDB:', err.message));
-        return updatedProd;
+    await api.settings.update({ filamentSubcategories: nextSubs });
+    if (matchedProd) {
+      await api.products.update(matchedProd.id, matchedProd);
+    } else if (createdProd) {
+      try {
+        await api.products.create(createdProd);
+      } catch (createErr) {
+        // Fallback if SKU collided with an existing product
+        await api.products.create({
+          ...createdProd,
+          sku: `${createdProd.sku}-${Date.now().toString(36).toUpperCase()}`
+        });
       }
-      return prod;
-    }));
+    }
+    markSessionCacheFresh(STOREFRONT_CACHE_KEY);
+    return { success: true };
   }, []);
 
-  const addFilamentSubcategory = useCallback((newSub) => {
-    const subKey = (newSub.subCategoryKey || newSub.name || 'CUSTOM').trim().toUpperCase().replace(/\s+/g, '_');
+  const addFilamentSubcategory = useCallback(async (newSub) => {
+    const baseKey = (newSub.subCategoryKey || newSub.name || 'CUSTOM')
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '_')
+      .replace(/[^A-Z0-9_]/g, '') || 'CUSTOM';
+    const currentSubs = filamentSubcategoriesRef.current || [];
+    let subKey = baseKey;
+    let suffix = 2;
+    while (currentSubs.some(s => s.subCategoryKey && s.subCategoryKey.toLowerCase() === subKey.toLowerCase())) {
+      subKey = `${baseKey}_${suffix++}`;
+    }
+
     const subId = newSub.id || `sub-${Date.now().toString(36)}`;
+    const clonedColors = JSON.parse(
+      JSON.stringify(newSub.colors && newSub.colors.length > 0 ? newSub.colors : DEFAULT_FILAMENT_COLORS)
+    );
     const fullSub = {
       id: subId,
       name: newSub.name || subKey,
@@ -1378,19 +1597,16 @@ export const CartProvider = ({ children }) => {
       strength: newSub.strength || "High Durability",
       bestFor: newSub.bestFor || "Robotics Brackets & Rapid Prototyping",
       desc: newSub.desc || "High-performance 3D printing filament engineered for ultra-smooth extrusion and precision layer adhesion.",
-      image: newSub.image || "/filaments/spool_pla_blue.jpg",
-      colors: newSub.colors && newSub.colors.length > 0 ? newSub.colors : DEFAULT_FILAMENT_COLORS,
+      image: newSub.image || "",
+      colors: clonedColors,
       price: parseFloat(newSub.price) || 899,
       originalPrice: parseFloat(newSub.originalPrice) || 1399,
       stock: parseInt(newSub.stock, 10) || 150,
       published: newSub.published !== undefined ? Boolean(newSub.published) : true
     };
 
-    setFilamentSubcategories(prev => {
-      const next = [fullSub, ...prev];
-      api.settings.update({ filamentSubcategories: next }).catch(err => console.warn('[CartContext] Could not sync filament subcategories to MongoDB:', err.message));
-      return next;
-    });
+    const nextSubs = [fullSub, ...currentSubs];
+    setFilamentSubcategories(nextSubs);
 
     const newProduct = {
       id: `fil-${subId}`,
@@ -1415,46 +1631,67 @@ export const CartProvider = ({ children }) => {
         "Print Temp": fullSub.printTemp,
         "Bed Temp": fullSub.bedTemp,
         "Recommended Speed": fullSub.speed,
+        "Impact Strength": fullSub.strength,
         "Net Weight": "1.0 KG (2.2 lbs) Spool"
       },
       tags: [subKey, "Filaments", "3D Printing", "Robotics"],
-      sku: `CTX-3DP-${subKey.replace(/[^A-Z0-9]/g, '')}`,
+      sku: `CTX-3DP-${subKey.replace(/[^A-Z0-9]/g, '') || subId.toUpperCase()}`,
       image: fullSub.image,
-      colors: fullSub.colors,
+      colors: clonedColors,
       spoolTypes: newSub.spoolTypes || ["Filament with Spool", "Refill"],
       weights: newSub.weights || ["1 kg", "3 kg"]
     };
 
     setProducts(prev => [newProduct, ...prev]);
 
-    api.products.create({
-      ...newProduct,
-      customId: newProduct.id
-    }).catch(err => console.warn('[CartContext] Could not persist filament product to MongoDB:', err.message));
+    await api.settings.update({ filamentSubcategories: nextSubs });
+    try {
+      await api.products.create({
+        ...newProduct,
+        customId: newProduct.id
+      });
+    } catch {
+      await api.products.create({
+        ...newProduct,
+        customId: newProduct.id,
+        sku: `${newProduct.sku}-${Date.now().toString(36).toUpperCase()}`
+      });
+    }
+    markSessionCacheFresh(STOREFRONT_CACHE_KEY);
 
     return fullSub;
   }, []);
 
-  const toggleFilamentSubcategoryPublish = useCallback((subKey) => {
-    setFilamentSubcategories(prev => {
-      const next = prev.map(s => {
-        if (s.subCategoryKey.toLowerCase() === subKey.toLowerCase()) {
-          return { ...s, published: s.published === false };
-        }
-        return s;
-      });
-      api.settings.update({ filamentSubcategories: next }).catch(err => console.warn('[CartContext] Could not sync filament publish state to MongoDB:', err.message));
-      return next;
+  const toggleFilamentSubcategoryPublish = useCallback(async (subKey) => {
+    const keyLower = String(subKey || '').toLowerCase();
+    const currentSubs = filamentSubcategoriesRef.current || [];
+    const nextSubs = currentSubs.map(s => {
+      if (s.subCategoryKey && s.subCategoryKey.toLowerCase() === keyLower) {
+        return { ...s, published: s.published === false };
+      }
+      return s;
     });
+    setFilamentSubcategories(nextSubs);
 
+    let targetProd = null;
     setProducts(prev => prev.map(p => {
-      if (p.subCategory && p.subCategory.toLowerCase() === subKey.toLowerCase()) {
+      if (p.subCategory && p.subCategory.toLowerCase() === keyLower) {
         const updated = { ...p, isFeatured: !p.isFeatured };
-        api.products.update(p.id, { isFeatured: updated.isFeatured }).catch(err => console.warn('[CartContext] Could not update featured status in MongoDB:', err.message));
+        targetProd = updated;
         return updated;
       }
       return p;
     }));
+
+    try {
+      await api.settings.update({ filamentSubcategories: nextSubs });
+      if (targetProd) {
+        await api.products.update(targetProd.id, { isFeatured: targetProd.isFeatured });
+      }
+      markSessionCacheFresh(STOREFRONT_CACHE_KEY);
+    } catch (err) {
+      console.warn('[CartContext] Could not sync filament publish state to MongoDB:', err.message);
+    }
   }, []);
 
   const deleteFilamentSubcategory = useCallback((subKey) => {
@@ -1644,6 +1881,9 @@ export const CartProvider = ({ children }) => {
         updated[existingIndex] = { ...updated[existingIndex], quantity: newQty };
         return updated;
       } else {
+        const resolvedImage = customConfig && Object.prototype.hasOwnProperty.call(customConfig, 'image')
+          ? customConfig.image
+          : product.image;
         return [
           ...prev,
           {
@@ -1652,7 +1892,7 @@ export const CartProvider = ({ children }) => {
             name: product.name,
             price: customConfig && customConfig.customPrice ? customConfig.customPrice : product.price,
             originalPrice: product.originalPrice,
-            image: product.image,
+            image: resolvedImage,
             category: product.category,
             sku: product.sku,
             stock: product.stock || 99,
@@ -1867,12 +2107,45 @@ export const CartProvider = ({ children }) => {
   }, []);
 
   const updateProduct = useCallback(async (id, updatedData) => {
+    const existing = (productsRef.current || []).find(p => p.id === id);
+    const mergedProd = existing ? { ...existing, ...updatedData } : updatedData;
     setProducts(prev => prev.map(p => (p.id === id ? { ...p, ...updatedData } : p)));
+
+    // Keep filamentSubcategories in sync when a filament product is edited from Admin Products
+    let syncedSubs = null;
+    if (mergedProd?.category === 'filaments' && mergedProd?.subCategory) {
+      const subLower = String(mergedProd.subCategory).toLowerCase();
+      const currentSubs = filamentSubcategoriesRef.current || [];
+      let changed = false;
+      const nextSubs = currentSubs.map((sub) => {
+        if (sub.subCategoryKey && sub.subCategoryKey.toLowerCase() === subLower) {
+          changed = true;
+          return {
+            ...sub,
+            ...(updatedData.colors !== undefined ? { colors: updatedData.colors } : {}),
+            ...(updatedData.price !== undefined ? { price: parseFloat(updatedData.price) } : {}),
+            ...(updatedData.originalPrice !== undefined ? { originalPrice: parseFloat(updatedData.originalPrice) } : {}),
+            ...(updatedData.stock !== undefined ? { stock: parseInt(updatedData.stock, 10) } : {}),
+            ...(updatedData.image !== undefined ? { image: updatedData.image } : {})
+          };
+        }
+        return sub;
+      });
+      if (changed) {
+        syncedSubs = nextSubs;
+        setFilamentSubcategories(nextSubs);
+      }
+    }
 
     try {
       await api.products.update(id, updatedData);
+      if (syncedSubs) {
+        await api.settings.update({ filamentSubcategories: syncedSubs });
+      }
+      markSessionCacheFresh(STOREFRONT_CACHE_KEY);
     } catch (err) {
       console.warn('[CartContext] Could not update product in MongoDB:', err.message);
+      throw err;
     }
   }, []);
 
@@ -2058,8 +2331,10 @@ export const CartProvider = ({ children }) => {
 
     try {
       await api.settings.update(newSettings);
+      return true;
     } catch (err) {
       console.warn('[CartContext] Could not persist settings to MongoDB:', err.message);
+      return false;
     }
   }, []);
 
@@ -2282,13 +2557,19 @@ export const CartProvider = ({ children }) => {
   }, [filamentSectionSettingsKey]);
 
   // Custom 3D Printing Studio Settings (synced to MongoDB)
-  const updateCustom3dStudioSettings = useCallback((newSettings) => {
+  const updateCustom3dStudioSettings = useCallback(async (newSettings) => {
+    let nextMerged = null;
     setCustom3dStudioSettings(prev => {
-      const next = { ...prev, ...newSettings };
-      api.settings.update({ custom3dStudioSettings: next })
-        .catch(err => console.warn('[CartContext] Could not sync custom 3d studio settings to MongoDB:', err.message));
-      return next;
+      nextMerged = { ...prev, ...newSettings };
+      return nextMerged;
     });
+    try {
+      await api.settings.update({ custom3dStudioSettings: nextMerged || newSettings });
+      return true;
+    } catch (err) {
+      console.warn('[CartContext] Could not sync custom 3d studio settings to MongoDB:', err.message);
+      return false;
+    }
   }, []);
 
   const resetCustom3dStudioDefaults = useCallback(() => {

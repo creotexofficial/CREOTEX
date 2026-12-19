@@ -1,13 +1,42 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, Zap, Star, ShoppingCart, CheckCircle2 } from 'lucide-react';
+import { Settings, Zap, Star, ShoppingCart, CheckCircle2, Sparkles } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { FILAMENT_SUBCATEGORIES, DEFAULT_FILAMENT_COLORS } from '../../data/productsData';
 import { FilamentSpoolViewer } from './FilamentSpoolViewer';
+import { getValidColorImages, sanitizeFilamentUrl } from './FilamentSpoolFallback';
 import { ProductCard } from './ProductCard';
 import { Header } from '../layout/Header';
 import { MegaNav } from '../layout/MegaNav';
 import { Footer } from '../layout/Footer';
 import { NeuralBackground } from '../layout/NeuralBackground';
+
+/** Corner-to-corner diagonal cross line overlay for Out-of-Stock variant buttons */
+const OutOfStockCrossLine = () => (
+  <svg
+    aria-hidden="true"
+    viewBox="0 0 100 100"
+    preserveAspectRatio="none"
+    style={{
+      position: 'absolute',
+      inset: 0,
+      width: '100%',
+      height: '100%',
+      pointerEvents: 'none',
+      zIndex: 2
+    }}
+  >
+    <line
+      x1="0"
+      y1="100"
+      x2="100"
+      y2="0"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeOpacity="0.72"
+      vectorEffect="non-scaling-stroke"
+    />
+  </svg>
+);
 
 export const FilamentHubPage = () => {
   const {
@@ -31,30 +60,72 @@ export const FilamentHubPage = () => {
   // Selected subcategory metadata (default to PLA or first subcategory if 'all')
   const defaultSub = subcategoriesList.find(s => s.subCategoryKey === "PLA") || subcategoriesList[0] || allSubcategories[0];
   const currentSubMeta = (activeFilamentSubcategory && activeFilamentSubcategory !== 'all')
-    ? allSubcategories.find(s => s.subCategoryKey.toLowerCase() === activeFilamentSubcategory.toLowerCase()) || defaultSub
+    ? allSubcategories.find(s =>
+        s.subCategoryKey?.toLowerCase() === activeFilamentSubcategory.toLowerCase() ||
+        s.displayName?.toLowerCase() === activeFilamentSubcategory.toLowerCase()
+      ) || defaultSub
     : defaultSub;
 
-  // Find underlying product in catalog
-  const underlyingProduct = (products || []).find(
-    p => p.subCategory && p.subCategory.toLowerCase() === currentSubMeta.subCategoryKey.toLowerCase()
-  ) || (products || []).find(p => p.category === 'filaments') || {};
+  // Strictly match the product for this exact subcategory (never inherit another filament's colors)
+  const matchedProduct = React.useMemo(() => {
+    const subKey = String(currentSubMeta?.subCategoryKey || '').toLowerCase();
+    const subDisplay = String(currentSubMeta?.displayName || '').toLowerCase();
+    const subName = String(currentSubMeta?.name || '').toLowerCase();
+    return (products || []).find((p) => {
+      if (!p?.subCategory) return false;
+      const pSub = String(p.subCategory).toLowerCase();
+      return pSub === subKey || (subDisplay && pSub === subDisplay) || (subName && pSub === subName);
+    }) || null;
+  }, [products, currentSubMeta?.subCategoryKey, currentSubMeta?.displayName, currentSubMeta?.name]);
 
-  // Swatch colors list: use product colors if defined, otherwise subcategory colors, otherwise DEFAULT_FILAMENT_COLORS
-  const availableColors = (underlyingProduct.colors && underlyingProduct.colors.length > 0)
-    ? underlyingProduct.colors
-    : (currentSubMeta.colors && currentSubMeta.colors.length > 0)
-    ? currentSubMeta.colors
-    : DEFAULT_FILAMENT_COLORS;
+  // Swatch colors list: prefer subcategory's configured colors, then exact matched product's colors, else defaults
+  const availableColors = React.useMemo(() => {
+    const subColors = Array.isArray(currentSubMeta?.colors) ? currentSubMeta.colors.filter(c => c && (c.hex || c.name)) : [];
+    const prodColors = Array.isArray(matchedProduct?.colors) ? matchedProduct.colors.filter(c => c && (c.hex || c.name)) : [];
+    if (subColors.length > 0) return subColors;
+    if (prodColors.length > 0) return prodColors;
+    return DEFAULT_FILAMENT_COLORS;
+  }, [currentSubMeta?.colors, matchedProduct?.colors]);
+
+  // Cart item fallback if this subcategory has no separate product document in catalog
+  const underlyingProduct = React.useMemo(() => {
+    if (matchedProduct) return matchedProduct;
+    return {
+      id: `fil-${currentSubMeta?.id || currentSubMeta?.subCategoryKey || 'custom'}`,
+      name: `Creotex ${currentSubMeta?.displayName || '3D'} Filament 1.75mm`,
+      category: 'filaments',
+      subCategory: currentSubMeta?.subCategoryKey || 'PLA',
+      categoryLabel: '3D Printing & Filaments',
+      price: Number(currentSubMeta?.price) || 999,
+      originalPrice: Number(currentSubMeta?.originalPrice) || 1499,
+      stock: Number(currentSubMeta?.stock) || 150,
+      image: sanitizeFilamentUrl(currentSubMeta?.image) || getValidColorImages(availableColors[0])[0] || ''
+    };
+  }, [matchedProduct, currentSubMeta, availableColors]);
 
   // Dynamic Type & Net Weight options controlled from Admin Filament Hub
   const fSettings = filamentSectionSettings || {};
   const enabledTypeOptions = React.useMemo(() => {
     const list = [];
     if (fSettings.spoolTypeEnabled !== false) {
-      list.push({ id: 'spool', label: 'Filament with Spool', multiplier: 1, showNew: false });
+      list.push({
+        id: 'spool',
+        label: 'Filament with Spool',
+        multiplier: 1,
+        available: fSettings.spoolTypeAvailable !== false,
+        showNew: Boolean(fSettings.spoolTagEnabled),
+        tagText: String(fSettings.spoolTagText || 'BEST').trim()
+      });
     }
     if (fSettings.refillEnabled !== false) {
-      list.push({ id: 'refill', label: 'Refill', multiplier: 0.9, showNew: fSettings.refillNewBadge !== false });
+      list.push({
+        id: 'refill',
+        label: 'Refill',
+        multiplier: 0.9,
+        available: fSettings.refillAvailable !== false,
+        showNew: fSettings.refillNewBadge !== false,
+        tagText: String(fSettings.refillTagText || 'NEW').trim()
+      });
     }
     if (Array.isArray(fSettings.customTypeOptions)) {
       fSettings.customTypeOptions.forEach((opt) => {
@@ -63,61 +134,95 @@ export const FilamentHubPage = () => {
             id: opt.id || opt.label,
             label: opt.label,
             multiplier: Number(opt.multiplier) > 0 ? Number(opt.multiplier) : 1,
-            showNew: Boolean(opt.showNew)
+            available: opt.available !== false,
+            showNew: Boolean(opt.showNew),
+            tagText: String(opt.tagText || 'NEW').trim()
           });
         }
       });
     }
     return list;
-  }, [fSettings.spoolTypeEnabled, fSettings.refillEnabled, fSettings.refillNewBadge, fSettings.customTypeOptions]);
+  }, [
+    fSettings.spoolTypeEnabled,
+    fSettings.spoolTypeAvailable,
+    fSettings.spoolTagEnabled,
+    fSettings.spoolTagText,
+    fSettings.refillEnabled,
+    fSettings.refillAvailable,
+    fSettings.refillNewBadge,
+    fSettings.refillTagText,
+    fSettings.customTypeOptions
+  ]);
 
   const enabledWeightOptions = React.useMemo(() => {
     const raw = Array.isArray(fSettings.netWeightOptions) && fSettings.netWeightOptions.length > 0
       ? fSettings.netWeightOptions
       : [
-          { id: '1kg', label: '1 kg', multiplier: 1, enabled: true },
-          { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true }
+          { id: '1kg', label: '1 kg', multiplier: 1, enabled: true, available: true },
+          { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true, available: true }
         ];
-    return raw.filter((w) => w && w.label && w.enabled !== false);
+    return raw
+      .filter((w) => w && w.label && w.enabled !== false)
+      .map((w) => ({ ...w, available: w.available !== false }));
   }, [fSettings.netWeightOptions]);
 
   // State for interactive customizer
-  const [selectedColor, setSelectedColor] = useState(availableColors[0] || { name: "Pitch Black", hex: "#111111", image: "/filaments/spool_black_dragon.jpg" });
+  const [selectedColor, setSelectedColor] = useState(availableColors[0] || { name: "Pitch Black", hex: "#111111", image: "" });
   const [hoveredColor, setHoveredColor] = useState(null);
-  const [selectedType, setSelectedType] = useState(enabledTypeOptions[0]?.label || "Filament with Spool");
-  const [selectedWeight, setSelectedWeight] = useState(enabledWeightOptions[0]?.label || "1 kg");
+  const [selectedType, setSelectedType] = useState(() => (enabledTypeOptions.find(t => t.available) || enabledTypeOptions[0])?.label || "Filament with Spool");
+  const [selectedWeight, setSelectedWeight] = useState(() => (enabledWeightOptions.find(w => w.available) || enabledWeightOptions[0])?.label || "1 kg");
   const [quantity, setQuantity] = useState(1);
   const [isWishlisted, setIsWishlisted] = useState(false);
   const [showMoreDesc, setShowMoreDesc] = useState(false);
   const [addedToast, setAddedToast] = useState(false);
 
-  // Sync color when subcategory changes
+  // Sync selected color when subcategory or its colors/images update
   useEffect(() => {
     if (availableColors && availableColors.length > 0) {
-      setSelectedColor(availableColors[0]);
+      setSelectedColor((prev) => {
+        if (prev?.name) {
+          const updatedSame = availableColors.find((c) => c.name === prev.name);
+          if (updatedSame) return updatedSame;
+        }
+        return availableColors[0];
+      });
     }
-  }, [currentSubMeta.id, currentSubMeta.subCategoryKey, availableColors.length]);
+  }, [currentSubMeta.id, currentSubMeta.subCategoryKey, availableColors]);
 
-  // Keep selectedType valid if Admin toggles buttons ON/OFF
+  // Keep selectedType valid & available if Admin toggles ON/OFF or Out-of-Stock
   useEffect(() => {
-    if (enabledTypeOptions.length > 0 && !enabledTypeOptions.some((t) => t.label === selectedType)) {
-      setSelectedType(enabledTypeOptions[0].label);
+    if (enabledTypeOptions.length === 0) return;
+    const cur = enabledTypeOptions.find((t) => t.label === selectedType);
+    if (!cur || !cur.available) {
+      const firstAvail = enabledTypeOptions.find((t) => t.available) || enabledTypeOptions[0];
+      if (firstAvail && firstAvail.label !== selectedType) {
+        setSelectedType(firstAvail.label);
+      }
     }
   }, [enabledTypeOptions, selectedType]);
 
-  // Keep selectedWeight valid if Admin toggles weights ON/OFF
+  // Keep selectedWeight valid & available if Admin toggles ON/OFF or Out-of-Stock
   useEffect(() => {
-    if (enabledWeightOptions.length > 0 && !enabledWeightOptions.some((w) => w.label === selectedWeight)) {
-      setSelectedWeight(enabledWeightOptions[0].label);
+    if (enabledWeightOptions.length === 0) return;
+    const cur = enabledWeightOptions.find((w) => w.label === selectedWeight);
+    if (!cur || !cur.available) {
+      const firstAvail = enabledWeightOptions.find((w) => w.available) || enabledWeightOptions[0];
+      if (firstAvail && firstAvail.label !== selectedWeight) {
+        setSelectedWeight(firstAvail.label);
+      }
     }
   }, [enabledWeightOptions, selectedWeight]);
 
   // Dynamic price calculation using enabled Type & Net Weight multipliers
-  const base1KgSpoolPrice = underlyingProduct.price || 999;
-  const baseOriginalPrice = underlyingProduct.originalPrice || 1499;
+  const base1KgSpoolPrice = Number(matchedProduct?.price ?? currentSubMeta?.price) || 999;
+  const baseOriginalPrice = Number(matchedProduct?.originalPrice ?? currentSubMeta?.originalPrice) || 1499;
 
   const activeTypeMeta = enabledTypeOptions.find((t) => t.label === selectedType);
   const activeWeightMeta = enabledWeightOptions.find((w) => w.label === selectedWeight);
+  const isSelectedVariantOutOfStock = Boolean(
+    (activeTypeMeta && !activeTypeMeta.available) ||
+    (activeWeightMeta && !activeWeightMeta.available)
+  );
   const typeMultiplier = activeTypeMeta ? activeTypeMeta.multiplier : 1;
   const weightMultiplier = activeWeightMeta ? activeWeightMeta.multiplier : 1;
 
@@ -126,6 +231,8 @@ export const FilamentHubPage = () => {
 
   // Handle Add to Cart
   const handleAddToCart = () => {
+    const selectedColorImg = getValidColorImages(selectedColor)[0] || '';
+
     addItem(
       underlyingProduct,
       quantity,
@@ -136,7 +243,7 @@ export const FilamentHubPage = () => {
         type: selectedType,
         weight: selectedWeight,
         customPrice: currentPrice,
-        image: selectedColor.image || underlyingProduct.image
+        image: selectedColorImg
       }
     );
 
@@ -168,17 +275,18 @@ export const FilamentHubPage = () => {
                     setCurrentView('admin');
                   }}
                   style={{
-                    background: 'rgba(0, 102, 204, 0.1)',
-                    border: '1.5px solid #0066CC',
-                    color: '#0066CC',
-                    borderRadius: '8px',
+                    background: 'var(--primary-soft, rgba(230, 41, 46, 0.12))',
+                    border: '1.5px solid var(--primary)',
+                    color: 'var(--primary)',
+                    borderRadius: '10px',
                     padding: '7px 14px',
                     fontSize: '13px',
                     fontWeight: '700',
                     cursor: 'pointer',
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '6px'
+                    gap: '6px',
+                    backdropFilter: 'var(--glass-blur-sm)'
                   }}
                   title="Open Admin Panel to manage subcategory pricing, engineering specs, colors and images"
                 >
@@ -215,6 +323,7 @@ export const FilamentHubPage = () => {
                 <div className="filament-left-col">
                   <div className="filament-spool-viewer-wrap">
                     <FilamentSpoolViewer
+                      key={currentSubMeta.subCategoryKey || currentSubMeta.id || currentSubMeta.displayName}
                       activeColor={selectedColor}
                       availableColors={availableColors}
                       onSelectColor={setSelectedColor}
@@ -248,7 +357,7 @@ export const FilamentHubPage = () => {
                         Bed Temp: <strong style={{ color: 'var(--text-primary)' }}>{currentSubMeta.bedTemp}</strong>
                       </div>
                       <div style={{ color: 'var(--text-secondary)' }}>
-                        Print Speed: <strong style={{ color: '#0066CC' }}>{currentSubMeta.speed}</strong>
+                        Print Speed: <strong style={{ color: 'var(--primary)' }}>{currentSubMeta.speed}</strong>
                       </div>
                       <div style={{ color: 'var(--text-secondary)' }}>
                         Dimensional: <strong style={{ color: 'var(--text-primary)' }}>±0.02 mm</strong>
@@ -262,6 +371,10 @@ export const FilamentHubPage = () => {
                   {/* Title & Wishlist Star Button */}
                   <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '16px', marginBottom: '12px' }}>
                     <div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginBottom: '8px', padding: '3px 10px', borderRadius: '999px', background: 'var(--primary-soft, rgba(230, 41, 46, 0.12))', border: '1px solid var(--primary-border, rgba(230, 41, 46, 0.35))', fontSize: '11px', fontWeight: '800', color: 'var(--primary)' }}>
+                        <Sparkles size={12} />
+                        <span>{currentSubMeta.badge || 'Festive Studio Edition'}</span>
+                      </div>
                       <h1
                         className="filament-title-h1"
                         style={{
@@ -322,7 +435,7 @@ export const FilamentHubPage = () => {
                       style={{
                         background: 'none',
                         border: 'none',
-                        color: '#0066CC',
+                        color: 'var(--primary)',
                         fontSize: '13px',
                         fontWeight: '700',
                         cursor: 'pointer',
@@ -344,28 +457,36 @@ export const FilamentHubPage = () => {
 
                       <div className="filament-type-pills" style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
                         {enabledTypeOptions.map((opt) => {
-                          const isChosen = selectedType === opt.label;
+                          const isChosen = selectedType === opt.label && opt.available;
+                          const isUnavailable = !opt.available;
                           return (
                             <div key={opt.id} style={{ position: 'relative' }}>
                               <button
                                 type="button"
-                                onClick={() => setSelectedType(opt.label)}
+                                className={`filament-option-pill ${isChosen ? 'is-active' : ''}`}
+                                disabled={isUnavailable}
+                                title={isUnavailable ? `${opt.label} — Currently Out of Stock` : opt.label}
+                                onClick={() => {
+                                  if (!isUnavailable) setSelectedType(opt.label);
+                                }}
                                 style={{
-                                  background: isChosen ? "#0066CC" : "var(--bg-surface)",
-                                  color: isChosen ? "#FFFFFF" : "var(--text-primary)",
-                                  border: `1.5px solid ${isChosen ? "#0066CC" : "var(--border-color)"}`,
-                                  borderRadius: '8px',
+                                  position: 'relative',
+                                  overflow: 'hidden',
+                                  background: isChosen ? undefined : "var(--glass-bg-elevated)",
+                                  color: isChosen ? "var(--primary-btn-text, #FFFFFF)" : (isUnavailable ? "var(--text-secondary)" : "var(--text-primary)"),
+                                  border: `1.5px ${isUnavailable ? 'dashed' : 'solid'} ${isChosen ? "var(--primary)" : "var(--glass-border)"}`,
+                                  borderRadius: '10px',
                                   padding: '9px 18px',
                                   fontSize: '13px',
                                   fontWeight: '700',
-                                  cursor: 'pointer',
-                                  transition: 'all 0.2s ease',
-                                  boxShadow: isChosen ? "0 4px 12px rgba(0, 102, 204, 0.25)" : "none"
+                                  cursor: isUnavailable ? 'not-allowed' : 'pointer',
+                                  opacity: isUnavailable ? 0.56 : 1
                                 }}
                               >
-                                {opt.label}
+                                <span>{opt.label}</span>
+                                {isUnavailable && <OutOfStockCrossLine />}
                               </button>
-                              {opt.showNew && (
+                              {opt.showNew && opt.tagText && (
                                 <span
                                   style={{
                                     position: 'absolute',
@@ -378,10 +499,12 @@ export const FilamentHubPage = () => {
                                     padding: '1px 5px',
                                     borderRadius: '4px',
                                     letterSpacing: '0.5px',
-                                    pointerEvents: 'none'
+                                    pointerEvents: 'none',
+                                    textTransform: 'uppercase',
+                                    opacity: isUnavailable ? 0.55 : 1
                                   }}
                                 >
-                                  NEW
+                                  {opt.tagText}
                                 </span>
                               )}
                             </div>
@@ -401,26 +524,34 @@ export const FilamentHubPage = () => {
                       <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                         {enabledWeightOptions.map((wtObj) => {
                           const wt = wtObj.label;
-                          const isChosen = selectedWeight === wt;
+                          const isChosen = selectedWeight === wt && wtObj.available;
+                          const isUnavailable = !wtObj.available;
                           return (
                             <button
                               key={wtObj.id || wt}
                               type="button"
-                              onClick={() => setSelectedWeight(wt)}
+                              className={`filament-option-pill ${isChosen ? 'is-active' : ''}`}
+                              disabled={isUnavailable}
+                              title={isUnavailable ? `${wt} — Currently Out of Stock` : wt}
+                              onClick={() => {
+                                if (!isUnavailable) setSelectedWeight(wt);
+                              }}
                               style={{
-                                background: isChosen ? "#0066CC" : "var(--bg-surface)",
-                                color: isChosen ? "#FFFFFF" : "var(--text-primary)",
-                                border: `1.5px solid ${isChosen ? "#0066CC" : "var(--border-color)"}`,
-                                borderRadius: '8px',
+                                position: 'relative',
+                                overflow: 'hidden',
+                                background: isChosen ? undefined : "var(--glass-bg-elevated)",
+                                color: isChosen ? "var(--primary-btn-text, #FFFFFF)" : (isUnavailable ? "var(--text-secondary)" : "var(--text-primary)"),
+                                border: `1.5px ${isUnavailable ? 'dashed' : 'solid'} ${isChosen ? "var(--primary)" : "var(--glass-border)"}`,
+                                borderRadius: '10px',
                                 padding: '8px 20px',
                                 fontSize: '13px',
                                 fontWeight: '700',
-                                cursor: 'pointer',
-                                transition: 'all 0.2s ease',
-                                boxShadow: isChosen ? "0 4px 12px rgba(0, 102, 204, 0.25)" : "none"
+                                cursor: isUnavailable ? 'not-allowed' : 'pointer',
+                                opacity: isUnavailable ? 0.56 : 1
                               }}
                             >
-                              {wt}
+                              <span>{wt}</span>
+                              {isUnavailable && <OutOfStockCrossLine />}
                             </button>
                           );
                         })}
@@ -432,7 +563,7 @@ export const FilamentHubPage = () => {
                   <div style={{ marginBottom: '28px' }}>
                     <div style={{ fontSize: '14px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '12px' }}>
                       Color:{' '}
-                      <span style={{ color: '#0066CC', fontWeight: '800' }}>
+                      <span style={{ color: 'var(--primary)', fontWeight: '800' }}>
                         {hoveredColor ? hoveredColor.name : selectedColor.name}
                       </span>
                     </div>
@@ -458,7 +589,7 @@ export const FilamentHubPage = () => {
                           >
                             <button
                               type="button"
-                              className="filament-swatch-btn"
+                              className={`filament-swatch-btn ${isSelected ? 'is-selected' : ''}`}
                               onClick={() => setSelectedColor(col)}
                               onMouseEnter={() => setHoveredColor(col)}
                               onMouseLeave={() => setHoveredColor(null)}
@@ -469,19 +600,16 @@ export const FilamentHubPage = () => {
                                 borderRadius: '50%',
                                 backgroundColor: col.hex,
                                 border: isSelected
-                                  ? '2.5px solid #0066CC'
+                                  ? '2.5px solid var(--primary)'
                                   : isHovered
-                                  ? '2px solid #64748B'
-                                  : '1.5px solid rgba(0, 0, 0, 0.15)',
+                                  ? '2px solid #94A3B8'
+                                  : '1.5px solid rgba(255, 255, 255, 0.22)',
                                 outline: isSelected ? '2px solid #FFFFFF' : 'none',
                                 outlineOffset: '-4px',
                                 cursor: 'pointer',
                                 padding: 0,
-                                transform: isSelected || isHovered ? 'scale(1.15)' : 'scale(1)',
-                                transition: 'transform 0.15s ease, border-color 0.15s ease',
-                                boxShadow: isSelected
-                                  ? '0 2px 8px rgba(0, 102, 204, 0.4)'
-                                  : '0 1px 3px rgba(0,0,0,0.1)'
+                                transform: isSelected || isHovered ? 'scale(1.18)' : 'scale(1)',
+                                transition: 'transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease'
                               }}
                             />
 
@@ -615,28 +743,30 @@ export const FilamentHubPage = () => {
                       <button
                         type="button"
                         className="filament-add-cart-btn"
+                        disabled={isSelectedVariantOutOfStock}
                         onClick={handleAddToCart}
                         style={{
                           flex: 1,
                           minWidth: '160px',
-                          background: 'linear-gradient(135deg, #0066CC, #004C99)',
+                          background: isSelectedVariantOutOfStock ? '#64748B' : 'linear-gradient(135deg, #0066CC, #004C99)',
                           color: '#FFFFFF',
                           border: 'none',
                           borderRadius: '8px',
                           padding: '12px 24px',
                           fontSize: '14px',
                           fontWeight: '800',
-                          cursor: 'pointer',
+                          cursor: isSelectedVariantOutOfStock ? 'not-allowed' : 'pointer',
+                          opacity: isSelectedVariantOutOfStock ? 0.7 : 1,
                           display: 'inline-flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           gap: '8px',
-                          boxShadow: '0 4px 16px rgba(0, 102, 204, 0.35)',
+                          boxShadow: isSelectedVariantOutOfStock ? 'none' : '0 4px 16px rgba(0, 102, 204, 0.35)',
                           transition: 'all 0.2s ease'
                         }}
                       >
                         <ShoppingCart size={15} />
-                        <span>Add to Cart</span>
+                        <span>{isSelectedVariantOutOfStock ? 'Out of Stock' : 'Add to Cart'}</span>
                       </button>
                     </div>
 
@@ -713,10 +843,12 @@ export const FilamentHubPage = () => {
           <button
             type="button"
             className="filament-sticky-cta"
+            disabled={isSelectedVariantOutOfStock}
             onClick={handleAddToCart}
+            style={{ opacity: isSelectedVariantOutOfStock ? 0.7 : 1, cursor: isSelectedVariantOutOfStock ? 'not-allowed' : 'pointer' }}
           >
             <ShoppingCart size={14} />
-            <span>Add to Cart</span>
+            <span>{isSelectedVariantOutOfStock ? 'Out of Stock' : 'Add to Cart'}</span>
           </button>
         </div>
 

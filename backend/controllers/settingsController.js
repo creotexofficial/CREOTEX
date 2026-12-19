@@ -1,6 +1,20 @@
 import asyncHandler from '../utils/asyncHandler.js';
 import StoreSettings from '../models/StoreSettings.js';
 
+// @desc    Get lightweight storefront version for smart cache validation
+// @route   GET /api/settings/version
+// @access  Public
+export const getSettingsVersion = asyncHandler(async (req, res) => {
+  const settings = await StoreSettings.findOne().select('storefrontVersion updatedAt').lean();
+  const version = settings?.storefrontVersion ?? (settings?.updatedAt ? new Date(settings.updatedAt).getTime() : 1);
+
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.json({
+    success: true,
+    data: { version }
+  });
+});
+
 // @desc    Get store configuration and settings
 // @route   GET /api/settings
 // @access  Public
@@ -55,6 +69,7 @@ export const updateSettings = asyncHandler(async (req, res) => {
     }
   });
 
+  settings.storefrontVersion = (Number(settings.storefrontVersion) || 1) + 1;
   const updatedSettings = await settings.save();
 
   res.json({

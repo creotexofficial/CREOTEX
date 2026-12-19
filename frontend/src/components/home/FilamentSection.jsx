@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { DEFAULT_FILAMENT_COLORS, FILAMENT_SUBCATEGORIES } from '../../data/productsData';
+import { resolveImageUrl } from '../../data/productImages';
 
 const MAX_VISIBLE_SWATCHES = 11;
 
@@ -35,11 +36,12 @@ const FILTER_TABS = [
 
 const getColorImage = (col) => {
   if (!col) return '';
+  let raw = '';
   if (Array.isArray(col.images)) {
-    const first = col.images.find(Boolean);
-    if (first) return first;
+    raw = col.images.find(Boolean) || '';
   }
-  return col.image || '';
+  if (!raw) raw = col.image || '';
+  return raw ? (resolveImageUrl(raw) || raw) : '';
 };
 
 const FilamentSeriesCard = ({ sub, matchedProduct, animDelay, onNavigate }) => {
@@ -47,12 +49,11 @@ const FilamentSeriesCard = ({ sub, matchedProduct, animDelay, onNavigate }) => {
   const accent = sub.accentColor || '#EF4444';
 
   const validColors = useMemo(() => {
-    const raw = (matchedProduct?.colors && matchedProduct.colors.length > 0)
-      ? matchedProduct.colors
-      : (Array.isArray(sub.colors) && sub.colors.length > 0)
-      ? sub.colors
-      : DEFAULT_FILAMENT_COLORS;
-    return raw.filter(c => c && (c.hex || c.name));
+    const subColors = Array.isArray(sub.colors) ? sub.colors.filter(c => c && (c.hex || c.name)) : [];
+    const prodColors = Array.isArray(matchedProduct?.colors) ? matchedProduct.colors.filter(c => c && (c.hex || c.name)) : [];
+    if (subColors.length > 0) return subColors;
+    if (prodColors.length > 0) return prodColors;
+    return DEFAULT_FILAMENT_COLORS;
   }, [matchedProduct?.colors, sub.colors]);
 
   const visibleColors = validColors.slice(0, MAX_VISIBLE_SWATCHES);
@@ -60,9 +61,11 @@ const FilamentSeriesCard = ({ sub, matchedProduct, animDelay, onNavigate }) => {
 
   const hoveredImg = hoveredColor ? getColorImage(hoveredColor) : '';
   const isTintedPreview = Boolean(hoveredColor && !hoveredImg);
+  const subCoverImg = sub.image ? (resolveImageUrl(sub.image) || sub.image) : '';
+  const firstColorImg = validColors[0] ? getColorImage(validColors[0]) : '';
   const displayImg = hoveredColor
     ? (hoveredImg || '/filaments/spool_white_dragon.jpg')
-    : (sub.image || '/filaments/spool_pla_blue.jpg');
+    : (subCoverImg || firstColorImg || '/filaments/spool_pla_blue.jpg');
 
   const priceNum = sub?.price != null ? Number(sub.price) : null;
   const origPriceNum = sub?.originalPrice != null ? Number(sub.originalPrice) : null;

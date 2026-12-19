@@ -4,6 +4,14 @@ import asyncHandler from '../utils/asyncHandler.js';
 import MediaAsset from '../models/MediaAsset.js';
 import { protect, adminOnly } from '../middleware/authMiddleware.js';
 
+const normalizeHexCode = (raw) => {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const withHash = trimmed.startsWith('#') ? trimmed : `#${trimmed}`;
+  return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(withHash) ? withHash.toUpperCase() : '';
+};
+
 const isSafeMediaUrl = (raw) => {
   if (typeof raw !== 'string') return false;
   const trimmed = raw.trim();
@@ -59,7 +67,9 @@ router.post(
         width: Number(item.width) || 0,
         height: Number(item.height) || 0,
         sizeBytes: Number(item.sizeBytes) || item.url.length,
-        source: item.source || 'Library'
+        source: item.source || 'Library',
+        colorName: (item.colorName || '').toString().trim().slice(0, 80),
+        hexCode: normalizeHexCode(item.hexCode || '')
       }));
 
     if (sanitized.length === 0) {
@@ -114,6 +124,8 @@ router.put(
     }
 
     if (req.body.name !== undefined) asset.name = String(req.body.name).trim().slice(0, 120);
+    if (req.body.colorName !== undefined) asset.colorName = String(req.body.colorName).trim().slice(0, 80);
+    if (req.body.hexCode !== undefined) asset.hexCode = normalizeHexCode(String(req.body.hexCode));
     if (req.body.url !== undefined) {
       if (!isSafeMediaUrl(req.body.url)) {
         res.status(400);

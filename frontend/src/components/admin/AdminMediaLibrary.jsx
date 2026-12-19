@@ -17,27 +17,16 @@ import {
   Copy,
   CheckSquare,
   Square,
-  Layers
+  Layers,
+  Palette,
+  Save
 } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { resolveImageUrl } from '../../data/productImages';
 import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
 import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 
-const STUDIO_FILAMENT_FILES = [
-  { src: '/filaments/spool_petg_orange.jpg', label: 'PETG Orange Spool' },
-  { src: '/filaments/spool_pla_blue.jpg', label: 'PLA Blue Spool' },
-  { src: '/filaments/spool_petg_cf.jpg', label: 'PETG Carbon Spool' },
-  { src: '/filaments/dragon_model_black.jpg', label: '3D Crystal Dragon' },
-  { src: '/filaments/spool_abs_red.jpg', label: 'ABS Red Spool' },
-  { src: '/filaments/spool_asa_teal.jpg', label: 'ASA Teal Spool' },
-  { src: '/filaments/spool_pla_matte.jpg', label: 'PLA Matte Spool' },
-  { src: '/filaments/spool_petg_trans.jpg', label: 'PETG Clear Spool' },
-  { src: '/filaments/spool_black_dragon.jpg', label: 'Black Spool & Dragon' },
-  { src: '/filaments/spool_white_dragon.jpg', label: 'White Spool & Dragon' },
-  { src: '/filaments/spool_yellow_dragon.jpg', label: 'Yellow Spool & Dragon' },
-  { src: '/filaments/refill_spool_pack.jpg', label: 'Refill Spool Pack' }
-];
+const isDeletedStaticAsset = (url) => typeof url === 'string' && url.trim().startsWith('/filaments/');
 
 const ASPECT_PRESETS = [
   { id: 'free', label: 'Free', ratio: null },
@@ -53,7 +42,14 @@ const PAGE_BATCH_SIZE = 24;
  * Lightweight Native HTML5 Canvas Image Editor Modal (Crop, Zoom, Cut, Rotate, Flip)
  * Zero external dependencies — renders cleanly on demand only.
  */
-const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy, showToast }) => {
+const normalizeHexInput = (val) => {
+  const s = String(val || '').trim();
+  if (!s) return '';
+  const withHash = s.startsWith('#') ? s : `#${s}`;
+  return /^#[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/.test(withHash) ? withHash.toUpperCase() : s;
+};
+
+const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy, onSaveMetadata, showToast }) => {
   const previewCanvasRef = useRef(null);
   const loadedImgRef = useRef(null);
   const dragStateRef = useRef(null);
@@ -73,6 +69,8 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
   const [cutBox, setCutBox] = useState({ x: 30, y: 30, w: 40, h: 40 }); // inner cutout %
   const { requestGuardedAction } = useAdminUnsaved();
   const [editName, setEditName] = useState(imageItem?.label || 'Edited Image');
+  const [editColorName, setEditColorName] = useState(imageItem?.colorName || '');
+  const [editHexCode, setEditHexCode] = useState(imageItem?.hexCode || '');
   const [isSaving, setIsSaving] = useState(false);
 
   // Load image into canvas safely
@@ -282,11 +280,23 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
   const handleSave = async (mode) => {
     setIsSaving(true);
     try {
+      const cleanHex = normalizeHexInput(editHexCode);
+      const validHex = /^#[0-9A-F]{3}([0-9A-F]{3})?$/i.test(cleanHex) ? cleanHex : '';
       const result = exportEditedDataUrl();
       if (mode === 'replace') {
-        await onSaveReplace(imageItem, { ...result, name: editName });
+        await onSaveReplace(imageItem, {
+          ...result,
+          name: editName,
+          colorName: editColorName.trim(),
+          hexCode: validHex
+        });
       } else {
-        await onSaveCopy(imageItem, { ...result, name: `${editName} (Edited)` });
+        await onSaveCopy(imageItem, {
+          ...result,
+          name: `${editName} (Edited)`,
+          colorName: editColorName.trim(),
+          hexCode: validHex
+        });
       }
       onClose();
       return true;
@@ -303,6 +313,23 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
     }
   };
 
+  const handleSaveMetaOnly = async () => {
+    if (!onSaveMetadata) return;
+    setIsSaving(true);
+    try {
+      const cleanHex = normalizeHexInput(editHexCode);
+      const validHex = /^#[0-9A-F]{3}([0-9A-F]{3})?$/i.test(cleanHex) ? cleanHex : '';
+      await onSaveMetadata(imageItem, {
+        name: editName.trim() || imageItem?.label || 'Image Asset',
+        colorName: editColorName.trim(),
+        hexCode: validHex
+      });
+      onClose();
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const isMediaEditDirty = Boolean(
     zoom !== 1 ||
     pan.x !== 0 ||
@@ -311,7 +338,9 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
     flipX ||
     aspectId !== '1:1' ||
     cutMode !== 'crop' ||
-    editName !== (imageItem?.label || 'Edited Image')
+    editName !== (imageItem?.label || 'Edited Image') ||
+    editColorName !== (imageItem?.colorName || '') ||
+    editHexCode !== (imageItem?.hexCode || '')
   );
 
   useAdminUnsavedGuard('media-editor-modal', {
@@ -391,7 +420,7 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
               </div>
             </div>
 
-            {/* Right: Crop, Zoom, Cut & Transform Controls */}
+            {/* Right: Metadata, Crop, Zoom, Cut & Transform Controls */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
                 <label className="admin-form-label">Image Name</label>
@@ -401,6 +430,60 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
                 />
+              </div>
+
+              {/* Color Name & Hex Code Metadata */}
+              <div style={{ background: 'var(--bg-secondary)', padding: '10px 12px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--text-primary)', marginBottom: '8px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <Palette size={14} color="#EA580C" /> Color Name &amp; Hex Code (Auto-Fill in Filament Hub)
+                  </span>
+                  {(editColorName || editHexCode) && (
+                    <button
+                      type="button"
+                      onClick={() => { setEditColorName(''); setEditHexCode(''); }}
+                      style={{ background: 'none', border: 'none', color: '#EF4444', fontSize: '11px', fontWeight: '700', cursor: 'pointer', padding: 0 }}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '8px', alignItems: 'end' }}>
+                  <div>
+                    <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                      Color Name
+                    </label>
+                    <input
+                      type="text"
+                      className="admin-form-input"
+                      placeholder="e.g. Crimson Red"
+                      value={editColorName}
+                      onChange={(e) => setEditColorName(e.target.value)}
+                      style={{ fontSize: '12px', height: '32px' }}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
+                      Hex Code
+                    </label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <input
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(editHexCode) ? editHexCode : '#DC2626'}
+                        onChange={(e) => setEditHexCode(e.target.value.toUpperCase())}
+                        style={{ width: '32px', height: '32px', padding: '1px', border: '1px solid var(--border-color)', borderRadius: '5px', cursor: 'pointer', background: 'transparent', flexShrink: 0 }}
+                      />
+                      <input
+                        type="text"
+                        className="admin-form-input"
+                        placeholder="#DC2626"
+                        value={editHexCode}
+                        onChange={(e) => setEditHexCode(e.target.value.toUpperCase())}
+                        style={{ fontSize: '12px', height: '32px', fontFamily: 'monospace', minWidth: 0 }}
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* Zoom Slider */}
@@ -580,6 +663,19 @@ const ImageCanvasEditorModal = ({ imageItem, onClose, onSaveReplace, onSaveCopy,
           <button type="button" onClick={() => requestGuardedAction(onClose, 'media-editor-modal')} className="admin-action-pill-btn">
             Cancel
           </button>
+          {imageItem?.id && (
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={handleSaveMetaOnly}
+              className="admin-action-pill-btn"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', borderColor: '#0066CC', color: '#0066CC' }}
+              title="Save Image Name, Color Name & Hex Code without re-cropping"
+            >
+              <Save size={14} />
+              <span>Save Name &amp; Hex</span>
+            </button>
+          )}
           <button
             type="button"
             disabled={!imgLoaded || isSaving}
@@ -630,6 +726,8 @@ export const AdminMediaLibrary = () => {
   const [editingItem, setEditingItem] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState(null); // { mode: 'single' | 'bulk', item?, step: 1 | 2, isDeleting?: boolean }
   const [syncNotice, setSyncNotice] = useState(null); // { type: 'success' | 'warning' | 'error', text: string }
+  const [uploadColorName, setUploadColorName] = useState('');
+  const [uploadHexCode, setUploadHexCode] = useState('');
 
   const loadLibrary = useCallback(async (forceRefresh = false) => {
     const cached = mediaLibraryService.getCached();
@@ -657,74 +755,67 @@ export const AdminMediaLibrary = () => {
     loadLibrary(false);
   }, [loadLibrary]);
 
-  // Build deduplicated catalog of ALL images across Database + Website
+  // Build deduplicated catalog strictly from uploaded Database Media Library (MongoDB MediaAsset)
   const allImages = useMemo(() => {
     const deletedSet = new Set(
       (deletedMediaUrls || []).flatMap((u) => [u, resolveImageUrl(u)].filter(Boolean))
     );
     const map = new Map();
 
-    const addEntry = (rawUrl, label, usageTag, extra = {}) => {
+    // Collect where each URL is currently used across Hero, Filaments, and Products
+    const usageMap = new Map();
+    const recordUsage = (rawUrl, tag) => {
+      if (!rawUrl || isDeletedStaticAsset(rawUrl)) return;
+      const resolved = resolveImageUrl(rawUrl) || (typeof rawUrl === 'string' && rawUrl.startsWith('data:') ? rawUrl : null);
+      if (!resolved) return;
+      if (!usageMap.has(resolved)) usageMap.set(resolved, new Set());
+      usageMap.get(resolved).add(tag);
+    };
+
+    (heroSlides || []).forEach((s) => recordUsage(s?.imageUrl, 'Hero'));
+    (filamentSubcategories || []).forEach((sub) => {
+      recordUsage(sub?.image, 'Filament');
+      (sub?.colors || []).forEach((col) => {
+        recordUsage(col?.image, 'Filament');
+        (col?.images || []).forEach((u) => recordUsage(u, 'Filament'));
+      });
+    });
+    (products || []).forEach((p) => {
+      recordUsage(p?.image, 'Product');
+      (p?.colors || []).forEach((col) => {
+        recordUsage(col?.image, 'Product');
+        (col?.images || []).forEach((u) => recordUsage(u, 'Product'));
+      });
+    });
+
+    (libraryAssets || []).forEach((item) => {
+      const rawUrl = item?.url;
+      if (!rawUrl || isDeletedStaticAsset(rawUrl)) return;
       const resolved = resolveImageUrl(rawUrl) || (typeof rawUrl === 'string' && rawUrl.startsWith('data:') ? rawUrl : null);
       if (!resolved) return;
       if (deletedSet.has(rawUrl) || deletedSet.has(resolved)) return;
+      if (map.has(resolved)) return;
 
-      const existing = map.get(resolved);
-      if (existing) {
-        if (!existing.usages.includes(usageTag)) existing.usages.push(usageTag);
-        if (extra.id && !existing.id) existing.id = extra.id;
-        return;
+      const usages = ['Library'];
+      const usedIn = usageMap.get(resolved);
+      if (usedIn) {
+        usedIn.forEach((tag) => {
+          if (!usages.includes(tag)) usages.push(tag);
+        });
       }
+
       map.set(resolved, {
         src: resolved,
         rawUrl,
-        id: extra.id || null,
-        label: label || 'Store Image',
-        usages: [usageTag],
-        width: extra.width || 0,
-        height: extra.height || 0,
-        sizeBytes: extra.sizeBytes || 0
+        id: item.id || null,
+        label: item.name || 'Uploaded Photo',
+        colorName: item.colorName || '',
+        hexCode: item.hexCode || '',
+        usages,
+        width: item.width || 0,
+        height: item.height || 0,
+        sizeBytes: item.sizeBytes || 0
       });
-    };
-
-    // 1. Uploaded Media Library Assets (strictly from MongoDB MediaAsset)
-    (libraryAssets || []).forEach((item) => {
-      addEntry(item.url, item.name || 'Uploaded Photo', 'Library', {
-        id: item.id,
-        width: item.width,
-        height: item.height,
-        sizeBytes: item.sizeBytes
-      });
-    });
-
-    // 2. Hero Banners & Slides
-    (heroSlides || []).forEach((s, i) => {
-      if (s?.imageUrl) {
-        addEntry(s.imageUrl, `Hero #${i + 1}: ${s.titleHighlight || s.title || 'Slide'}`, 'Hero');
-      }
-    });
-
-    // 3. Filament Subcategories & Colors
-    (filamentSubcategories || []).forEach((sub) => {
-      if (sub?.image) {
-        addEntry(sub.image, `${sub.displayName || sub.subCategoryKey}`, 'Filament');
-      }
-      (sub?.colors || []).forEach((col) => {
-        if (col?.image) addEntry(col.image, `${sub.displayName} · ${col.name}`, 'Filament');
-        (col?.images || []).forEach((u, idx) => {
-          addEntry(u, `${sub.displayName} · ${col.name} #${idx + 1}`, 'Filament');
-        });
-      });
-    });
-
-    // 4. Products Database
-    (products || []).forEach((p) => {
-      if (p?.image) addEntry(p.image, p.name || p.sku || 'Product', 'Product');
-    });
-
-    // 5. Built-in Studio Assets
-    STUDIO_FILAMENT_FILES.forEach((f) => {
-      addEntry(f.src, f.label, 'Studio');
     });
 
     return Array.from(map.values());
@@ -740,6 +831,8 @@ export const AdminMediaLibrary = () => {
       if (q) {
         return (
           item.label.toLowerCase().includes(q) ||
+          (item.colorName && item.colorName.toLowerCase().includes(q)) ||
+          (item.hexCode && item.hexCode.toLowerCase().includes(q)) ||
           item.usages.some((u) => u.toLowerCase().includes(q)) ||
           item.src.toLowerCase().includes(q)
         );
@@ -758,6 +851,10 @@ export const AdminMediaLibrary = () => {
       return;
     }
 
+    const cleanTagColor = uploadColorName.trim();
+    const cleanTagHex = normalizeHexInput(uploadHexCode);
+    const validTagHex = /^#[0-9A-F]{3}([0-9A-F]{3})?$/i.test(cleanTagHex) ? cleanTagHex : '';
+
     setUploadProgress({ done: 0, total: files.length });
     const compressedBatch = [];
 
@@ -766,7 +863,11 @@ export const AdminMediaLibrary = () => {
       const results = await Promise.all(
         slice.map((file) => compressImageFile(file).catch(() => null))
       );
-      results.filter(Boolean).forEach((item) => compressedBatch.push(item));
+      results.filter(Boolean).forEach((item) => compressedBatch.push({
+        ...item,
+        ...(cleanTagColor ? { colorName: cleanTagColor } : {}),
+        ...(validTagHex ? { hexCode: validTagHex } : {})
+      }));
       setUploadProgress({ done: Math.min(i + slice.length, files.length), total: files.length });
     }
 
@@ -860,6 +961,20 @@ export const AdminMediaLibrary = () => {
       showToast('Saved new edited copy to Image Library!', 'success');
     } catch (err) {
       setSyncNotice({ type: 'error', text: `Failed to save copy to MongoDB: ${err?.message || 'server error'}` });
+    }
+  };
+
+  const handleSaveMetadata = async (oldItem, meta) => {
+    try {
+      if (oldItem?.id) {
+        await mediaLibraryService.updateAsset(oldItem.id, oldItem.src, meta);
+      }
+      const cached = mediaLibraryService.getCached();
+      setLibraryAssets(cached !== null ? cached : await mediaLibraryService.list());
+      setSyncNotice({ type: 'success', text: `Saved name & hex metadata for "${meta.name}"!` });
+      showToast('Image name & hex code saved!', 'success');
+    } catch (err) {
+      setSyncNotice({ type: 'error', text: `Failed to save metadata to MongoDB: ${err?.message || 'server error'}` });
     }
   };
 
@@ -1029,6 +1144,64 @@ export const AdminMediaLibrary = () => {
         </div>
       )}
 
+      {/* Optional Color Name & Hex Code Pre-Tag Bar for Uploads */}
+      <div
+        style={{
+          background: 'var(--bg-card)',
+          border: '1px solid var(--border-color)',
+          borderRadius: '12px',
+          padding: '12px 16px',
+          marginBottom: '12px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', fontWeight: '800', color: 'var(--text-primary)' }}>
+          <Palette size={16} color="#EA580C" />
+          <span>Tag Color Name &amp; Hex Code on Upload (Optional):</span>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', flex: '1 1 340px', justifyContent: 'flex-end' }}>
+          <input
+            type="text"
+            className="admin-form-input"
+            placeholder="Color Name (e.g. Crimson Red)"
+            value={uploadColorName}
+            onChange={(e) => setUploadColorName(e.target.value)}
+            style={{ fontSize: '12px', height: '34px', flex: '1 1 160px', maxWidth: '220px' }}
+          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+            <input
+              type="color"
+              value={/^#[0-9a-fA-F]{6}$/.test(uploadHexCode) ? uploadHexCode : '#DC2626'}
+              onChange={(e) => setUploadHexCode(e.target.value.toUpperCase())}
+              style={{ width: '34px', height: '34px', padding: '2px', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', background: 'transparent' }}
+              title="Pick Hex Code for uploaded image"
+            />
+            <input
+              type="text"
+              className="admin-form-input"
+              placeholder="#DC2626"
+              value={uploadHexCode}
+              onChange={(e) => setUploadHexCode(e.target.value.toUpperCase())}
+              style={{ fontSize: '12px', height: '34px', width: '96px', fontFamily: 'monospace' }}
+            />
+          </div>
+          {(uploadColorName || uploadHexCode) && (
+            <button
+              type="button"
+              onClick={() => { setUploadColorName(''); setUploadHexCode(''); }}
+              style={{ background: 'none', border: 'none', color: '#EF4444', fontSize: '11.5px', fontWeight: '700', cursor: 'pointer', padding: '4px 6px' }}
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Multi-Image Dropzone */}
       <input
         ref={fileInputRef}
@@ -1110,8 +1283,7 @@ export const AdminMediaLibrary = () => {
             { id: 'library', label: 'Library' },
             { id: 'hero', label: 'Hero Banners' },
             { id: 'product', label: 'Products' },
-            { id: 'filament', label: 'Filaments' },
-            { id: 'studio', label: 'Studio Assets' }
+            { id: 'filament', label: 'Filaments' }
           ].map((tab) => (
             <button
               key={tab.id}
@@ -1252,6 +1424,67 @@ export const AdminMediaLibrary = () => {
                       {item.label}
                     </div>
 
+                    {(item.colorName || item.hexCode) ? (
+                      <div
+                        onClick={() => setEditingItem(item)}
+                        title="Click to edit Color Name or Hex Code"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          background: 'var(--bg-surface)',
+                          border: '1px solid var(--border-color)',
+                          fontSize: '11px',
+                          fontWeight: '700',
+                          color: 'var(--text-primary)',
+                          cursor: 'pointer',
+                          maxWidth: '100%'
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: '12px',
+                            height: '12px',
+                            borderRadius: '50%',
+                            backgroundColor: item.hexCode || '#94A3B8',
+                            border: '1px solid rgba(0,0,0,0.25)',
+                            flexShrink: 0
+                          }}
+                        />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {item.colorName || 'Color'}
+                        </span>
+                        {item.hexCode && (
+                          <span style={{ fontFamily: 'monospace', color: 'var(--text-secondary)', fontSize: '10.5px', flexShrink: 0 }}>
+                            {item.hexCode}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setEditingItem(item)}
+                        style={{
+                          alignSelf: 'flex-start',
+                          background: 'rgba(0, 102, 204, 0.08)',
+                          border: '1px dashed rgba(0, 102, 204, 0.35)',
+                          color: '#0066CC',
+                          borderRadius: '6px',
+                          padding: '2px 8px',
+                          fontSize: '10.5px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px'
+                        }}
+                      >
+                        <Palette size={10} /> + Set Name &amp; Hex
+                      </button>
+                    )}
+
                     <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                       {item.usages.map((tag) => (
                         <span
@@ -1358,6 +1591,7 @@ export const AdminMediaLibrary = () => {
           onClose={() => setEditingItem(null)}
           onSaveReplace={handleSaveReplace}
           onSaveCopy={handleSaveCopy}
+          onSaveMetadata={handleSaveMetadata}
           showToast={showToast}
         />
       )}

@@ -30,6 +30,16 @@ const mediaAssetSchema = new mongoose.Schema(
     source: {
       type: String,
       default: 'Library'
+    },
+    colorName: {
+      type: String,
+      default: '',
+      trim: true
+    },
+    hexCode: {
+      type: String,
+      default: '',
+      trim: true
     }
   },
   {

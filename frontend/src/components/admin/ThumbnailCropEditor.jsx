@@ -13,7 +13,6 @@ import {
   ZoomIn
 } from 'lucide-react';
 import { resolveImageUrl } from '../../data/productImages';
-import { mediaLibraryService } from '../../services/mediaLibraryService';
 
 const BG_PRESETS = [
   { id: 'white', label: 'Studio White', color: '#FFFFFF' },
@@ -32,6 +31,7 @@ export const ThumbnailCropEditor = ({
   defaultBg = '#FFFFFF',
   sourceTag = 'Product',
   title = 'Live Thumbnail Adjust & Crop',
+  previewMeta = null,
   onApply,
   onClose
 }) => {
@@ -39,29 +39,69 @@ export const ThumbnailCropEditor = ({
   const viewportRef = useRef(null);
   const dragStateRef = useRef({ active: false, startX: 0, startY: 0, startPanX: 0, startPanY: 0 });
 
-  const [vpSize, setVpSize] = useState({ width: 320, height: aspectRatio === '1/1' ? 320 : 240 });
+  const [vpSize, setVpSize] = useState({ width: aspectRatio === '1/1' ? 260 : 320, height: aspectRatio === '1/1' ? 260 : 240 });
   const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
   const [aspect, setAspect] = useState(aspectRatio);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 }); // Normalized fraction of viewport width/height
-  const [rotate, setRotate] = useState(0);
-  const [flipX, setFlipX] = useState(false);
-  const [brightness, setBrightness] = useState(100);
-  const [contrast, setContrast] = useState(100);
-  const [saturate, setSaturate] = useState(100);
-  const [bgColor, setBgColor] = useState(defaultBg);
+
+  const makeDefaultTransform = () => ({
+    zoom: 1,
+    pan: { x: 0, y: 0 },
+    rotate: 0,
+    flipX: false,
+    brightness: 100,
+    contrast: 100,
+    saturate: 100,
+    bgColor: defaultBg
+  });
+
+  // Independent saved adjustments per layout ratio (4:3 Card vs 1:1 Square)
+  const [transformsByAspect, setTransformsByAspect] = useState(() => ({
+    '4/3': makeDefaultTransform(),
+    '1/1': makeDefaultTransform()
+  }));
   const [isApplying, setIsApplying] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const activeTransform = transformsByAspect[aspect] || makeDefaultTransform();
+  const { zoom, pan, rotate, flipX, brightness, contrast, saturate, bgColor } = activeTransform;
+
+  const updateActiveTransform = useCallback((updater) => {
+    setTransformsByAspect((prev) => {
+      const current = prev[aspect] || {
+        zoom: 1,
+        pan: { x: 0, y: 0 },
+        rotate: 0,
+        flipX: false,
+        brightness: 100,
+        contrast: 100,
+        saturate: 100,
+        bgColor: defaultBg
+      };
+      const nextSlice = typeof updater === 'function' ? updater(current) : { ...current, ...updater };
+      return { ...prev, [aspect]: nextSlice };
+    });
+  }, [aspect, defaultBg]);
+
+  const setZoom = useCallback((val) => updateActiveTransform((c) => ({ ...c, zoom: typeof val === 'function' ? val(c.zoom) : val })), [updateActiveTransform]);
+  const setPan = useCallback((val) => updateActiveTransform((c) => ({ ...c, pan: typeof val === 'function' ? val(c.pan) : val })), [updateActiveTransform]);
+  const setRotate = useCallback((val) => updateActiveTransform((c) => ({ ...c, rotate: typeof val === 'function' ? val(c.rotate) : val })), [updateActiveTransform]);
+  const setFlipX = useCallback((val) => updateActiveTransform((c) => ({ ...c, flipX: typeof val === 'function' ? val(c.flipX) : val })), [updateActiveTransform]);
+  const setBrightness = useCallback((val) => updateActiveTransform((c) => ({ ...c, brightness: typeof val === 'function' ? val(c.brightness) : val })), [updateActiveTransform]);
+  const setContrast = useCallback((val) => updateActiveTransform((c) => ({ ...c, contrast: typeof val === 'function' ? val(c.contrast) : val })), [updateActiveTransform]);
+  const setSaturate = useCallback((val) => updateActiveTransform((c) => ({ ...c, saturate: typeof val === 'function' ? val(c.saturate) : val })), [updateActiveTransform]);
+  const setBgColor = useCallback((val) => updateActiveTransform((c) => ({ ...c, bgColor: typeof val === 'function' ? val(c.bgColor) : val })), [updateActiveTransform]);
+
+  // Keep initial aspect synchronized when prop changes
+  useEffect(() => {
+    setAspect(aspectRatio);
+  }, [aspectRatio]);
+
   // Reset adjustments when switching to a brand new source URL/key
   useEffect(() => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    setRotate(0);
-    setFlipX(false);
-    setBrightness(100);
-    setContrast(100);
-    setSaturate(100);
+    setTransformsByAspect({
+      '4/3': makeDefaultTransform(),
+      '1/1': makeDefaultTransform()
+    });
     setErrorMsg('');
     setNaturalSize({ width: 0, height: 0 });
   }, [resolvedSrc]);
@@ -86,28 +126,29 @@ export const ThumbnailCropEditor = ({
   }, [aspect]);
 
   const handleReset = useCallback(() => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
-    setRotate(0);
-    setFlipX(false);
-    setBrightness(100);
-    setContrast(100);
-    setSaturate(100);
+    updateActiveTransform({
+      zoom: 1,
+      pan: { x: 0, y: 0 },
+      rotate: 0,
+      flipX: false,
+      brightness: 100,
+      contrast: 100,
+      saturate: 100,
+      bgColor: defaultBg
+    });
     setErrorMsg('');
-  }, []);
+  }, [updateActiveTransform, defaultBg]);
 
   const handleFillFrame = useCallback(() => {
     if (!naturalSize.width || !naturalSize.height || !vpSize.width || !vpSize.height) {
-      setZoom(1.25);
-      setPan({ x: 0, y: 0 });
+      updateActiveTransform({ zoom: 1.25, pan: { x: 0, y: 0 } });
       return;
     }
     const containScale = Math.min(vpSize.width / naturalSize.width, vpSize.height / naturalSize.height);
     const coverScale = Math.max(vpSize.width / naturalSize.width, vpSize.height / naturalSize.height);
     const fillZoom = Math.min(3, Math.max(1, Number((coverScale / containScale).toFixed(2))));
-    setZoom(fillZoom);
-    setPan({ x: 0, y: 0 });
-  }, [naturalSize, vpSize]);
+    updateActiveTransform({ zoom: fillZoom, pan: { x: 0, y: 0 } });
+  }, [naturalSize, vpSize, updateActiveTransform]);
 
   const handlePointerDown = (e) => {
     e.preventDefault();
@@ -188,19 +229,7 @@ export const ThumbnailCropEditor = ({
 
       const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
 
-      mediaLibraryService
-        .saveSingleToDatabase({
-          name: `cropped-${sourceTag.toLowerCase()}-${Date.now()}`,
-          url: dataUrl,
-          width: outW,
-          height: outH,
-          mimeType: 'image/jpeg',
-          sizeBytes: dataUrl.length,
-          source: sourceTag
-        })
-        .catch(() => {});
-
-      onApply?.(dataUrl, { width: outW, height: outH });
+      onApply?.(dataUrl, { width: outW, height: outH, aspect });
       onClose?.();
     } catch (err) {
       const msg = String(err?.message || '');
@@ -295,10 +324,10 @@ export const ThumbnailCropEditor = ({
         </div>
       </div>
 
-      {/* Main Workspace: Interactive Crop Frame + Sliders */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', alignItems: 'start' }}>
-        {/* Left: Interactive Drag-to-Crop Viewport */}
-        <div>
+      {/* Main Workspace: Interactive Crop Frame + Real Layout Preview + Sliders */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '16px', alignItems: 'start' }}>
+        {/* Left: True-Proportion Drag-to-Crop Viewport + Real Storefront Card/Square Preview */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
           <div
             ref={viewportRef}
             onPointerDown={handlePointerDown}
@@ -307,8 +336,8 @@ export const ThumbnailCropEditor = ({
             onPointerCancel={handlePointerUp}
             style={{
               width: '100%',
+              maxWidth: aspect === '1/1' ? '250px' : '320px',
               aspectRatio: aspect === '1/1' ? '1 / 1' : '4 / 3',
-              maxHeight: '250px',
               margin: '0 auto',
               borderRadius: '12px',
               background: bgColor,
@@ -367,9 +396,113 @@ export const ThumbnailCropEditor = ({
               }}
             />
           </div>
-          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: '6px' }}>
-            Drag image directly to center or crop ({aspect === '1/1' ? '800×800' : '800×600'})
+
+          <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', textAlign: 'center' }}>
+            {aspect === '1/1'
+              ? 'Real 1:1 Square Detail Layout (800×800) • Drag to move'
+              : 'Real 4:3 Home Card Layout (800×600) • Drag to move'}
           </div>
+
+          {/* Live Mini Storefront Layout Simulation (Real Card vs Real 1:1 Viewer) */}
+          {resolvedSrc && (
+            <div
+              style={{
+                width: '100%',
+                maxWidth: aspect === '1/1' ? '200px' : '230px',
+                borderRadius: '12px',
+                background: 'var(--bg-surface)',
+                border: '1px solid var(--border-color)',
+                padding: '8px',
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)'
+              }}
+            >
+              <div style={{ fontSize: '0.64rem', fontWeight: '800', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{aspect === '1/1' ? '1:1 Page Preview' : '4:3 Card Preview'}</span>
+                <span style={{ color: 'var(--primary)' }}>{Math.round(zoom * 100)}%</span>
+              </div>
+
+              {(() => {
+                const miniW = aspect === '1/1' ? 182 : 212;
+                const miniH = aspect === '1/1' ? 182 : 159;
+                const miniContain = naturalSize.width && naturalSize.height
+                  ? Math.min(miniW / naturalSize.width, miniH / naturalSize.height)
+                  : 1;
+                const miniBaseW = naturalSize.width ? naturalSize.width * miniContain : miniW;
+                const miniBaseH = naturalSize.height ? naturalSize.height * miniContain : miniH;
+                return (
+                  <div
+                    style={{
+                      width: `${miniW}px`,
+                      height: `${miniH}px`,
+                      margin: '0 auto',
+                      borderRadius: '8px',
+                      background: bgColor,
+                      border: '1px solid rgba(0, 0, 0, 0.1)',
+                      position: 'relative',
+                      overflow: 'hidden'
+                    }}
+                  >
+                    <img
+                      src={resolvedSrc}
+                      alt=""
+                      style={{
+                        position: 'absolute',
+                        left: '50%',
+                        top: '50%',
+                        width: `${miniBaseW}px`,
+                        height: `${miniBaseH}px`,
+                        maxWidth: 'none',
+                        maxHeight: 'none',
+                        pointerEvents: 'none',
+                        transformOrigin: 'center center',
+                        transform: `translate(-50%, -50%) translate(${pan.x * miniW}px, ${pan.y * miniH}px) scale(${zoom}) rotate(${rotate}deg) scaleX(${flipX ? -1 : 1})`,
+                        filter: `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturate}%)`
+                      }}
+                    />
+                  </div>
+                );
+              })()}
+
+              {aspect === '4/3' ? (
+                <div style={{ paddingTop: '7px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: '0.72rem', fontWeight: '800', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {previewMeta?.title || 'Filament Spool'}
+                    </div>
+                    <div style={{ fontSize: '0.62rem', color: 'var(--text-secondary)' }}>
+                      ₹{previewMeta?.price || 899} • 4:3 Home Card
+                    </div>
+                  </div>
+                  <span style={{ fontSize: '0.62rem', fontWeight: '800', background: 'var(--primary)', color: '#FFFFFF', padding: '2px 7px', borderRadius: '999px', flexShrink: 0 }}>
+                    Shop
+                  </span>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '4px', marginTop: '6px' }}>
+                  {[0, 1, 2, 3, 4].map((slot) => (
+                    <div
+                      key={slot}
+                      style={{
+                        aspectRatio: '1 / 1',
+                        borderRadius: '4px',
+                        border: slot === 0 ? '1.5px solid var(--primary)' : '1px solid var(--border-color)',
+                        background: slot === 0 ? bgColor : 'var(--bg-card)',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      {slot === 0 && (
+                        <img
+                          src={resolvedSrc}
+                          alt=""
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right: Quick Action Bar + Adjustment Sliders */}
@@ -576,7 +709,7 @@ export const ThumbnailCropEditor = ({
               }}
             >
               <Check size={14} />
-              <span>{isApplying ? 'Saving Crop...' : 'Apply Crop to Thumbnail'}</span>
+              <span>{isApplying ? 'Saving Crop...' : (aspect === '1/1' ? 'Apply 1:1 Square Crop' : 'Apply 4:3 Card Crop')}</span>
             </button>
           </div>
         </div>

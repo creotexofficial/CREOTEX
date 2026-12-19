@@ -89,12 +89,25 @@ const storeSettingsSchema = new mongoose.Schema(
     storefrontAccentTheme: {
       type: String,
       default: 'crimson'
+    },
+    storefrontVersion: {
+      type: Number,
+      default: 1
     }
   },
   {
     timestamps: true
   }
 );
+
+storeSettingsSchema.statics.bumpStorefrontVersion = async function () {
+  const updated = await this.findOneAndUpdate(
+    {},
+    { $inc: { storefrontVersion: 1 } },
+    { new: true, projection: { storefrontVersion: 1 } }
+  ).lean();
+  return updated?.storefrontVersion ?? null;
+};
 
 const StoreSettings = mongoose.model('StoreSettings', storeSettingsSchema);
 

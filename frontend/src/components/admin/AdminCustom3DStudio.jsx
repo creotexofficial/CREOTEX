@@ -161,7 +161,7 @@ export const AdminCustom3DStudio = () => {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const cleanMaterials = (draft.materials || [])
       .filter((m) => String(m.name || '').trim())
       .map((m) => {
@@ -181,13 +181,15 @@ export const AdminCustom3DStudio = () => {
       showToast?.('At least 1 material and 1 filament color are required.', 'error');
       return false;
     }
-    updateCustom3dStudioSettings({
+    const saved = await updateCustom3dStudioSettings({
       ...draft,
       materials: cleanMaterials,
       colors: cleanColors
     });
-    showToast?.('Custom 3D Studio settings saved live!', 'success');
-    return true;
+    if (saved !== false) {
+      showToast?.('Custom 3D Studio settings saved live!', 'success');
+    }
+    return saved !== false;
   };
 
   useAdminUnsavedGuard('custom-3d-studio', {

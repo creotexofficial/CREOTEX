@@ -39,14 +39,11 @@ export const ShowcaseSplitSections = () => {
           <div className="showcase-media-col">
             <div className="showcase-3d-frame">
               <img
-                src="/filaments/dragon_model_black.jpg"
+                src="/showcase/ready-to-ship-3d-products.jpg"
                 alt="Ready-to-Ship 3D Printed Products"
                 className="showcase-3d-img"
                 loading="eager"
                 decoding="async"
-                onError={(e) => {
-                  e.currentTarget.src = '/filaments/spool_abs_red.jpg';
-                }}
               />
             </div>
           </div>
@@ -78,14 +75,11 @@ export const ShowcaseSplitSections = () => {
           <div className="showcase-media-col">
             <div className="showcase-3d-frame">
               <img
-                src="/filaments/spool_petg_cf.jpg"
+                src="/showcase/custom-3d-printing-studio.jpg"
                 alt="Custom 3D Printing Services Studio"
                 className="showcase-3d-img"
                 loading="eager"
                 decoding="async"
-                onError={(e) => {
-                  e.currentTarget.src = '/filaments/spool_black_dragon.jpg';
-                }}
               />
             </div>
           </div>

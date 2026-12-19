@@ -1,9 +1,10 @@
 import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { useCart } from '../../context/CartContext';
 import { useAdminUnsaved, useAdminUnsavedGuard } from './AdminUnsavedContext';
 import { DEFAULT_FILAMENT_COLORS, FILAMENT_SUBCATEGORIES } from '../../data/productsData';
 import { resolveImageUrl } from '../../data/productImages';
-import { compressImageFile, mediaLibraryService } from '../../services/mediaLibraryService';
+import { compressImageFile, mediaLibraryService, findMatchingMediaAsset, resolveAssetColorMeta } from '../../services/mediaLibraryService';
 import { ThumbnailCropEditor } from './ThumbnailCropEditor';
 import {
   CircleDot,
@@ -21,29 +22,322 @@ import {
   RotateCcw,
   ArrowLeft,
   Image as ImageIcon,
+  Eye,
   EyeOff,
   Palette,
   Sparkles,
   Info,
   ArrowUp,
   ArrowDown,
-  Star
+  Star,
+  Copy,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 
-// 11 Photorealistic 3D Spool Presets
-const PRESET_SPOOL_IMAGES = [
-  { label: "Sunflower Yellow", url: "/filaments/spool_yellow_dragon.jpg", hex: "#EAB308" },
-  { label: "Pitch Black", url: "/filaments/spool_black_dragon.jpg", hex: "#111111" },
-  { label: "Bone White", url: "/filaments/spool_white_dragon.jpg", hex: "#F5F0EB" },
-  { label: "Crimson Red", url: "/filaments/spool_abs_red.jpg", hex: "#DC2626" },
-  { label: "Signal Orange", url: "/filaments/spool_petg_orange.jpg", hex: "#EA580C" },
-  { label: "Royal Blue", url: "/filaments/spool_pla_blue.jpg", hex: "#1D4ED8" },
-  { label: "Army Olive", url: "/filaments/spool_pla_matte.jpg", hex: "#4D7C0F" },
-  { label: "Carbon Fiber Gray", url: "/filaments/spool_petg_cf.jpg", hex: "#374151" },
-  { label: "Pacific Teal", url: "/filaments/spool_asa_teal.jpg", hex: "#06B6D4" },
-  { label: "Transparent PETG", url: "/filaments/spool_petg_trans.jpg", hex: "#CBD5E1" },
-  { label: "Refill Roll Pack", url: "/filaments/refill_spool_pack.jpg", hex: "#94A3B8" }
-];
+const isDeletedStaticAsset = (url) => typeof url === 'string' && url.trim().startsWith('/filaments/');
+const sanitizeFilamentImageUrl = (url) => (!url || isDeletedStaticAsset(url)) ? '' : url;
+
+/**
+ * Shared color resolver used identically by the Admin outer cards, studio editor, and duplicate modal.
+ * Always prioritizes subcategory-level colors (`sub.colors`) over legacy product colors or defaults,
+ * and filters out deleted `/filaments/` paths so counts and swatches match everywhere.
+ */
+const resolveSubColors = (sub, matchedProduct) => {
+  const rawColors = (Array.isArray(sub?.colors) && sub.colors.length > 0)
+    ? sub.colors
+    : (Array.isArray(matchedProduct?.colors) && matchedProduct.colors.length > 0)
+    ? matchedProduct.colors
+    : DEFAULT_FILAMENT_COLORS;
+
+  return rawColors
+    .filter((c) => c && (c.hex || c.name))
+    .map((c) => {
+      const imgs = Array.isArray(c.images) && c.images.length > 0
+        ? c.images.map(sanitizeFilamentImageUrl).filter(Boolean)
+        : (c.image ? [sanitizeFilamentImageUrl(c.image)].filter(Boolean) : []);
+      return {
+        ...c,
+        name: c.name || 'Color',
+        hex: c.hex || '#111111',
+        image: imgs[0] || '',
+        images: imgs
+      };
+    });
+};
+
+/**
+ * Compact, bounded searchable dropdown for picking an image from Database Image Library.
+ * Prevents oversized native <select> popups on Windows Chrome when labels are long or numerous.
+ */
+const CompactLibrarySelect = ({
+  value,
+  options = [],
+  onChange,
+  placeholder = '-- Select from Database Image Library --',
+  customLabel = 'Custom / Cropped Photo',
+  height = '36px'
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [menuPos, setMenuPos] = useState({ top: 0, left: 0, width: 280, maxHeight: 220 });
+  const wrapRef = useRef(null);
+  const menuRef = useRef(null);
+
+  const updateMenuPosition = useCallback(() => {
+    if (!wrapRef.current || typeof window === 'undefined') return;
+    const rect = wrapRef.current.getBoundingClientRect();
+    const width = Math.min(340, Math.max(rect.width, 240));
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const spaceBelow = window.innerHeight - rect.bottom - 12;
+    const spaceAbove = rect.top - 12;
+    const desiredHeight = 220;
+    const openUpwards = spaceBelow < 160 && spaceAbove > spaceBelow;
+    const maxHeight = Math.min(desiredHeight, Math.max(120, openUpwards ? spaceAbove : spaceBelow));
+    const top = openUpwards
+      ? Math.max(8, rect.top - maxHeight - 4)
+      : Math.min(window.innerHeight - maxHeight - 8, rect.bottom + 4);
+    setMenuPos({ top, left, width, maxHeight });
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    updateMenuPosition();
+    const onDocDown = (e) => {
+      const inTrigger = wrapRef.current && wrapRef.current.contains(e.target);
+      const inMenu = menuRef.current && menuRef.current.contains(e.target);
+      if (!inTrigger && !inMenu) {
+        setIsOpen(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    const onReposition = () => updateMenuPosition();
+    document.addEventListener('mousedown', onDocDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('scroll', onReposition, true);
+    window.addEventListener('resize', onReposition);
+    return () => {
+      document.removeEventListener('mousedown', onDocDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('scroll', onReposition, true);
+      window.removeEventListener('resize', onReposition);
+    };
+  }, [isOpen, updateMenuPosition]);
+
+  const selectedOption = options.find((pr) => pr.url === value) || null;
+  const formatOptionTitle = (pr) =>
+    pr.colorName
+      ? `${pr.colorName}${pr.hexCode ? ` (${pr.hexCode})` : ''} — ${pr.label}`
+      : (pr.hexCode ? `${pr.label} (${pr.hexCode})` : pr.label);
+
+  const filteredOptions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return options;
+    return options.filter((pr) =>
+      `${pr.colorName || ''} ${pr.hexCode || ''} ${pr.label || ''}`.toLowerCase().includes(q)
+    );
+  }, [options, query]);
+
+  const displayLabel = selectedOption
+    ? formatOptionTitle(selectedOption)
+    : (value ? (value.startsWith('data:') ? customLabel : 'Selected Photo') : `${placeholder} (${options.length})`);
+
+  const dropdownMenu = isOpen ? (
+    <div
+      ref={menuRef}
+      style={{
+        position: 'fixed',
+        top: `${menuPos.top}px`,
+        left: `${menuPos.left}px`,
+        width: `${menuPos.width}px`,
+        maxHeight: `${menuPos.maxHeight}px`,
+        background: 'var(--bg-card, #ffffff)',
+        border: '1.5px solid #0066CC',
+        borderRadius: '10px',
+        boxShadow: '0 14px 36px rgba(0, 0, 0, 0.28)',
+        zIndex: 99999,
+        display: 'flex',
+        flexDirection: 'column',
+        overflow: 'hidden'
+      }}
+    >
+      {options.length > 5 && (
+        <div style={{ padding: '6px', borderBottom: '1px solid var(--border-color)', background: 'var(--bg-surface)' }}>
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search image or color..."
+            autoFocus
+            style={{
+              width: '100%',
+              fontSize: '11.5px',
+              padding: '4px 8px',
+              borderRadius: '6px',
+              border: '1px solid var(--border-color)',
+              background: 'var(--bg-card)',
+              color: 'var(--text-primary)',
+              outline: 'none'
+            }}
+          />
+        </div>
+      )}
+
+      <div style={{ overflowY: 'auto', flex: 1, padding: '4px' }}>
+        {value && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange?.('');
+              setIsOpen(false);
+            }}
+            style={{
+              width: '100%',
+              padding: '6px 8px',
+              fontSize: '11px',
+              fontWeight: '700',
+              color: '#EF4444',
+              background: 'transparent',
+              border: 'none',
+              borderRadius: '6px',
+              textAlign: 'left',
+              cursor: 'pointer'
+            }}
+          >
+            -- Clear Selection --
+          </button>
+        )}
+
+        {filteredOptions.length === 0 ? (
+          <div style={{ padding: '10px', fontSize: '11px', color: 'var(--text-secondary)', textAlign: 'center' }}>
+            No matching images found
+          </div>
+        ) : (
+          filteredOptions.map((pr) => {
+            const isSelected = pr.url === value;
+            const titleText = formatOptionTitle(pr);
+            return (
+              <button
+                key={pr.url}
+                type="button"
+                onClick={() => {
+                  onChange?.(pr.url);
+                  setIsOpen(false);
+                }}
+                title={titleText}
+                style={{
+                  width: '100%',
+                  padding: '5px 8px',
+                  borderRadius: '6px',
+                  border: 'none',
+                  background: isSelected ? 'rgba(0, 102, 204, 0.14)' : 'transparent',
+                  color: 'var(--text-primary)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  cursor: 'pointer',
+                  textAlign: 'left',
+                  fontSize: '11.5px',
+                  fontWeight: isSelected ? '800' : '600'
+                }}
+              >
+                <img
+                  src={pr.url}
+                  alt=""
+                  style={{ width: '22px', height: '22px', objectFit: 'contain', borderRadius: '4px', background: '#FFFFFF', border: '1px solid var(--border-color)', flexShrink: 0 }}
+                />
+                {pr.hexCode && (
+                  <span
+                    style={{
+                      width: '9px',
+                      height: '9px',
+                      borderRadius: '50%',
+                      backgroundColor: pr.hexCode,
+                      border: '1px solid rgba(0,0,0,0.25)',
+                      flexShrink: 0
+                    }}
+                  />
+                )}
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {pr.colorName || pr.label}
+                </span>
+                {pr.hexCode && (
+                  <span style={{ fontSize: '10px', fontFamily: 'monospace', color: 'var(--text-secondary)', flexShrink: 0 }}>
+                    {pr.hexCode}
+                  </span>
+                )}
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <div
+      ref={wrapRef}
+      style={{
+        position: 'relative',
+        flex: '1 1 210px',
+        minWidth: 0,
+        maxWidth: '340px'
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => {
+          setIsOpen((prev) => !prev);
+          setQuery('');
+        }}
+        className="admin-select"
+        style={{
+          width: '100%',
+          height,
+          padding: '4px 10px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px',
+          fontSize: '11.5px',
+          textAlign: 'left',
+          cursor: 'pointer'
+        }}
+        title={displayLabel}
+      >
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0, flex: 1 }}>
+          {selectedOption?.url && (
+            <img
+              src={selectedOption.url}
+              alt=""
+              style={{ width: '18px', height: '18px', objectFit: 'contain', borderRadius: '3px', background: '#FFFFFF', flexShrink: 0 }}
+            />
+          )}
+          {selectedOption?.hexCode && (
+            <span
+              style={{
+                width: '9px',
+                height: '9px',
+                borderRadius: '50%',
+                backgroundColor: selectedOption.hexCode,
+                border: '1px solid rgba(0,0,0,0.25)',
+                flexShrink: 0
+              }}
+            />
+          )}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {displayLabel}
+          </span>
+        </span>
+        {isOpen ? <ChevronUp size={13} style={{ flexShrink: 0 }} /> : <ChevronDown size={13} style={{ flexShrink: 0 }} />}
+      </button>
+
+      {dropdownMenu && (typeof document !== 'undefined' ? createPortal(dropdownMenu, document.body) : dropdownMenu)}
+    </div>
+  );
+};
 
 /**
  * Photorealistic Vector 3D Spool Renderer Fallback
@@ -172,10 +466,14 @@ export const AdminFilamentHub = () => {
   // Mode: null = Subcategories Grid View, 'string' = Active Subcategory Key for Studio Editor
   const [activeSubKey, setActiveSubKey] = useState(null);
   const [savedSubSnapshot, setSavedSubSnapshot] = useState('');
+  const [isSavingSub, setIsSavingSub] = useState(false);
+  const [saveErrorMsg, setSaveErrorMsg] = useState('');
   const { requestGuardedAction, requestTwoStepDelete } = useAdminUnsaved();
 
-  // Filter tab on the overview list: 'all' | 'published' | 'draft' | 'pla' | 'petg' | 'engineering'
+  // Filter tab, search & collapsible options on the overview list
   const [overviewFilter, setOverviewFilter] = useState('all');
+  const [overviewSearch, setOverviewSearch] = useState('');
+  const [isTypeWeightOpen, setIsTypeWeightOpen] = useState(false);
 
   // Subcategory Form State for Studio Editor
   const [subForm, setSubForm] = useState({
@@ -196,12 +494,14 @@ export const AdminFilamentHub = () => {
     speed: 'Up to 500 mm/s',
     strength: 'High Durability',
     published: true,
-    image: '/filaments/spool_pla_blue.jpg',
+    image: '',
     colors: []
   });
 
-  // Create Subcategory Modal State
+  // Create / Duplicate Subcategory Modal State
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [duplicatingSource, setDuplicatingSource] = useState(null);
+  const [isCreatingSub, setIsCreatingSub] = useState(false);
   const [createForm, setCreateForm] = useState({
     displayName: '',
     subCategoryKey: '',
@@ -217,15 +517,15 @@ export const AdminFilamentHub = () => {
     bedTemp: '50°C - 60°C',
     speed: 'Up to 500 mm/s',
     strength: 'High Toughness',
-    image: '/filaments/spool_pla_blue.jpg',
+    image: '',
     published: true,
     colors: [
-      { name: "Pitch Black", hex: "#111111", image: "/filaments/spool_black_dragon.jpg" },
-      { name: "Bone White", hex: "#F5F0EB", image: "/filaments/spool_white_dragon.jpg" },
-      { name: "Royal Blue", hex: "#1D4ED8", image: "/filaments/spool_pla_blue.jpg" },
-      { name: "Crimson Red", hex: "#DC2626", image: "/filaments/spool_abs_red.jpg" },
-      { name: "Signal Orange", hex: "#EA580C", image: "/filaments/spool_petg_orange.jpg" },
-      { name: "Sunflower Yellow", hex: "#EAB308", image: "/filaments/spool_yellow_dragon.jpg" }
+      { name: "Pitch Black", hex: "#111111", image: "" },
+      { name: "Bone White", hex: "#F5F0EB", image: "" },
+      { name: "Royal Blue", hex: "#1D4ED8", image: "" },
+      { name: "Crimson Red", hex: "#DC2626", image: "" },
+      { name: "Signal Orange", hex: "#EA580C", image: "" },
+      { name: "Sunflower Yellow", hex: "#EAB308", image: "" }
     ]
   });
 
@@ -253,6 +553,7 @@ export const AdminFilamentHub = () => {
   const [newColorHex, setNewColorHex] = useState('#EAB308');
   const [newColorImage, setNewColorImage] = useState('');
   const [colorFileName, setColorFileName] = useState('');
+  const [isNewColorManualImg, setIsNewColorManualImg] = useState(false);
 
   // Hidden file inputs for direct device upload
   const studioFileInputRef = useRef(null);
@@ -288,26 +589,7 @@ export const AdminFilamentHub = () => {
       p => p.subCategory && p.subCategory.toLowerCase() === sub.subCategoryKey.toLowerCase()
     );
 
-    const rawColors = (matchedProduct?.colors && matchedProduct.colors.length > 0)
-      ? matchedProduct.colors
-      : (sub.colors && sub.colors.length > 0)
-      ? sub.colors
-      : DEFAULT_FILAMENT_COLORS;
-
-    // Ensure every color has both image string and images array for multi-photo support
-    const colorsToLoad = rawColors.map(c => {
-      let imgs = [];
-      if (Array.isArray(c?.images) && c.images.length > 0) {
-        imgs = c.images.filter(Boolean);
-      } else if (c?.image) {
-        imgs = [c.image];
-      }
-      return {
-        ...c,
-        image: imgs[0] || c?.image || '',
-        images: imgs
-      };
-    });
+    const colorsToLoad = resolveSubColors(sub, matchedProduct);
 
     const initialSubForm = {
       id: sub.id,
@@ -327,11 +609,12 @@ export const AdminFilamentHub = () => {
       speed: sub.speed || 'Up to 500 mm/s',
       strength: sub.strength || 'High Durability',
       published: sub.published !== false,
-      image: sub.image || '/filaments/spool_pla_blue.jpg',
+      image: sanitizeFilamentImageUrl(sub.image),
       colors: JSON.parse(JSON.stringify(colorsToLoad))
     };
 
     setActiveSubKey(sub.subCategoryKey);
+    setSaveErrorMsg('');
     setSubForm(initialSubForm);
     setSavedSubSnapshot(JSON.stringify(initialSubForm));
 
@@ -344,6 +627,7 @@ export const AdminFilamentHub = () => {
     setNewColorHex('#EAB308');
     setNewColorImage('');
     setColorFileName('');
+    setIsNewColorManualImg(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -378,9 +662,71 @@ export const AdminFilamentHub = () => {
     });
   };
 
-  // Handle Create Subcategory Form Submit
-  const handleCreateSubcategorySubmit = (e, options = {}) => {
+  // Open Duplicate Subcategory Modal (clones all colors, images, pricing & specs)
+  const handleOpenDuplicateModal = (sourceSub, e) => {
+    if (e) e.stopPropagation();
+    const matchedProduct = (products || []).find(
+      p => p.subCategory && p.subCategory.toLowerCase() === String(sourceSub.subCategoryKey || '').toLowerCase()
+    );
+    const clonedColors = resolveSubColors(sourceSub, matchedProduct).map((c) => ({
+      name: c.name,
+      hex: c.hex,
+      image: c.image,
+      images: c.images
+    }));
+
+    const existingList = (filamentSubcategories && filamentSubcategories.length > 0)
+      ? filamentSubcategories
+      : FILAMENT_SUBCATEGORIES;
+    const baseDisplay = sourceSub.displayName || sourceSub.name || sourceSub.subCategoryKey || 'Filament';
+    let copyDisplay = `${baseDisplay} Copy`;
+    let n = 2;
+    while (existingList.some(s => String(s.displayName || '').toLowerCase() === copyDisplay.toLowerCase())) {
+      copyDisplay = `${baseDisplay} Copy ${n++}`;
+    }
+    const baseKey = String(sourceSub.subCategoryKey || baseDisplay)
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '_')
+      .replace(/[^A-Z0-9_]/g, '');
+    let copyKey = `${baseKey}_COPY`;
+    let k = 2;
+    while (existingList.some(s => String(s.subCategoryKey || '').toLowerCase() === copyKey.toLowerCase())) {
+      copyKey = `${baseKey}_COPY_${k++}`;
+    }
+
+    setDuplicatingSource({
+      displayName: baseDisplay,
+      subCategoryKey: sourceSub.subCategoryKey,
+      colorCount: clonedColors.length
+    });
+    setCreateForm({
+      displayName: copyDisplay,
+      subCategoryKey: copyKey,
+      badge: sourceSub.badge || 'New Material',
+      badgeColor: sourceSub.badgeColor || sourceSub.accentColor || '#0066CC',
+      accentColor: sourceSub.accentColor || '#0066CC',
+      subtitle: sourceSub.subtitle || sourceSub.desc || 'Everyday precision 3D printing filament',
+      price: matchedProduct?.price || sourceSub.price || 999,
+      originalPrice: matchedProduct?.originalPrice || sourceSub.originalPrice || 1499,
+      stock: matchedProduct?.stock || sourceSub.stock || 150,
+      desc: sourceSub.desc || 'High-performance 3D filament engineered for smooth extrusion, high tensile strength, and zero warping.',
+      printTemp: sourceSub.printTemp || '200°C - 230°C',
+      bedTemp: sourceSub.bedTemp || '50°C - 60°C',
+      speed: sourceSub.speed || 'Up to 500 mm/s',
+      strength: sourceSub.strength || 'High Toughness',
+      image: sanitizeFilamentImageUrl(sourceSub.image),
+      published: sourceSub.published !== false,
+      colors: clonedColors
+    });
+    setIsCreateCropOpen(false);
+    setIsCreateModalOpen(true);
+  };
+
+  // Handle Create / Duplicate Subcategory Form Submit
+  const handleCreateSubcategorySubmit = async (e, options = {}) => {
     if (e) e.preventDefault();
+    if (isCreatingSub) return false;
     if (!createForm.displayName.trim()) {
       alert('Please enter subcategory display name (e.g. PLA Silk Gradient).');
       return false;
@@ -392,55 +738,76 @@ export const AdminFilamentHub = () => {
       .replace(/\s+/g, '_')
       .replace(/[^A-Z0-9_]/g, '');
 
-    const newSub = addFilamentSubcategory({
-      ...createForm,
-      displayName: createForm.displayName.trim(),
-      name: createForm.displayName.trim(),
-      subCategoryKey: generatedKey
-    });
+    setIsCreatingSub(true);
+    try {
+      const newSub = await addFilamentSubcategory({
+        ...createForm,
+        displayName: createForm.displayName.trim(),
+        name: createForm.displayName.trim(),
+        subCategoryKey: generatedKey
+      });
 
-    setIsCreateModalOpen(false);
-    setIsCreateCropOpen(false);
-    // Reset create form to defaults
-    setCreateForm({
-      displayName: '',
-      subCategoryKey: '',
-      badge: 'New Material',
-      badgeColor: '#0066CC',
-      accentColor: '#0066CC',
-      subtitle: 'Everyday precision 3D printing filament',
-      price: 999,
-      originalPrice: 1499,
-      stock: 150,
-      desc: 'High-performance 3D filament engineered for smooth extrusion, high tensile strength, and zero warping.',
-      printTemp: '200°C - 230°C',
-      bedTemp: '50°C - 60°C',
-      speed: 'Up to 500 mm/s',
-      strength: 'High Toughness',
-      image: '/filaments/spool_pla_blue.jpg',
-      published: true,
-      colors: [
-        { name: "Pitch Black", hex: "#111111", image: "/filaments/spool_black_dragon.jpg" },
-        { name: "Bone White", hex: "#F5F0EB", image: "/filaments/spool_white_dragon.jpg" },
-        { name: "Royal Blue", hex: "#1D4ED8", image: "/filaments/spool_pla_blue.jpg" },
-        { name: "Crimson Red", hex: "#DC2626", image: "/filaments/spool_abs_red.jpg" },
-        { name: "Signal Orange", hex: "#EA580C", image: "/filaments/spool_petg_orange.jpg" },
-        { name: "Sunflower Yellow", hex: "#EAB308", image: "/filaments/spool_yellow_dragon.jpg" }
-      ]
-    });
+      const wasDuplicate = Boolean(duplicatingSource);
+      setIsCreateModalOpen(false);
+      setIsCreateCropOpen(false);
+      setDuplicatingSource(null);
+      // Reset create form to defaults
+      setCreateForm({
+        displayName: '',
+        subCategoryKey: '',
+        badge: 'New Material',
+        badgeColor: '#0066CC',
+        accentColor: '#0066CC',
+        subtitle: 'Everyday precision 3D printing filament',
+        price: 999,
+        originalPrice: 1499,
+        stock: 150,
+        desc: 'High-performance 3D filament engineered for smooth extrusion, high tensile strength, and zero warping.',
+        printTemp: '200°C - 230°C',
+        bedTemp: '50°C - 60°C',
+        speed: 'Up to 500 mm/s',
+        strength: 'High Toughness',
+        image: '',
+        published: true,
+        colors: [
+          { name: "Pitch Black", hex: "#111111", image: "" },
+          { name: "Bone White", hex: "#F5F0EB", image: "" },
+          { name: "Royal Blue", hex: "#1D4ED8", image: "" },
+          { name: "Crimson Red", hex: "#DC2626", image: "" },
+          { name: "Signal Orange", hex: "#EA580C", image: "" },
+          { name: "Sunflower Yellow", hex: "#EAB308", image: "" }
+        ]
+      });
 
-    if (!options?.skipNavigate) {
-      // Automatically open the studio editor for the new subcategory
-      handleOpenEditor(newSub);
+      showToast(
+        wasDuplicate
+          ? `Duplicated "${newSub.displayName}" with ${newSub.colors?.length || 0} colors!`
+          : `Created "${newSub.displayName}" successfully!`,
+        'success'
+      );
+
+      if (!options?.skipNavigate) {
+        handleOpenEditor(newSub);
+      }
+      return true;
+    } catch (err) {
+      if (!options?.isAutoSave) {
+        alert(`Could not save new subcategory to server: ${err?.message || 'please check login or payload size.'}`);
+      }
+      return false;
+    } finally {
+      setIsCreatingSub(false);
     }
-    return true;
   };
 
-  // Save all changes (updates CartContext and syncs product catalog)
-  const handleSaveSubcategory = (e, options = {}) => {
+  // Save all changes (updates CartContext and syncs product catalog + MongoDB)
+  const handleSaveSubcategory = async (e, options = {}) => {
     if (e && e.preventDefault) e.preventDefault();
+    if (isSavingSub) return false;
     if (!subForm.displayName.trim()) {
-      alert('Please enter subcategory name.');
+      if (!options?.isAutoSave) {
+        alert('Please enter subcategory name.');
+      }
       return false;
     }
 
@@ -465,35 +832,55 @@ export const AdminFilamentHub = () => {
       colors: finalizedColors
     };
 
-    updateFilamentSubcategory(subForm.subCategoryKey, {
-      id: nextSavedForm.id,
-      displayName: nextSavedForm.displayName,
-      name: nextSavedForm.name,
-      subCategoryKey: nextSavedForm.subCategoryKey,
-      badge: nextSavedForm.badge,
-      badgeColor: nextSavedForm.badgeColor,
-      accentColor: nextSavedForm.accentColor,
-      subtitle: nextSavedForm.subtitle,
-      price: nextSavedForm.price,
-      originalPrice: nextSavedForm.originalPrice,
-      stock: nextSavedForm.stock,
-      desc: nextSavedForm.desc,
-      printTemp: nextSavedForm.printTemp,
-      bedTemp: nextSavedForm.bedTemp,
-      speed: nextSavedForm.speed,
-      strength: nextSavedForm.strength,
-      published: nextSavedForm.published,
-      image: nextSavedForm.image,
-      colors: finalizedColors
-    });
+    setIsSavingSub(true);
+    setSaveErrorMsg('');
+    try {
+      await updateFilamentSubcategory(subForm.subCategoryKey, {
+        id: nextSavedForm.id,
+        displayName: nextSavedForm.displayName,
+        name: nextSavedForm.name,
+        subCategoryKey: nextSavedForm.subCategoryKey,
+        badge: nextSavedForm.badge,
+        badgeColor: nextSavedForm.badgeColor,
+        accentColor: nextSavedForm.accentColor,
+        subtitle: nextSavedForm.subtitle,
+        price: nextSavedForm.price,
+        originalPrice: nextSavedForm.originalPrice,
+        stock: nextSavedForm.stock,
+        desc: nextSavedForm.desc,
+        printTemp: nextSavedForm.printTemp,
+        bedTemp: nextSavedForm.bedTemp,
+        speed: nextSavedForm.speed,
+        strength: nextSavedForm.strength,
+        published: nextSavedForm.published,
+        image: nextSavedForm.image,
+        colors: finalizedColors
+      });
 
-    setSubForm(nextSavedForm);
-    setSavedSubSnapshot(JSON.stringify(nextSavedForm));
-    showToast(`"${nextSavedForm.displayName}" and ${finalizedColors.length} colors saved successfully!`, 'success');
-    if (!options?.skipNavigate) {
-      closeSubEditor();
+      setSubForm(nextSavedForm);
+      setSavedSubSnapshot(JSON.stringify(nextSavedForm));
+      try { localStorage.removeItem('creotex_admin_filament_recovery'); } catch {}
+      showToast(`"${nextSavedForm.displayName}" and ${finalizedColors.length} colors saved successfully!`, 'success');
+      if (!options?.skipNavigate) {
+        closeSubEditor();
+      }
+      return true;
+    } catch (err) {
+      const msg = err?.message || 'Failed to save changes to database. Please check your admin login or image size.';
+      setSaveErrorMsg(msg);
+      try {
+        localStorage.setItem(
+          'creotex_admin_filament_recovery',
+          JSON.stringify({ subCategoryKey: subForm.subCategoryKey, form: nextSavedForm, updatedAt: Date.now() })
+        );
+      } catch {}
+      if (!options?.isAutoSave) {
+        alert(`Could not save to server: ${msg}`);
+      }
+      return false;
+    } finally {
+      setIsSavingSub(false);
     }
-    return true;
   };
 
   const isSubEditorDirty = Boolean(
@@ -507,6 +894,7 @@ export const AdminFilamentHub = () => {
     title: `Filament Editor (${subForm.displayName || activeSubKey || 'Subcategory'})`,
     onSave: (opts) => handleSaveSubcategory(null, opts),
     onDiscard: () => {
+      try { localStorage.removeItem('creotex_admin_filament_recovery'); } catch {}
       if (savedSubSnapshot) {
         try {
           setSubForm(JSON.parse(savedSubSnapshot));
@@ -514,6 +902,71 @@ export const AdminFilamentHub = () => {
       }
     }
   });
+
+  // Persist local recovery draft while editing & on forced session expiry
+  useEffect(() => {
+    const saveDraftBackup = () => {
+      if (!isSubEditorDirty) return;
+      try {
+        localStorage.setItem(
+          'creotex_admin_filament_recovery',
+          JSON.stringify({ subCategoryKey: activeSubKey, form: subForm, updatedAt: Date.now() })
+        );
+      } catch {}
+    };
+
+    const timer = isSubEditorDirty ? setTimeout(saveDraftBackup, 600) : null;
+    window.addEventListener('creotex:backup-admin-drafts', saveDraftBackup);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('creotex:backup-admin-drafts', saveDraftBackup);
+    };
+  }, [isSubEditorDirty, activeSubKey, subForm]);
+
+  // Restore any recovered draft once upon returning after session expiry / reload
+  const recoveryCheckedRef = useRef(false);
+  useEffect(() => {
+    if (recoveryCheckedRef.current || activeSubKey) return;
+    recoveryCheckedRef.current = true;
+    try {
+      const raw = localStorage.getItem('creotex_admin_filament_recovery');
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.subCategoryKey || !parsed?.form) return;
+      const list = (filamentSubcategories && filamentSubcategories.length > 0) ? filamentSubcategories : FILAMENT_SUBCATEGORIES;
+      const baseSub = list.find((s) => s.subCategoryKey === parsed.subCategoryKey);
+      const matchedProduct = baseSub
+        ? (products || []).find((p) => p.subCategory && p.subCategory.toLowerCase() === baseSub.subCategoryKey.toLowerCase())
+        : null;
+      const baseForm = baseSub
+        ? {
+            id: baseSub.id,
+            name: baseSub.name || baseSub.subCategoryKey,
+            displayName: baseSub.displayName || baseSub.name || baseSub.subCategoryKey,
+            subCategoryKey: baseSub.subCategoryKey,
+            badge: baseSub.badge || 'New Material',
+            badgeColor: baseSub.badgeColor || '#06B6D4',
+            accentColor: baseSub.accentColor || '#06B6D4',
+            subtitle: baseSub.subtitle || baseSub.desc || '',
+            price: matchedProduct?.price || baseSub.price || 899,
+            originalPrice: matchedProduct?.originalPrice || baseSub.originalPrice || 1399,
+            stock: matchedProduct?.stock || baseSub.stock || 150,
+            desc: baseSub.desc || 'High-performance 3D filament engineered for smooth trouble-free extrusion.',
+            printTemp: baseSub.printTemp || '200°C - 230°C',
+            bedTemp: baseSub.bedTemp || '50°C - 65°C',
+            speed: baseSub.speed || 'Up to 500 mm/s',
+            strength: baseSub.strength || 'High Durability',
+            published: baseSub.published !== false,
+            image: sanitizeFilamentImageUrl(baseSub.image),
+            colors: resolveSubColors(baseSub, matchedProduct)
+          }
+        : parsed.form;
+      setSavedSubSnapshot(JSON.stringify(baseForm));
+      setSubForm(parsed.form);
+      setActiveSubKey(parsed.subCategoryKey);
+      showToast(`Recovered unsaved edits for "${parsed.form.displayName || parsed.subCategoryKey}"!`, 'info');
+    } catch {}
+  }, [activeSubKey, filamentSubcategories, products, showToast]);
 
   useAdminUnsavedGuard('filament-create', {
     isDirty: Boolean(isCreateModalOpen && (createForm.displayName.trim() || createForm.subCategoryKey.trim())),
@@ -526,92 +979,48 @@ export const AdminFilamentHub = () => {
     refreshLibraryAssets();
   }, [refreshLibraryAssets, activeSubKey, isCreateModalOpen]);
 
-  // Dynamically extract all spool & media images that actually exist in MongoDB (MediaAsset + Filament Products/Subcategories), excluding deleted URLs
+  // Strictly list images uploaded in Database Image Library (MongoDB MediaAsset) — never deleted static /filaments/ files
   const databaseSpoolImages = useMemo(() => {
     const deletedSet = new Set(
       (deletedMediaUrls || []).flatMap((u) => [u, resolveImageUrl(u)].filter(Boolean))
     );
     const map = new Map();
 
-    const addSpoolImage = (rawUrl, label, source, hex) => {
+    (libraryAssets || []).forEach((item) => {
+      const rawUrl = item?.url;
       if (!rawUrl || typeof rawUrl !== 'string') return;
       const trimmed = rawUrl.trim();
+      if (isDeletedStaticAsset(trimmed)) return;
       const resolved = resolveImageUrl(trimmed) || (trimmed.startsWith('data:') ? trimmed : null);
       if (!resolved) return;
       if (deletedSet.has(trimmed) || deletedSet.has(resolved)) return;
       if (map.has(resolved)) return;
+      const meta = resolveAssetColorMeta(
+        {
+          colorName: item?.colorName || '',
+          hexCode: item?.hexCode || '',
+          label: item?.name || ''
+        },
+        DEFAULT_FILAMENT_COLORS
+      );
       map.set(resolved, {
         url: resolved,
-        label: label || 'Database Image',
-        source: source || 'Database',
-        ...(hex ? { hex } : {})
+        label: item?.name || 'Library Image',
+        source: item?.source || 'Media DB',
+        colorName: meta.colorName,
+        hexCode: meta.hexCode
       });
-    };
-
-    // 1. All live images from MongoDB MediaAsset (Image Library + Admin uploads)
-    (libraryAssets || []).forEach((item) => {
-      addSpoolImage(item?.url, item?.name || 'Library Image', item?.source || 'Media DB');
     });
-
-    // 2. Gather all actual spool images from filaments products in database
-    (products || []).forEach(p => {
-      if (p.category === 'filaments') {
-        addSpoolImage(
-          p.image,
-          p.name ? p.name.replace(/Creotex\s*/i, '').split('1.75mm')[0].trim() || 'Filament Spool' : 'Filament Spool',
-          'Database Product'
-        );
-        if (Array.isArray(p.images)) {
-          p.images.forEach((img, i) => {
-            addSpoolImage(
-              img,
-              `${p.name ? p.name.split('1.75mm')[0].trim() : 'Spool'} #${i + 1}`,
-              'Database Gallery'
-            );
-          });
-        }
-        if (Array.isArray(p.colors)) {
-          p.colors.forEach(c => {
-            addSpoolImage(c?.image, c?.name || 'Color Spool', 'Database Color', c?.hex);
-            if (Array.isArray(c?.images)) {
-              c.images.forEach((cImgItem, idx) => {
-                addSpoolImage(cImgItem, `${c.name || 'Color'} #${idx + 1}`, 'Database Color Photo', c?.hex);
-              });
-            }
-          });
-        }
-      }
-    });
-
-    // 3. Gather from filamentSubcategories in database
-    (filamentSubcategories || []).forEach(sub => {
-      addSpoolImage(sub?.image, sub?.displayName || sub?.name || 'Category Spool', 'Category Spool', sub?.colorHex);
-      if (Array.isArray(sub?.colors)) {
-        sub.colors.forEach(c => {
-          addSpoolImage(c?.image, c?.name || 'Category Color', 'Color Spool', c?.hex);
-          if (Array.isArray(c?.images)) {
-            c.images.forEach((img, idx) => {
-              addSpoolImage(img, `${c.name || 'Color'} #${idx + 1}`, 'Color Photo', c?.hex);
-            });
-          }
-        });
-      }
-    });
-
-    // 4. Fallback to confirmed preset spool files only if database has zero non-deleted images
-    if (map.size === 0) {
-      PRESET_SPOOL_IMAGES.slice(0, 10).forEach(pr => addSpoolImage(pr.url, pr.label, 'Preset', pr.hex));
-    }
 
     return Array.from(map.values());
-  }, [libraryAssets, products, filamentSubcategories, deletedMediaUrls]);
+  }, [libraryAssets, deletedMediaUrls]);
 
   // Active color currently selected in the Live Studio
   const activeColor = subForm.colors[selectedColorIndex] || subForm.colors[0] || {
     name: 'Pitch Black',
     hex: '#111111',
-    image: '/filaments/spool_black_dragon.jpg',
-    images: ['/filaments/spool_black_dragon.jpg']
+    image: '',
+    images: []
   };
 
   const activeColorImages = useMemo(() => {
@@ -736,22 +1145,76 @@ export const AdminFilamentHub = () => {
     showToast(`${activeColor.name} now uses dynamic color tint!`, 'info');
   };
 
-  // Quick edit color name inline in table
+  // Quick edit color name inline in table (auto-links matching tagged library image + hex if no custom multi-photo override)
   const handleColorNameChange = (newName, index) => {
+    const matched = findMatchingMediaAsset(newName, '', databaseSpoolImages);
+    const libraryUrlSet = new Set(databaseSpoolImages.map((a) => a.url));
+    const palettePool = [...(subForm.colors || []), ...DEFAULT_FILAMENT_COLORS];
+    const resolvedMeta = matched ? resolveAssetColorMeta(matched, palettePool) : null;
     setSubForm(prev => {
       const next = [...prev.colors];
-      next[index] = { ...next[index], name: newName };
+      const existing = next[index];
+      if (!existing) return prev;
+      const existingImgs = Array.isArray(existing.images) ? existing.images.filter(Boolean) : (existing.image ? [existing.image] : []);
+      const canAutoReplace = existingImgs.length === 0 || (existingImgs.length === 1 && libraryUrlSet.has(existingImgs[0]));
+      const updatedCol = { ...existing, name: newName };
+      if (canAutoReplace && matched?.url) {
+        updatedCol.image = matched.url;
+        updatedCol.images = [matched.url];
+        if (resolvedMeta?.hexCode) updatedCol.hex = resolvedMeta.hexCode;
+      }
+      next[index] = updatedCol;
       return { ...prev, colors: next };
     });
   };
 
-  // Quick edit color hex inline in table
+  // Quick edit color hex inline in table (auto-links matching tagged library image if hex matches)
   const handleColorHexChange = (newHex, index) => {
+    const matched = findMatchingMediaAsset('', newHex, databaseSpoolImages);
+    const libraryUrlSet = new Set(databaseSpoolImages.map((a) => a.url));
     setSubForm(prev => {
       const next = [...prev.colors];
-      next[index] = { ...next[index], hex: newHex };
+      const existing = next[index];
+      if (!existing) return prev;
+      const existingImgs = Array.isArray(existing.images) ? existing.images.filter(Boolean) : (existing.image ? [existing.image] : []);
+      const canAutoReplace = existingImgs.length === 0 || (existingImgs.length === 1 && libraryUrlSet.has(existingImgs[0]));
+      const updatedCol = { ...existing, hex: newHex };
+      if (canAutoReplace && matched?.url) {
+        updatedCol.image = matched.url;
+        updatedCol.images = [matched.url];
+      }
+      next[index] = updatedCol;
       return { ...prev, colors: next };
     });
+  };
+
+  // Auto-match all colors without photos using Database Image Library Name / Hex tags
+  const handleAutoMatchAllColors = () => {
+    if (databaseSpoolImages.length === 0) {
+      showToast('Database Image Library is empty.', 'info');
+      return;
+    }
+    let matchedCount = 0;
+    setSubForm((prev) => {
+      const nextColors = (prev.colors || []).map((col) => {
+        const imgs = Array.isArray(col.images) ? col.images.filter(Boolean) : (col.image ? [col.image] : []);
+        if (imgs.length > 0) return col;
+        const matched = findMatchingMediaAsset(col.name, col.hex, databaseSpoolImages);
+        if (!matched?.url) return col;
+        matchedCount += 1;
+        return {
+          ...col,
+          image: matched.url,
+          images: [matched.url]
+        };
+      });
+      return matchedCount > 0 ? { ...prev, colors: nextColors } : prev;
+    });
+    if (matchedCount > 0) {
+      showToast(`Matched ${matchedCount} color photo(s) from Image Library!`, 'success');
+    } else {
+      showToast('No additional colors matched Image Library tags.', 'info');
+    }
   };
 
   // Delete a color variant
@@ -776,31 +1239,78 @@ export const AdminFilamentHub = () => {
     });
   };
 
-  // Add new color to the subcategory
-  const handleAddNewColor = () => {
+  // Add & Save new color directly to the subcategory and database
+  const handleAddNewColor = async () => {
+    if (isSavingSub) return;
     if (!newColorName.trim()) {
       alert('Please enter a color name (e.g. Metallic Gold, Lavender Purple).');
       return;
     }
 
+    const cleanImg = sanitizeFilamentImageUrl(newColorImage.trim());
     const newCol = {
       name: newColorName.trim(),
       hex: newColorHex,
-      image: newColorImage.trim()
+      image: cleanImg,
+      images: cleanImg ? [cleanImg] : []
     };
 
-    setSubForm(prev => ({
-      ...prev,
-      colors: [newCol, ...prev.colors]
-    }));
+    const nextColors = [newCol, ...subForm.colors];
+    const nextSavedForm = {
+      ...subForm,
+      displayName: (subForm.displayName || '').trim() || subForm.subCategoryKey,
+      name: (subForm.name || '').trim() || subForm.subCategoryKey,
+      badge: (subForm.badge || '').trim(),
+      subtitle: (subForm.subtitle || subForm.desc || '').trim(),
+      price: parseFloat(subForm.price) || 899,
+      originalPrice: parseFloat(subForm.originalPrice) || 1399,
+      stock: parseInt(subForm.stock, 10) || 150,
+      colors: nextColors
+    };
 
-    setNewColorName('');
-    setNewColorHex('#EAB308');
-    setNewColorImage('');
-    setColorFileName('');
-    setIsAddingColor(false);
+    setSubForm(nextSavedForm);
     setSelectedColorIndex(0);
-    showToast(`Color "${newCol.name}" added to top of list!`, 'success');
+    setActiveStudioImageIndex(0);
+    setIsSavingSub(true);
+    setSaveErrorMsg('');
+
+    try {
+      await updateFilamentSubcategory(subForm.subCategoryKey, {
+        id: nextSavedForm.id,
+        displayName: nextSavedForm.displayName,
+        name: nextSavedForm.name,
+        subCategoryKey: nextSavedForm.subCategoryKey,
+        badge: nextSavedForm.badge,
+        badgeColor: nextSavedForm.badgeColor,
+        accentColor: nextSavedForm.accentColor,
+        subtitle: nextSavedForm.subtitle,
+        price: nextSavedForm.price,
+        originalPrice: nextSavedForm.originalPrice,
+        stock: nextSavedForm.stock,
+        desc: nextSavedForm.desc,
+        printTemp: nextSavedForm.printTemp,
+        bedTemp: nextSavedForm.bedTemp,
+        speed: nextSavedForm.speed,
+        strength: nextSavedForm.strength,
+        published: nextSavedForm.published,
+        image: nextSavedForm.image,
+        colors: nextColors
+      });
+      setSavedSubSnapshot(JSON.stringify(nextSavedForm));
+      setNewColorName('');
+      setNewColorHex('#EAB308');
+      setNewColorImage('');
+      setColorFileName('');
+      setIsNewColorManualImg(false);
+      setIsAddingColor(false);
+      showToast(`Color "${newCol.name}" added & saved!`, 'success');
+    } catch (err) {
+      const msg = err?.message || 'Color added to draft, but could not save to server.';
+      setSaveErrorMsg(msg);
+      alert(`Could not save color to server: ${msg}`);
+    } finally {
+      setIsSavingSub(false);
+    }
   };
 
   // Process file for Add New Color drawer (auto-compressed for MongoDB persistence)
@@ -814,15 +1324,69 @@ export const AdminFilamentHub = () => {
     try {
       const optimized = await compressImageFile(file);
       mediaLibraryService
-        .saveSingleToDatabase({ ...optimized, source: 'Filament' })
+        .saveSingleToDatabase({
+          ...optimized,
+          source: 'Filament',
+          ...(newColorName.trim() ? { colorName: newColorName.trim() } : {}),
+          ...(newColorHex ? { hexCode: newColorHex } : {})
+        })
         .then(() => {
           const cached = mediaLibraryService.getCached();
           if (cached) setLibraryAssets(cached);
         })
         .catch(() => {});
       setNewColorImage(optimized.url);
+      setIsNewColorManualImg(true);
     } catch {
       alert('Could not process the selected image file.');
+    }
+  };
+
+  // Auto-fill color name & hex code when selecting a tagged image from Database Image Library
+  const handlePickNewColorLibraryImage = (url) => {
+    setNewColorImage(url);
+    setColorFileName('');
+    setIsNewColorManualImg(false);
+    if (!url) return;
+    const matched = databaseSpoolImages.find((pr) => pr.url === url);
+    if (matched) {
+      const meta = resolveAssetColorMeta(matched, [...(subForm.colors || []), ...DEFAULT_FILAMENT_COLORS]);
+      if (meta.colorName) setNewColorName(meta.colorName);
+      if (meta.hexCode) setNewColorHex(meta.hexCode);
+    }
+  };
+
+  // Auto-select matching library image AND auto-fill hex code when typing or selecting Color Name
+  const handleNewColorNameChange = (val) => {
+    setNewColorName(val);
+    if (isNewColorManualImg) return;
+    const matched = findMatchingMediaAsset(val, '', databaseSpoolImages);
+    const palettePool = [...(subForm.colors || []), ...DEFAULT_FILAMENT_COLORS];
+    if (matched?.url) {
+      setNewColorImage(matched.url);
+      const meta = resolveAssetColorMeta(matched, palettePool);
+      if (meta.hexCode) setNewColorHex(meta.hexCode);
+    } else {
+      setNewColorImage('');
+      const cleanTyped = val.trim().toLowerCase();
+      if (cleanTyped) {
+        const palMatch = resolveAssetColorMeta({ colorName: val }, palettePool);
+        if (palMatch.hexCode) setNewColorHex(palMatch.hexCode);
+      }
+    }
+  };
+
+  // Auto-select matching library image when picking or editing Hex Code
+  const handleNewColorHexChange = (val) => {
+    setNewColorHex(val);
+    if (isNewColorManualImg) return;
+    const matched = findMatchingMediaAsset('', val, databaseSpoolImages);
+    if (matched?.url) {
+      setNewColorImage(matched.url);
+      const meta = resolveAssetColorMeta(matched, [...(subForm.colors || []), ...DEFAULT_FILAMENT_COLORS]);
+      if (!newColorName.trim() && meta.colorName) {
+        setNewColorName(meta.colorName);
+      }
     }
   };
 
@@ -929,37 +1493,58 @@ export const AdminFilamentHub = () => {
                 {subForm.displayName} <span style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: '600' }}>({subForm.subCategoryKey})</span>
               </h2>
 
-              {/* Live Publish Status Badge */}
-              <button
-                type="button"
-                onClick={() => setSubForm(prev => ({ ...prev, published: !prev.published }))}
+              {/* Clear Publish / Unpublish Segmented Toggle */}
+              <div
                 style={{
-                  background: subForm.published ? 'rgba(34, 197, 94, 0.15)' : 'rgba(100, 116, 139, 0.15)',
-                  color: subForm.published ? '#16A34A' : '#94A3B8',
-                  border: `1.5px solid ${subForm.published ? 'rgba(34, 197, 94, 0.4)' : 'rgba(100, 116, 139, 0.3)'}`,
-                  borderRadius: '20px',
-                  padding: '3px 10px',
-                  fontSize: '11px',
-                  fontWeight: '800',
-                  cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: '6px'
+                  borderRadius: '999px',
+                  border: '1px solid var(--border-color)',
+                  background: 'var(--bg-surface)',
+                  padding: '2px',
+                  gap: '2px'
                 }}
-                title="Click to toggle publish status on storefront"
+                title="Choose whether this material is Published (Live) or Unpublished (Hidden)"
               >
-                {subForm.published ? (
-                  <>
-                    <CircleDot size={12} color="#16A34A" />
-                    <span>Published (Live)</span>
-                  </>
-                ) : (
-                  <>
-                    <EyeOff size={12} color="#94A3B8" />
-                    <span>Draft (Hidden)</span>
-                  </>
-                )}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setSubForm(prev => ({ ...prev, published: true }))}
+                  style={{
+                    border: 'none',
+                    borderRadius: '999px',
+                    padding: '4px 10px',
+                    fontSize: '11px',
+                    fontWeight: '800',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: subForm.published ? '#16A34A' : 'transparent',
+                    color: subForm.published ? '#FFFFFF' : 'var(--text-secondary)'
+                  }}
+                >
+                  <Eye size={11} /> Published
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSubForm(prev => ({ ...prev, published: false }))}
+                  style={{
+                    border: 'none',
+                    borderRadius: '999px',
+                    padding: '4px 10px',
+                    fontSize: '11px',
+                    fontWeight: '800',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    background: !subForm.published ? '#F59E0B' : 'transparent',
+                    color: !subForm.published ? '#111827' : 'var(--text-secondary)'
+                  }}
+                >
+                  <EyeOff size={11} /> Unpublish
+                </button>
+              </div>
 
               <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>•</span>
               <span style={{ fontSize: '12px', color: '#16A34A', fontWeight: '700', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -973,6 +1558,16 @@ export const AdminFilamentHub = () => {
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => requestGuardedAction(() => handleOpenDuplicateModal(subForm), 'filament-editor')}
+              className="admin-action-pill-btn secondary"
+              style={{ padding: '8px 14px', fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              title="Duplicate this subcategory with all its colors, photos, pricing and specs"
+            >
+              <Copy size={13} /> Duplicate
+            </button>
+
             <button
               type="button"
               onClick={() => handleDeleteSubcategory(subForm.subCategoryKey, subForm.displayName)}
@@ -995,13 +1590,20 @@ export const AdminFilamentHub = () => {
             <button
               type="button"
               onClick={handleSaveSubcategory}
+              disabled={isSavingSub}
               className="admin-action-pill-btn primary"
-              style={{ padding: '8px 24px', fontSize: '13px', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+              style={{ padding: '8px 24px', fontSize: '13px', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px', opacity: isSavingSub ? 0.7 : 1 }}
             >
-              <Save size={14} /> Save All Changes
+              <Save size={14} /> {isSavingSub ? 'Saving...' : 'Save All Changes'}
             </button>
           </div>
         </div>
+
+        {saveErrorMsg && (
+          <div style={{ marginBottom: '14px', padding: '10px 14px', borderRadius: '10px', background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#EF4444', fontSize: '12.5px', fontWeight: '700' }}>
+            Save Error: {saveErrorMsg}
+          </div>
+        )}
 
         {/* 2. CATEGORY COVER SPOOL IMAGE (HOME PAGE SHOWCASE IN "3D Printer Filament Spool Zone") */}
         <div
@@ -1043,7 +1645,7 @@ export const AdminFilamentHub = () => {
                 width: '108px',
                 aspectRatio: '4 / 3',
                 borderRadius: '10px',
-                background: '#FFFFFF',
+                background: sanitizeFilamentImageUrl(subForm.image) ? '#FFFFFF' : 'linear-gradient(145deg, #0F172A, #1E293B)',
                 border: '1.5px solid #EA580C',
                 overflow: 'hidden',
                 display: 'flex',
@@ -1054,15 +1656,14 @@ export const AdminFilamentHub = () => {
                 boxShadow: '0 4px 14px rgba(0,0,0,0.14)'
               }}
             >
-              <img
-                src={subForm.image || '/filaments/spool_pla_blue.jpg'}
-                alt={subForm.displayName}
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                onError={(e) => { e.currentTarget.src = '/filaments/spool_pla_blue.jpg'; }}
+              <DynamicSpoolVisual
+                colorHex={subForm.accentColor || '#0066CC'}
+                colorName={subForm.displayName}
+                customImage={sanitizeFilamentImageUrl(subForm.image)}
               />
             </div>
 
-            {/* Actions & Preset Pickers */}
+            {/* Actions & Database Library Pickers */}
             <div style={{ flex: 1, minWidth: 'min(100%, 260px)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                 {/* Upload Custom File */}
@@ -1085,56 +1686,47 @@ export const AdminFilamentHub = () => {
                 </button>
 
                 {/* Adjust / Crop Thumbnail in Live Preview */}
-                <button
-                  type="button"
-                  onClick={() => setIsCoverCropOpen(prev => !prev)}
-                  className="admin-action-pill-btn secondary"
-                  style={{
-                    fontSize: '11px',
-                    padding: '6px 12px',
-                    height: '34px',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '5px',
-                    borderColor: isCoverCropOpen ? '#EA580C' : undefined,
-                    color: isCoverCropOpen ? '#EA580C' : undefined
-                  }}
-                  title="Adjust, zoom, rotate, or crop showcase thumbnail"
-                >
-                  <Crop size={13} /> {isCoverCropOpen ? 'Hide Crop Studio' : 'Adjust / Crop'}
-                </button>
+                {sanitizeFilamentImageUrl(subForm.image) && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCoverCropOpen(prev => !prev)}
+                    className="admin-action-pill-btn secondary"
+                    style={{
+                      fontSize: '11px',
+                      padding: '6px 12px',
+                      height: '34px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      borderColor: isCoverCropOpen ? '#EA580C' : undefined,
+                      color: isCoverCropOpen ? '#EA580C' : undefined
+                    }}
+                    title="Adjust, zoom, rotate, or crop showcase thumbnail"
+                  >
+                    <Crop size={13} /> {isCoverCropOpen ? 'Hide Crop Studio' : 'Adjust / Crop'}
+                  </button>
+                )}
 
-                {/* Quick Preset Spool Dropdown */}
-                <select
-                  className="admin-select"
-                  value={subForm.image || ''}
-                  onChange={e => {
-                    if (e.target.value) {
-                      setSubForm(prev => ({ ...prev, image: e.target.value }));
-                      showToast(`Selected preset spool image for ${subForm.displayName}!`, 'info');
+                {/* Compact Database Image Library Dropdown */}
+                <CompactLibrarySelect
+                  value={sanitizeFilamentImageUrl(subForm.image)}
+                  options={databaseSpoolImages}
+                  height="34px"
+                  placeholder="Choose from Library"
+                  onChange={(url) => {
+                    setSubForm(prev => ({ ...prev, image: url }));
+                    if (url) {
+                      showToast(`Selected image from Database Library for ${subForm.displayName}!`, 'info');
                     }
                   }}
-                  style={{ fontSize: '11px', height: '34px', padding: '4px 10px', minWidth: 0, flex: '1 1 200px', maxWidth: '100%' }}
-                >
-                  <option value="">-- Choose from Database Spool Images ({databaseSpoolImages.length}) --</option>
-                  {subForm.image && !databaseSpoolImages.some(pr => pr.url === subForm.image) && (
-                    <option value={subForm.image}>
-                      {subForm.image.startsWith('data:') ? 'Custom / Cropped Photo' : subForm.image}
-                    </option>
-                  )}
-                  {databaseSpoolImages.map(pr => (
-                    <option key={pr.url} value={pr.url}>
-                      {pr.label}
-                    </option>
-                  ))}
-                </select>
+                />
 
                 {/* Use 1st Color Photo */}
-                {subForm.colors?.[0]?.image && (
+                {sanitizeFilamentImageUrl(subForm.colors?.[0]?.image) && (
                   <button
                     type="button"
                     onClick={() => {
-                      const firstColorImg = subForm.colors[0]?.image;
+                      const firstColorImg = sanitizeFilamentImageUrl(subForm.colors[0]?.image);
                       setSubForm(prev => ({ ...prev, image: firstColorImg }));
                       showToast(`Synced with Color #1 (${subForm.colors[0]?.name}) photo!`, 'success');
                     }}
@@ -1150,30 +1742,31 @@ export const AdminFilamentHub = () => {
               {/* Direct Path Input */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', whiteSpace: 'nowrap' }}>
-                  Image Path / URL:
+                  Image URL:
                 </span>
                 <input
                   type="text"
                   className="admin-form-input"
-                  value={subForm.image || ''}
+                  value={sanitizeFilamentImageUrl(subForm.image)}
                   onChange={e => setSubForm(prev => ({ ...prev, image: e.target.value }))}
-                  placeholder="/filaments/spool_pla_blue.jpg or https://..."
+                  placeholder="https://... or select from Database Image Library"
                   style={{ fontSize: '11px', height: '30px', padding: '4px 8px', flex: 1, fontFamily: 'monospace' }}
                 />
               </div>
             </div>
           </div>
 
-          {isCoverCropOpen && (
+          {isCoverCropOpen && sanitizeFilamentImageUrl(subForm.image) && (
             <ThumbnailCropEditor
-              imageSrc={subForm.image || '/filaments/spool_pla_blue.jpg'}
+              imageSrc={sanitizeFilamentImageUrl(subForm.image)}
               aspectRatio="4/3"
               defaultBg="#FFFFFF"
               sourceTag="Filament"
+              previewMeta={{ title: subForm.displayName, price: subForm.price }}
               title={`Adjust & Crop "3D Filament Spool Zone" Thumbnail (${subForm.displayName})`}
               onApply={(croppedUrl) => {
                 setSubForm(prev => ({ ...prev, image: croppedUrl }));
-                showToast('Category showcase thumbnail cropped! Click "Save All Changes" to publish.', 'success');
+                showToast('Category 4:3 showcase card cropped! Click "Save All Changes" to publish.', 'success');
               }}
               onClose={() => setIsCoverCropOpen(false)}
             />
@@ -1366,14 +1959,25 @@ export const AdminFilamentHub = () => {
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setIsAddingColor(!isAddingColor)}
-                  className="admin-action-pill-btn primary"
-                  style={{ fontSize: '12px', padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                >
-                  {isAddingColor ? <><X size={13} /> Close</> : <><Plus size={13} /> Add Color</>}
-                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={handleAutoMatchAllColors}
+                    className="admin-action-pill-btn secondary"
+                    style={{ fontSize: '11.5px', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                    title="Auto-attach Database Image Library photos matching each color's Name or #Hex"
+                  >
+                    <Sparkles size={13} color="#0066CC" /> Auto-Match Photos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingColor(!isAddingColor)}
+                    className="admin-action-pill-btn primary"
+                    style={{ fontSize: '12px', padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  >
+                    {isAddingColor ? <><X size={13} /> Close</> : <><Plus size={13} /> Add Color</>}
+                  </button>
+                </div>
               </div>
 
               {/* Search & Filter Bar */}
@@ -1465,20 +2069,32 @@ export const AdminFilamentHub = () => {
                 </div>
               </div>
 
-              {/* ADD COLOR INLINE DRAWER (WHEN EXPANDED) */}
+              {/* ADD COLOR INLINE DRAWER (CLEAN RESPONSIVE LAYOUT + DIRECT SAVE) */}
               {isAddingColor && (
                 <div
                   style={{
                     background: 'var(--bg-surface)',
                     border: '1.5px solid #0066CC',
-                    borderRadius: '10px',
-                    padding: '14px',
+                    borderRadius: '12px',
+                    padding: '16px',
                     marginBottom: '16px',
-                    boxShadow: '0 4px 14px rgba(0, 102, 204, 0.1)'
+                    boxShadow: '0 6px 20px rgba(0, 102, 204, 0.12)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px'
                   }}
                 >
-                  <div style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-primary)', marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <Plus size={14} color="#0066CC" /> Add a New Color Variant
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+                    <div style={{ fontSize: '13.5px', fontWeight: '800', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Plus size={15} color="#0066CC" /> Add a New Color Variant
+                    </div>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '3px 10px', borderRadius: '999px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', fontSize: '11.5px', fontWeight: '700' }}>
+                      <span style={{ width: '13px', height: '13px', borderRadius: '50%', backgroundColor: newColorHex, border: '1px solid rgba(0,0,0,0.25)' }} />
+                      <span>{newColorName.trim() || 'New Color'}</span>
+                      {newColorImage && (
+                        <img src={newColorImage} alt="" style={{ width: '16px', height: '16px', borderRadius: '3px', objectFit: 'cover' }} />
+                      )}
+                    </div>
                   </div>
 
                   <input
@@ -1489,82 +2105,188 @@ export const AdminFilamentHub = () => {
                     onChange={e => {
                       const file = e.target.files?.[0];
                       if (file) handleProcessNewColorFile(file);
+                      e.target.value = '';
                     }}
                   />
 
-                  <div className="admin-color-add-grid" style={{ display: 'grid', gridTemplateColumns: '170px 130px 1fr auto', gap: '10px', alignItems: 'end' }}>
-                    <div>
-                      <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
-                        Color Name
+                  {/* Row 1: Color Name & Hex Code */}
+                  <div className="admin-responsive-grid-2" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.3fr) minmax(0, 1fr)', gap: '12px', alignItems: 'end' }}>
+                    <div style={{ minWidth: 0 }}>
+                      <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                        Color Name * (Type or pick saved color to auto-load photo)
                       </label>
                       <input
                         type="text"
+                        list="filament-library-color-names"
                         className="admin-form-input"
-                        placeholder="e.g. Pitch Black"
+                        placeholder="e.g. Silver, Pitch Black, Metallic Gold"
                         value={newColorName}
-                        onChange={e => setNewColorName(e.target.value)}
-                        style={{ fontSize: '12px', height: '34px' }}
+                        onChange={e => handleNewColorNameChange(e.target.value)}
+                        style={{ fontSize: '12.5px', height: '36px', width: '100%' }}
                       />
+                      <datalist id="filament-library-color-names">
+                        {Array.from(new Set(databaseSpoolImages.map(pr => pr.colorName).filter(Boolean))).map((cName) => (
+                          <option key={cName} value={cName} />
+                        ))}
+                      </datalist>
                     </div>
 
-                    <div>
-                      <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
-                        Hex Color
+                    <div style={{ minWidth: 0 }}>
+                      <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '4px' }}>
+                        Hex Color *
                       </label>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <input
                           type="color"
                           value={newColorHex}
-                          onChange={e => setNewColorHex(e.target.value)}
-                          style={{ width: '32px', height: '32px', padding: '1px', border: '1px solid var(--border-color)', borderRadius: '4px', cursor: 'pointer', background: 'transparent' }}
+                          onChange={e => handleNewColorHexChange(e.target.value)}
+                          style={{ width: '36px', height: '36px', padding: '2px', border: '1px solid var(--border-color)', borderRadius: '6px', cursor: 'pointer', background: 'transparent', flexShrink: 0 }}
                         />
                         <input
                           type="text"
                           className="admin-form-input"
                           value={newColorHex}
-                          onChange={e => setNewColorHex(e.target.value)}
-                          style={{ fontSize: '11px', height: '32px', padding: '4px 6px' }}
+                          onChange={e => handleNewColorHexChange(e.target.value)}
+                          style={{ fontSize: '12px', height: '36px', padding: '4px 8px', flex: 1, minWidth: 0, fontFamily: 'monospace' }}
                         />
                       </div>
                     </div>
+                  </div>
 
-                    <div>
-                      <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', display: 'block', marginBottom: '3px' }}>
-                        Optional Spool Photo
+                  {/* Row 2: Spool Photo (Upload or Pick from Database Image Library) */}
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
+                      <label style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', margin: 0, display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <span>Spool Photo (Auto-matches Name/Hex or Select from Library)</span>
+                        {!isNewColorManualImg && newColorImage && (
+                          <span style={{ fontSize: '10px', fontWeight: '800', color: '#16A34A', background: 'rgba(22, 163, 74, 0.12)', padding: '1px 6px', borderRadius: '999px' }}>
+                            Auto-Matched from Library
+                          </span>
+                        )}
                       </label>
-                      <div style={{ display: 'flex', gap: '6px' }}>
+                      {newColorImage && (
                         <button
                           type="button"
-                          onClick={() => newColorFileInputRef.current?.click()}
-                          className="admin-action-pill-btn secondary"
-                          style={{ fontSize: '11px', padding: '5px 10px', height: '32px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                        >
-                          <UploadCloud size={12} /> {colorFileName ? 'Uploaded' : 'Upload File'}
-                        </button>
-                        <select
-                          className="admin-select"
-                          style={{ fontSize: '11px', padding: '4px 6px', height: '32px', flex: 1, minWidth: 0, maxWidth: '100%' }}
-                          value={newColorImage}
-                          onChange={e => {
-                            setNewColorImage(e.target.value);
+                          onClick={() => {
+                            setNewColorImage('');
                             setColorFileName('');
+                            setIsNewColorManualImg(false);
                           }}
+                          style={{ background: 'none', border: 'none', color: '#EF4444', fontSize: '11px', fontWeight: '700', cursor: 'pointer', padding: 0 }}
                         >
-                          <option value="">-- Or Pick from Database Images ({databaseSpoolImages.length}) --</option>
-                          {databaseSpoolImages.map(pr => (
-                            <option key={pr.url} value={pr.url}>{pr.label}</option>
-                          ))}
-                        </select>
-                      </div>
+                          Clear Selected Image
+                        </button>
+                      )}
                     </div>
 
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() => newColorFileInputRef.current?.click()}
+                        className="admin-action-pill-btn secondary"
+                        style={{ fontSize: '11.5px', padding: '6px 12px', height: '36px', display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}
+                      >
+                        <UploadCloud size={13} /> {colorFileName ? `Uploaded: ${colorFileName}` : 'Upload New Photo'}
+                      </button>
+
+                      <CompactLibrarySelect
+                        value={newColorImage}
+                        options={databaseSpoolImages}
+                        height="36px"
+                        placeholder="Select Image from Library"
+                        customLabel="Uploaded Photo"
+                        onChange={(url) => handlePickNewColorLibraryImage(url)}
+                      />
+                    </div>
+
+                    {/* Visual Thumbnail Strip from Database Image Library */}
+                    {databaseSpoolImages.length > 0 ? (
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(56px, 1fr))',
+                          gap: '6px',
+                          marginTop: '8px',
+                          maxHeight: '118px',
+                          overflowY: 'auto',
+                          padding: '6px',
+                          borderRadius: '8px',
+                          background: 'var(--bg-card)',
+                          border: '1px solid var(--border-color)'
+                        }}
+                      >
+                        {databaseSpoolImages.map(pr => {
+                          const isPicked = newColorImage === pr.url;
+                          const tip = pr.colorName
+                            ? `${pr.colorName}${pr.hexCode ? ` (${pr.hexCode})` : ''} — ${pr.label}`
+                            : (pr.hexCode ? `${pr.label} (${pr.hexCode})` : pr.label);
+                          return (
+                            <button
+                              key={pr.url}
+                              type="button"
+                              title={tip}
+                              onClick={() => handlePickNewColorLibraryImage(pr.url)}
+                              style={{
+                                position: 'relative',
+                                width: '100%',
+                                aspectRatio: '1 / 1',
+                                borderRadius: '6px',
+                                padding: '2px',
+                                background: '#FFFFFF',
+                                border: isPicked ? '2px solid #0066CC' : '1px solid var(--border-color)',
+                                boxShadow: isPicked ? '0 0 0 2px rgba(0, 102, 204, 0.25)' : 'none',
+                                cursor: 'pointer',
+                                overflow: 'hidden',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}
+                            >
+                              {pr.hexCode && (
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    bottom: '3px',
+                                    right: '3px',
+                                    width: '10px',
+                                    height: '10px',
+                                    borderRadius: '50%',
+                                    backgroundColor: pr.hexCode,
+                                    border: '1.5px solid #FFFFFF',
+                                    boxShadow: '0 1px 2px rgba(0,0,0,0.4)'
+                                  }}
+                                />
+                              )}
+                              <img src={pr.url} alt={pr.label} style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div style={{ marginTop: '8px', fontSize: '11px', color: 'var(--text-secondary)', fontStyle: 'italic' }}>
+                        Database Image Library is empty. Click "Upload New Photo" or leave blank to use Auto-Tint.
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Row 3: Action Footer with Explicit Save Button */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', paddingTop: '8px', borderTop: '1px solid var(--border-color)' }}>
+                    <button
+                      type="button"
+                      onClick={() => setIsAddingColor(false)}
+                      className="admin-action-pill-btn secondary"
+                      style={{ padding: '7px 14px', fontSize: '12px', height: '34px' }}
+                    >
+                      Cancel
+                    </button>
                     <button
                       type="button"
                       onClick={handleAddNewColor}
+                      disabled={isSavingSub}
                       className="admin-action-pill-btn primary"
-                      style={{ padding: '7px 16px', fontSize: '12px', height: '32px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      style={{ padding: '7px 18px', fontSize: '12.5px', fontWeight: '800', height: '34px', display: 'inline-flex', alignItems: 'center', gap: '6px', opacity: isSavingSub ? 0.7 : 1 }}
                     >
-                      <Plus size={13} /> Add
+                      <Save size={13} /> {isSavingSub ? 'Saving...' : 'Add & Save Color'}
                     </button>
                   </div>
                 </div>
@@ -1845,16 +2567,20 @@ export const AdminFilamentHub = () => {
                 <div style={{ marginBottom: '12px' }}>
                   <ThumbnailCropEditor
                     imageSrc={currentStudioImage}
-                    aspectRatio="4/3"
+                    aspectRatio="1/1"
                     defaultBg="#FFFFFF"
                     sourceTag="Filament"
+                    previewMeta={{ title: `${subForm.displayName} — ${activeColor.name}`, price: subForm.price }}
                     title={`Adjust & Crop Photo #${activeStudioImageIndex + 1} (${activeColor.name})`}
-                    onApply={(croppedUrl) => {
+                    onApply={(croppedUrl, meta) => {
                       const nextImgs = activeColorImages.length > 0 ? [...activeColorImages] : [croppedUrl];
                       const targetIdx = activeStudioImageIndex < nextImgs.length ? activeStudioImageIndex : 0;
                       nextImgs[targetIdx] = croppedUrl;
                       handleUpdateActiveColorImages(nextImgs);
-                      showToast(`Cropped Photo #${targetIdx + 1} for ${activeColor.name}!`, 'success');
+                      showToast(
+                        `${meta?.aspect === '4/3' ? '4:3 Card' : '1:1 Square'} crop applied to ${activeColor.name}!`,
+                        'success'
+                      );
                     }}
                     onClose={() => setIsStudioCropOpen(false)}
                   />
@@ -1975,6 +2701,55 @@ export const AdminFilamentHub = () => {
                     <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                       Color: <strong style={{ color: 'var(--text-primary)' }}>{activeColor.name}</strong> ({activeColor.hex})
                     </div>
+                    {(() => {
+                      const matchedAsset = currentStudioImage
+                        ? databaseSpoolImages.find((pr) => pr.url === currentStudioImage && (pr.colorName || pr.hexCode))
+                        : null;
+                      if (!matchedAsset) return null;
+                      const isDiff =
+                        (matchedAsset.colorName && matchedAsset.colorName !== activeColor.name) ||
+                        (matchedAsset.hexCode && matchedAsset.hexCode.toUpperCase() !== String(activeColor.hex || '').toUpperCase());
+                      if (!isDiff) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSubForm((prev) => {
+                              const next = [...prev.colors];
+                              if (next[selectedColorIndex]) {
+                                next[selectedColorIndex] = {
+                                  ...next[selectedColorIndex],
+                                  ...(matchedAsset.colorName ? { name: matchedAsset.colorName } : {}),
+                                  ...(matchedAsset.hexCode ? { hex: matchedAsset.hexCode } : {})
+                                };
+                              }
+                              return { ...prev, colors: next };
+                            });
+                          }}
+                          style={{
+                            marginTop: '5px',
+                            background: 'rgba(0, 102, 204, 0.1)',
+                            border: '1px solid rgba(0, 102, 204, 0.35)',
+                            color: '#0066CC',
+                            borderRadius: '6px',
+                            padding: '3px 8px',
+                            fontSize: '10.5px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px'
+                          }}
+                        >
+                          {matchedAsset.hexCode && (
+                            <span style={{ width: '9px', height: '9px', borderRadius: '50%', backgroundColor: matchedAsset.hexCode, border: '1px solid rgba(0,0,0,0.25)' }} />
+                          )}
+                          <span>
+                            Use Photo Tag: {matchedAsset.colorName || activeColor.name} {matchedAsset.hexCode ? `(${matchedAsset.hexCode})` : ''}
+                          </span>
+                        </button>
+                      );
+                    })()}
                   </div>
 
                   <div style={{ textAlign: 'right' }}>
@@ -2226,85 +3001,110 @@ export const AdminFilamentHub = () => {
                   </button>
                 </div>
 
-                {/* Visual Database Spool Images Grid (1-Click Attach from Database) */}
+                {/* Visual Database Image Library Grid (1-Click Attach from MediaAsset DB) */}
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
                   <div style={{ fontSize: '11px', fontWeight: '800', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    <Sparkles size={12} color="#0066CC" /> Database Spool Images ({databaseSpoolImages.length}):
+                    <Sparkles size={12} color="#0066CC" /> Database Image Library ({databaseSpoolImages.length}):
                   </div>
                   <span style={{ fontSize: '9px', color: '#16A34A', fontWeight: '800', background: 'rgba(22, 163, 74, 0.1)', padding: '2px 6px', borderRadius: '4px', border: '1px solid rgba(22, 163, 74, 0.2)' }}>
-                    In Database Only
+                    Media Library DB Only
                   </span>
                 </div>
 
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))',
-                    gap: '6px',
-                    maxHeight: '220px',
-                    overflowY: 'auto'
-                  }}
-                >
-                  {databaseSpoolImages.map((pr) => {
-                    const isAttached = activeColorImages.includes(pr.url);
-                    const attachedIndex = activeColorImages.indexOf(pr.url);
-                    return (
-                      <div
-                        key={pr.url}
-                        onClick={() => handleSelectPresetForActiveColor(pr.url)}
-                        title={isAttached ? `Attached as Photo #${attachedIndex + 1} - Click to preview` : `Attach ${pr.label} to this color`}
-                        style={{
-                          position: 'relative',
-                          padding: '4px',
-                          border: `1.5px solid ${isAttached ? '#0066CC' : 'var(--border-color)'}`,
-                          borderRadius: '6px',
-                          background: isAttached ? 'rgba(0, 102, 204, 0.12)' : 'var(--bg-card)',
-                          cursor: 'pointer',
-                          textAlign: 'center',
-                          transition: 'all 0.15s ease'
-                        }}
-                      >
-                        {isAttached && (
-                          <span
-                            style={{
-                              position: 'absolute',
-                              top: '2px',
-                              right: '2px',
-                              background: '#0066CC',
-                              color: '#FFFFFF',
-                              fontSize: '8px',
-                              fontWeight: '900',
-                              padding: '1px 3px',
-                              borderRadius: '3px',
-                              lineHeight: 1
-                            }}
-                          >
-                            #{attachedIndex + 1}
-                          </span>
-                        )}
-                        <img
-                          src={pr.url}
-                          alt={pr.label}
-                          onError={(e) => { e.currentTarget.style.display = 'none'; }}
-                          style={{ width: '100%', height: '28px', objectFit: 'contain' }}
-                        />
-                        <div style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {pr.label.replace(' Spool', '')}
+                {databaseSpoolImages.length > 0 ? (
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(72px, 1fr))',
+                      gap: '6px',
+                      maxHeight: '220px',
+                      overflowY: 'auto'
+                    }}
+                  >
+                    {databaseSpoolImages.map((pr) => {
+                      const isAttached = activeColorImages.includes(pr.url);
+                      const attachedIndex = activeColorImages.indexOf(pr.url);
+                      const tip = pr.colorName
+                        ? `${pr.colorName}${pr.hexCode ? ` (${pr.hexCode})` : ''} — ${pr.label}`
+                        : (pr.hexCode ? `${pr.label} (${pr.hexCode})` : pr.label);
+                      return (
+                        <div
+                          key={pr.url}
+                          onClick={() => handleSelectPresetForActiveColor(pr.url)}
+                          title={isAttached ? `Attached as Photo #${attachedIndex + 1} (${tip})` : `Attach ${tip} to this color`}
+                          style={{
+                            position: 'relative',
+                            padding: '4px',
+                            border: `1.5px solid ${isAttached ? '#0066CC' : 'var(--border-color)'}`,
+                            borderRadius: '6px',
+                            background: isAttached ? 'rgba(0, 102, 204, 0.12)' : 'var(--bg-card)',
+                            cursor: 'pointer',
+                            textAlign: 'center',
+                            transition: 'all 0.15s ease'
+                          }}
+                        >
+                          {pr.hexCode && (
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: '3px',
+                                left: '3px',
+                                width: '9px',
+                                height: '9px',
+                                borderRadius: '50%',
+                                backgroundColor: pr.hexCode,
+                                border: '1px solid #FFFFFF',
+                                boxShadow: '0 1px 2px rgba(0,0,0,0.35)'
+                              }}
+                            />
+                          )}
+                          {isAttached && (
+                            <span
+                              style={{
+                                position: 'absolute',
+                                top: '2px',
+                                right: '2px',
+                                background: '#0066CC',
+                                color: '#FFFFFF',
+                                fontSize: '8px',
+                                fontWeight: '900',
+                                padding: '1px 3px',
+                                borderRadius: '3px',
+                                lineHeight: 1
+                              }}
+                            >
+                              #{attachedIndex + 1}
+                            </span>
+                          )}
+                          <img
+                            src={pr.url}
+                            alt={pr.label}
+                            onError={(e) => { e.currentTarget.style.display = 'none'; }}
+                            style={{ width: '100%', height: '28px', objectFit: 'contain' }}
+                          />
+                          <div style={{ fontSize: '9px', fontWeight: '700', color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                            {pr.colorName || pr.label.replace(' Spool', '')}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div style={{ padding: '12px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px dashed var(--border-color)', fontSize: '11px', color: 'var(--text-secondary)', textAlign: 'center' }}>
+                    No images in Database Image Library yet. Upload photos above or via Image Library.
+                  </div>
+                )}
               </div>
 
               {/* 5. Sticky Save Button */}
               <button
                 type="button"
                 onClick={handleSaveSubcategory}
+                disabled={isSavingSub}
                 className="admin-action-pill-btn primary"
-                style={{ width: '100%', padding: '11px', fontSize: '13px', fontWeight: '800', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                style={{ width: '100%', padding: '11px', fontSize: '13px', fontWeight: '800', justifyContent: 'center', display: 'inline-flex', alignItems: 'center', gap: '6px', opacity: isSavingSub ? 0.7 : 1 }}
               >
-                <Save size={14} /> Save All Changes
+                <Save size={14} /> {isSavingSub ? 'Saving...' : 'Save All Changes'}
               </button>
             </div>
           </div>
@@ -2323,8 +3123,13 @@ export const AdminFilamentHub = () => {
   const publishedCount = subcategoriesList.filter(s => s.published !== false).length;
   const draftCount = subcategoriesList.length - publishedCount;
 
-  // Filter subcategories by series & status
+  // Filter subcategories by series, status & search query
   const filteredSubcategories = subcategoriesList.filter((sub) => {
+    const q = overviewSearch.trim().toLowerCase();
+    if (q) {
+      const hay = `${sub.displayName || ''} ${sub.name || ''} ${sub.subCategoryKey || ''} ${sub.badge || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     if (overviewFilter === 'all') return true;
     if (overviewFilter === 'published') return sub.published !== false;
     if (overviewFilter === 'draft') return sub.published === false;
@@ -2370,7 +3175,10 @@ export const AdminFilamentHub = () => {
             <button
               type="button"
               className="admin-action-pill-btn primary"
-              onClick={() => setIsCreateModalOpen(true)}
+              onClick={() => {
+                setDuplicatingSource(null);
+                setIsCreateModalOpen(true);
+              }}
               style={{ padding: '9px 20px', fontSize: '13px', fontWeight: '800', background: 'linear-gradient(135deg, #0066CC, #004C99)', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             >
               <Plus size={14} />
@@ -2410,35 +3218,57 @@ export const AdminFilamentHub = () => {
           </div>
         </div>
 
-        {/* Filter Series & Status Pills */}
-        <div style={{ display: 'flex', gap: '8px', marginTop: '18px', borderTop: '1px solid var(--border-color)', paddingTop: '14px', flexWrap: 'wrap' }}>
-          {[
-            { id: 'all', label: `All Materials (${subcategoriesList.length})` },
-            { id: 'published', label: `Published (${publishedCount})` },
-            { id: 'draft', label: `Draft / Hidden (${draftCount})` },
-            { id: 'pla', label: 'PLA & Specialty Silk' },
-            { id: 'petg', label: 'PETG Series' },
-            { id: 'engineering', label: 'Engineering ABS & ASA' }
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setOverviewFilter(tab.id)}
-              style={{
-                background: overviewFilter === tab.id ? '#0066CC' : 'var(--bg-surface)',
-                color: overviewFilter === tab.id ? '#FFFFFF' : 'var(--text-primary)',
-                border: `1px solid ${overviewFilter === tab.id ? '#0066CC' : 'var(--border-color)'}`,
-                borderRadius: '20px',
-                padding: '6px 14px',
-                fontSize: '12px',
-                fontWeight: '700',
-                cursor: 'pointer',
-                transition: 'all 0.15s ease'
-              }}
-            >
-              {tab.label}
-            </button>
-          ))}
+        {/* Filter Series, Status Pills & Search */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '18px', borderTop: '1px solid var(--border-color)', paddingTop: '14px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            {[
+              { id: 'all', label: `All Materials (${subcategoriesList.length})` },
+              { id: 'published', label: `Published (${publishedCount})` },
+              { id: 'draft', label: `Draft / Hidden (${draftCount})` },
+              { id: 'pla', label: 'PLA & Specialty Silk' },
+              { id: 'petg', label: 'PETG Series' },
+              { id: 'engineering', label: 'Engineering ABS & ASA' }
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setOverviewFilter(tab.id)}
+                style={{
+                  background: overviewFilter === tab.id ? '#0066CC' : 'var(--bg-surface)',
+                  color: overviewFilter === tab.id ? '#FFFFFF' : 'var(--text-primary)',
+                  border: `1px solid ${overviewFilter === tab.id ? '#0066CC' : 'var(--border-color)'}`,
+                  borderRadius: '20px',
+                  padding: '6px 14px',
+                  fontSize: '12px',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '20px', padding: '5px 12px', minWidth: 'min(100%, 230px)' }}>
+            <Search size={14} color="var(--text-secondary)" />
+            <input
+              type="text"
+              placeholder="Search material (e.g. PLA Pro)..."
+              value={overviewSearch}
+              onChange={(e) => setOverviewSearch(e.target.value)}
+              style={{ background: 'transparent', border: 'none', outline: 'none', color: 'var(--text-primary)', fontSize: '12px', width: '100%' }}
+            />
+            {overviewSearch && (
+              <button
+                type="button"
+                onClick={() => setOverviewSearch('')}
+                style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', padding: 0, display: 'flex' }}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -2446,20 +3276,31 @@ export const AdminFilamentHub = () => {
       {(() => {
         const fSet = filamentSectionSettings || {};
         const spoolOn = fSet.spoolTypeEnabled !== false;
+        const spoolAvailable = fSet.spoolTypeAvailable !== false;
+        const spoolTagOn = Boolean(fSet.spoolTagEnabled);
+        const spoolTagText = fSet.spoolTagText ?? 'BEST';
         const refillOn = fSet.refillEnabled !== false;
+        const refillAvailable = fSet.refillAvailable !== false;
         const refillNewOn = fSet.refillNewBadge !== false;
+        const refillTagText = fSet.refillTagText ?? 'NEW';
         const customTypes = Array.isArray(fSet.customTypeOptions) ? fSet.customTypeOptions : [];
         const weightOpts = Array.isArray(fSet.netWeightOptions) && fSet.netWeightOptions.length > 0
           ? fSet.netWeightOptions
           : [
-              { id: '1kg', label: '1 kg', multiplier: 1, enabled: true, isDefault: true },
-              { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true, isDefault: true }
+              { id: '1kg', label: '1 kg', multiplier: 1, enabled: true, available: true, isDefault: true },
+              { id: '3kg', label: '3 kg', multiplier: 2.7, enabled: true, available: true, isDefault: true }
             ];
 
         const handleToggleWeight = (idx) => {
           const updated = weightOpts.map((w, i) => (i === idx ? { ...w, enabled: w.enabled === false } : w));
           updateFilamentSectionSettings({ netWeightOptions: updated });
           showToast('Net Weight button visibility updated!', 'success');
+        };
+
+        const handleToggleWeightAvailable = (idx) => {
+          const updated = weightOpts.map((w, i) => (i === idx ? { ...w, available: w.available === false } : w));
+          updateFilamentSectionSettings({ netWeightOptions: updated });
+          showToast('Net Weight availability updated!', 'success');
         };
 
         const handleAddWeight = (e) => {
@@ -2480,7 +3321,7 @@ export const AdminFilamentHub = () => {
           }
           const updated = [
             ...weightOpts,
-            { id: `wt-${Date.now()}`, label, multiplier: mult, enabled: true, isDefault: false }
+            { id: `wt-${Date.now()}`, label, multiplier: mult, enabled: true, available: true, isDefault: false }
           ];
           updateFilamentSectionSettings({ netWeightOptions: updated });
           setNewWeightLabel('');
@@ -2518,7 +3359,7 @@ export const AdminFilamentHub = () => {
           }
           const updated = [
             ...customTypes,
-            { id: `type-${Date.now()}`, label, multiplier: mult, enabled: true, showNew: false }
+            { id: `type-${Date.now()}`, label, multiplier: mult, enabled: true, available: true, showNew: false, tagText: 'NEW' }
           ];
           updateFilamentSectionSettings({ customTypeOptions: updated });
           setNewTypeLabel('');
@@ -2527,20 +3368,46 @@ export const AdminFilamentHub = () => {
         };
 
         return (
-          <div className="admin-card" style={{ marginBottom: '20px', padding: '18px 22px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
+          <div className="admin-card" style={{ marginBottom: '20px', padding: '14px 20px' }}>
+            <div
+              onClick={() => setIsTypeWeightOpen(prev => !prev)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '10px',
+                cursor: 'pointer'
+              }}
+            >
               <div>
-                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '900', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: '900', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '7px' }}>
                   <Layers size={16} color="#EA580C" />
-                  <span>Filament Page Options: Type &amp; Net Weight Buttons</span>
+                  <span>Storefront Type &amp; Net Weight Buttons</span>
+                  <span style={{ fontSize: '11px', fontWeight: '700', color: 'var(--text-secondary)', background: 'var(--bg-surface)', padding: '2px 8px', borderRadius: '999px', border: '1px solid var(--border-color)' }}>
+                    {(spoolOn ? 1 : 0) + (refillOn ? 1 : 0) + customTypes.filter(t => t.enabled !== false).length} Types · {weightOpts.filter(w => w.enabled !== false).length} Weights
+                  </span>
                 </h3>
                 <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  Toggle Spool / Refill / Net Weight buttons ON or OFF, control the Refill "NEW" tag, or add new custom buttons.
+                  Toggle Spool / Refill / Net Weight buttons ON or OFF, or add custom options.
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsTypeWeightOpen(prev => !prev);
+                }}
+                className="admin-action-pill-btn secondary"
+                style={{ fontSize: '12px', padding: '6px 12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+              >
+                {isTypeWeightOpen ? <><ChevronUp size={14} /> Hide Options</> : <><ChevronDown size={14} /> Configure Buttons</>}
+              </button>
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '16px' }}>
+            {isTypeWeightOpen && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '16px', marginTop: '14px', paddingTop: '14px', borderTop: '1px solid var(--border-color)' }}>
               {/* TYPE BUTTONS CONTROL */}
               <div style={{ background: 'var(--bg-surface)', border: '1px solid var(--border-color)', borderRadius: '12px', padding: '14px' }}>
                 <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--text-primary)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.4px' }}>
@@ -2548,34 +3415,124 @@ export const AdminFilamentHub = () => {
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
-                    <span style={{ fontSize: '13px', fontWeight: '700' }}>Filament with Spool (×1.0)</span>
-                    <button
-                      type="button"
-                      onClick={() => updateFilamentSectionSettings({ spoolTypeEnabled: !spoolOn })}
-                      style={{
-                        padding: '4px 12px',
-                        borderRadius: '999px',
-                        border: 'none',
-                        fontSize: '11px',
-                        fontWeight: '800',
-                        cursor: 'pointer',
-                        background: spoolOn ? '#16A34A' : '#64748B',
-                        color: '#FFFFFF'
-                      }}
-                    >
-                      {spoolOn ? 'ON' : 'OFF'}
-                    </button>
+                  {/* Filament with Spool Row */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '13px', fontWeight: '700', textDecoration: spoolAvailable ? 'none' : 'line-through', opacity: spoolAvailable ? 1 : 0.7 }}>
+                        Filament with Spool (×1.0)
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => updateFilamentSectionSettings({ spoolTypeAvailable: !spoolAvailable })}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            border: 'none',
+                            fontSize: '10.5px',
+                            fontWeight: '800',
+                            cursor: 'pointer',
+                            background: spoolAvailable ? 'rgba(22, 163, 74, 0.14)' : 'rgba(239, 68, 68, 0.15)',
+                            color: spoolAvailable ? '#16A34A' : '#EF4444'
+                          }}
+                          title="Mark In Stock or Out of Stock (shows strikethrough on storefront)"
+                        >
+                          {spoolAvailable ? 'In Stock' : 'Out of Stock'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateFilamentSectionSettings({ spoolTypeEnabled: !spoolOn })}
+                          style={{
+                            padding: '4px 12px',
+                            borderRadius: '999px',
+                            border: 'none',
+                            fontSize: '11px',
+                            fontWeight: '800',
+                            cursor: 'pointer',
+                            background: spoolOn ? '#16A34A' : '#64748B',
+                            color: '#FFFFFF'
+                          }}
+                        >
+                          {spoolOn ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => updateFilamentSectionSettings({ spoolTagEnabled: !spoolTagOn })}
+                        style={{
+                          padding: '3px 9px',
+                          borderRadius: '999px',
+                          border: '1px solid var(--border-color)',
+                          fontSize: '10px',
+                          fontWeight: '800',
+                          cursor: 'pointer',
+                          background: spoolTagOn ? '#EAB308' : 'transparent',
+                          color: spoolTagOn ? '#000000' : 'var(--text-secondary)'
+                        }}
+                      >
+                        Tag: {spoolTagOn ? 'ON' : 'OFF'}
+                      </button>
+                      <input
+                        type="text"
+                        className="admin-form-input"
+                        placeholder="Tag text (e.g. BEST, NEW)"
+                        value={spoolTagText}
+                        onChange={(e) => updateFilamentSectionSettings({ spoolTagText: e.target.value })}
+                        style={{ height: '26px', fontSize: '11px', padding: '2px 8px', width: '130px', fontWeight: '700' }}
+                      />
+                    </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', gap: '8px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '13px', fontWeight: '700' }}>Refill Button (×0.9)</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {/* Refill Row */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '13px', fontWeight: '700', textDecoration: refillAvailable ? 'none' : 'line-through', opacity: refillAvailable ? 1 : 0.7 }}>
+                        Refill Button (×0.9)
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          onClick={() => updateFilamentSectionSettings({ refillAvailable: !refillAvailable })}
+                          style={{
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            border: 'none',
+                            fontSize: '10.5px',
+                            fontWeight: '800',
+                            cursor: 'pointer',
+                            background: refillAvailable ? 'rgba(22, 163, 74, 0.14)' : 'rgba(239, 68, 68, 0.15)',
+                            color: refillAvailable ? '#16A34A' : '#EF4444'
+                          }}
+                          title="Mark In Stock or Out of Stock (shows strikethrough on storefront)"
+                        >
+                          {refillAvailable ? 'In Stock' : 'Out of Stock'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateFilamentSectionSettings({ refillEnabled: !refillOn })}
+                          style={{
+                            padding: '4px 12px',
+                            borderRadius: '999px',
+                            border: 'none',
+                            fontSize: '11px',
+                            fontWeight: '800',
+                            cursor: 'pointer',
+                            background: refillOn ? '#16A34A' : '#64748B',
+                            color: '#FFFFFF'
+                          }}
+                        >
+                          {refillOn ? 'ON' : 'OFF'}
+                        </button>
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         onClick={() => updateFilamentSectionSettings({ refillNewBadge: !refillNewOn })}
                         style={{
-                          padding: '4px 10px',
+                          padding: '3px 9px',
                           borderRadius: '999px',
                           border: '1px solid var(--border-color)',
                           fontSize: '10px',
@@ -2584,77 +3541,127 @@ export const AdminFilamentHub = () => {
                           background: refillNewOn ? '#EAB308' : 'transparent',
                           color: refillNewOn ? '#000000' : 'var(--text-secondary)'
                         }}
-                        title="Toggle yellow NEW tag above Refill button"
+                        title="Toggle tag badge above Refill button"
                       >
-                        NEW Tag: {refillNewOn ? 'ON' : 'OFF'}
+                        Tag: {refillNewOn ? 'ON' : 'OFF'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => updateFilamentSectionSettings({ refillEnabled: !refillOn })}
-                        style={{
-                          padding: '4px 12px',
-                          borderRadius: '999px',
-                          border: 'none',
-                          fontSize: '11px',
-                          fontWeight: '800',
-                          cursor: 'pointer',
-                          background: refillOn ? '#16A34A' : '#64748B',
-                          color: '#FFFFFF'
-                        }}
-                      >
-                        {refillOn ? 'ON' : 'OFF'}
-                      </button>
+                      <input
+                        type="text"
+                        className="admin-form-input"
+                        placeholder="Tag text (e.g. NEW, ECO)"
+                        value={refillTagText}
+                        onChange={(e) => updateFilamentSectionSettings({ refillTagText: e.target.value })}
+                        style={{ height: '26px', fontSize: '11px', padding: '2px 8px', width: '130px', fontWeight: '700' }}
+                      />
                     </div>
                   </div>
 
-                  {customTypes.map((ct, idx) => (
-                    <div key={ct.id || idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', gap: '8px' }}>
-                      <span style={{ fontSize: '13px', fontWeight: '700' }}>
-                        {ct.label} <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>(×{ct.multiplier || 1})</span>
-                      </span>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const next = customTypes.map((item, i) => (i === idx ? { ...item, enabled: item.enabled === false } : item));
-                            updateFilamentSectionSettings({ customTypeOptions: next });
-                          }}
-                          style={{
-                            padding: '4px 12px',
-                            borderRadius: '999px',
-                            border: 'none',
-                            fontSize: '11px',
-                            fontWeight: '800',
-                            cursor: 'pointer',
-                            background: ct.enabled !== false ? '#16A34A' : '#64748B',
-                            color: '#FFFFFF'
-                          }}
-                        >
-                          {ct.enabled !== false ? 'ON' : 'OFF'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            requestTwoStepDelete({
-                              title: 'Delete Custom Filament Type',
-                              itemName: ct.label || `Custom Type #${idx + 1}`,
-                              description: `You are about to remove custom filament type "${ct.label || `Custom Type #${idx + 1}`}".`,
-                              warningText: 'This type option will no longer be selectable in Filament Hub.',
-                              confirmLabel: 'Confirm Delete Type',
-                              onConfirm: () =>
-                                updateFilamentSectionSettings({
-                                  customTypeOptions: customTypes.filter((_, i) => i !== idx)
+                  {/* Custom Type Rows */}
+                  {customTypes.map((ct, idx) => {
+                    const ctAvail = ct.available !== false;
+                    const ctTagOn = Boolean(ct.showNew);
+                    return (
+                      <div key={ct.id || idx} style={{ display: 'flex', flexDirection: 'column', gap: '6px', padding: '10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '700', textDecoration: ctAvail ? 'none' : 'line-through', opacity: ctAvail ? 1 : 0.7 }}>
+                            {ct.label} <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>(×{ct.multiplier || 1})</span>
+                          </span>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = customTypes.map((item, i) => (i === idx ? { ...item, available: item.available === false } : item));
+                                updateFilamentSectionSettings({ customTypeOptions: next });
+                              }}
+                              style={{
+                                padding: '4px 10px',
+                                borderRadius: '999px',
+                                border: 'none',
+                                fontSize: '10.5px',
+                                fontWeight: '800',
+                                cursor: 'pointer',
+                                background: ctAvail ? 'rgba(22, 163, 74, 0.14)' : 'rgba(239, 68, 68, 0.15)',
+                                color: ctAvail ? '#16A34A' : '#EF4444'
+                              }}
+                            >
+                              {ctAvail ? 'In Stock' : 'Out of Stock'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = customTypes.map((item, i) => (i === idx ? { ...item, enabled: item.enabled === false } : item));
+                                updateFilamentSectionSettings({ customTypeOptions: next });
+                              }}
+                              style={{
+                                padding: '4px 12px',
+                                borderRadius: '999px',
+                                border: 'none',
+                                fontSize: '11px',
+                                fontWeight: '800',
+                                cursor: 'pointer',
+                                background: ct.enabled !== false ? '#16A34A' : '#64748B',
+                                color: '#FFFFFF'
+                              }}
+                            >
+                              {ct.enabled !== false ? 'ON' : 'OFF'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                requestTwoStepDelete({
+                                  title: 'Delete Custom Filament Type',
+                                  itemName: ct.label || `Custom Type #${idx + 1}`,
+                                  description: `You are about to remove custom filament type "${ct.label || `Custom Type #${idx + 1}`}".`,
+                                  warningText: 'This type option will no longer be selectable in Filament Hub.',
+                                  confirmLabel: 'Confirm Delete Type',
+                                  onConfirm: () =>
+                                    updateFilamentSectionSettings({
+                                      customTypeOptions: customTypes.filter((_, i) => i !== idx)
+                                    })
                                 })
-                            })
-                          }
-                          title="Delete custom type"
-                          style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', padding: '4px', display: 'inline-flex' }}
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                              }
+                              title="Delete custom type"
+                              style={{ background: 'none', border: 'none', color: '#EF4444', cursor: 'pointer', padding: '4px', display: 'inline-flex' }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = customTypes.map((item, i) => (i === idx ? { ...item, showNew: !item.showNew } : item));
+                              updateFilamentSectionSettings({ customTypeOptions: next });
+                            }}
+                            style={{
+                              padding: '3px 9px',
+                              borderRadius: '999px',
+                              border: '1px solid var(--border-color)',
+                              fontSize: '10px',
+                              fontWeight: '800',
+                              cursor: 'pointer',
+                              background: ctTagOn ? '#EAB308' : 'transparent',
+                              color: ctTagOn ? '#000000' : 'var(--text-secondary)'
+                            }}
+                          >
+                            Tag: {ctTagOn ? 'ON' : 'OFF'}
+                          </button>
+                          <input
+                            type="text"
+                            className="admin-form-input"
+                            placeholder="Tag text (e.g. NEW)"
+                            value={ct.tagText ?? 'NEW'}
+                            onChange={(e) => {
+                              const next = customTypes.map((item, i) => (i === idx ? { ...item, tagText: e.target.value } : item));
+                              updateFilamentSectionSettings({ customTypeOptions: next });
+                            }}
+                            style={{ height: '26px', fontSize: '11px', padding: '2px 8px', width: '130px', fontWeight: '700' }}
+                          />
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Add New Type Form */}
@@ -2697,12 +3704,30 @@ export const AdminFilamentHub = () => {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
                   {weightOpts.map((wt, idx) => {
                     const isOn = wt.enabled !== false;
+                    const isAvail = wt.available !== false;
                     return (
-                      <div key={wt.id || wt.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', gap: '8px' }}>
-                        <span style={{ fontSize: '13px', fontWeight: '700' }}>
+                      <div key={wt.id || wt.label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 10px', borderRadius: '8px', background: 'var(--bg-card)', border: '1px solid var(--border-color)', gap: '8px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '13px', fontWeight: '700', textDecoration: isAvail ? 'none' : 'line-through', opacity: isAvail ? 1 : 0.7 }}>
                           {wt.label} <span style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>(×{wt.multiplier || 1})</span>
                         </span>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleWeightAvailable(idx)}
+                            style={{
+                              padding: '4px 10px',
+                              borderRadius: '999px',
+                              border: 'none',
+                              fontSize: '10.5px',
+                              fontWeight: '800',
+                              cursor: 'pointer',
+                              background: isAvail ? 'rgba(22, 163, 74, 0.14)' : 'rgba(239, 68, 68, 0.15)',
+                              color: isAvail ? '#16A34A' : '#EF4444'
+                            }}
+                            title="Toggle In Stock vs Out of Stock (shows strikethrough line on storefront button)"
+                          >
+                            {isAvail ? 'In Stock' : 'Out of Stock'}
+                          </button>
                           <button
                             type="button"
                             onClick={() => handleToggleWeight(idx)}
@@ -2716,6 +3741,7 @@ export const AdminFilamentHub = () => {
                               background: isOn ? '#16A34A' : '#64748B',
                               color: '#FFFFFF'
                             }}
+                            title="Show or hide this button on storefront"
                           >
                             {isOn ? 'ON' : 'OFF'}
                           </button>
@@ -2766,6 +3792,7 @@ export const AdminFilamentHub = () => {
                 </form>
               </div>
             </div>
+            )}
           </div>
         );
       })()}
@@ -2783,13 +3810,9 @@ export const AdminFilamentHub = () => {
             p => p.subCategory && p.subCategory.toLowerCase() === sub.subCategoryKey.toLowerCase()
           );
 
-          const colorsList = (matchedProduct?.colors && matchedProduct.colors.length > 0)
-            ? matchedProduct.colors
-            : (sub.colors && sub.colors.length > 0)
-            ? sub.colors
-            : DEFAULT_FILAMENT_COLORS;
+          const colorsList = resolveSubColors(sub, matchedProduct);
 
-          const colorsWithPhotos = colorsList.filter(c => (c.images && c.images.length > 0) || (c.image && c.image.length > 0)).length;
+          const colorsWithPhotos = colorsList.filter(c => c.images.length > 0 || Boolean(c.image)).length;
           const displayPrice = matchedProduct?.price || sub.price || 899;
           const originalPrice = matchedProduct?.originalPrice || sub.originalPrice || 1399;
           const discountPct = originalPrice > displayPrice
@@ -2832,7 +3855,7 @@ export const AdminFilamentHub = () => {
                     {sub.badge || 'Material'}
                   </span>
 
-                  {/* Direct 1-Click Publish Toggle Button */}
+                  {/* Direct 1-Click Publish / Unpublish Toggle Button */}
                   <button
                     type="button"
                     onClick={(e) => {
@@ -2840,11 +3863,11 @@ export const AdminFilamentHub = () => {
                       toggleFilamentSubcategoryPublish(sub.subCategoryKey);
                     }}
                     style={{
-                      background: isPublished ? 'rgba(34, 197, 94, 0.12)' : 'rgba(100, 116, 139, 0.15)',
-                      color: isPublished ? '#16A34A' : '#94A3B8',
-                      border: `1.5px solid ${isPublished ? 'rgba(34, 197, 94, 0.35)' : 'rgba(100, 116, 139, 0.3)'}`,
+                      background: isPublished ? 'rgba(34, 197, 94, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                      color: isPublished ? '#16A34A' : '#D97706',
+                      border: `1.5px solid ${isPublished ? 'rgba(34, 197, 94, 0.4)' : 'rgba(245, 158, 11, 0.45)'}`,
                       borderRadius: '20px',
-                      padding: '3px 10px',
+                      padding: '4px 10px',
                       fontSize: '11px',
                       fontWeight: '800',
                       cursor: 'pointer',
@@ -2852,17 +3875,19 @@ export const AdminFilamentHub = () => {
                       alignItems: 'center',
                       gap: '5px'
                     }}
-                    title={isPublished ? "Click to unpublish/hide from customer storefront" : "Click to publish and show on customer storefront"}
+                    title={isPublished ? "Currently Published — Click to Unpublish (hide from storefront)" : "Currently Unpublished — Click to Publish (show on storefront)"}
                   >
                     {isPublished ? (
                       <>
-                        <CircleDot size={11} color="#16A34A" />
+                        <Eye size={11} />
                         <span>Published</span>
+                        <span style={{ opacity: 0.7, fontSize: '10px', fontWeight: '700' }}>· Unpublish</span>
                       </>
                     ) : (
                       <>
-                        <EyeOff size={11} color="#94A3B8" />
-                        <span>Draft (Hidden)</span>
+                        <EyeOff size={11} />
+                        <span>Unpublished</span>
+                        <span style={{ opacity: 0.8, fontSize: '10px', fontWeight: '700' }}>· Publish</span>
                       </>
                     )}
                   </button>
@@ -2883,10 +3908,10 @@ export const AdminFilamentHub = () => {
                 >
                   <div
                     style={{
-                      width: '46px',
-                      height: '46px',
+                      width: '48px',
+                      height: '48px',
                       borderRadius: '8px',
-                      background: '#0F172A',
+                      background: sanitizeFilamentImageUrl(sub.image) ? '#FFFFFF' : '#0F172A',
                       overflow: 'hidden',
                       display: 'flex',
                       alignItems: 'center',
@@ -2895,11 +3920,10 @@ export const AdminFilamentHub = () => {
                       border: `1.5px solid ${sub.accentColor || '#EA580C'}`
                     }}
                   >
-                    <img
-                      src={sub.image || '/filaments/spool_pla_blue.jpg'}
-                      alt={sub.displayName}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                      onError={(e) => { e.currentTarget.src = '/filaments/spool_pla_blue.jpg'; }}
+                    <DynamicSpoolVisual
+                      colorHex={sub.accentColor || '#0066CC'}
+                      colorName={sub.displayName}
+                      customImage={sanitizeFilamentImageUrl(sub.image)}
                     />
                   </div>
 
@@ -2908,7 +3932,9 @@ export const AdminFilamentHub = () => {
                       <ImageIcon size={10} /> Home Page Spool Image
                     </div>
                     <div style={{ fontSize: '11px', color: 'var(--text-primary)', fontWeight: '700', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {sub.image ? sub.image.split('/').pop() : 'Default Spool'}
+                      {sanitizeFilamentImageUrl(sub.image)
+                        ? (sub.image.startsWith('data:') ? 'Custom Database Image' : sub.image.split('/').pop())
+                        : 'Auto Vector Spool (No Image)'}
                     </div>
                     <div style={{ fontSize: '10px', color: 'var(--text-secondary)' }}>
                       In "Filament Spool Zone"
@@ -3002,7 +4028,7 @@ export const AdminFilamentHub = () => {
                 </div>
               </div>
 
-              {/* Action Buttons: Edit Colors & Delete */}
+              {/* Action Buttons: Edit Colors, Duplicate & Delete */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <button
                   type="button"
@@ -3011,6 +4037,16 @@ export const AdminFilamentHub = () => {
                   style={{ flex: 1, justifyContent: 'center', padding: '9px', fontSize: '13px', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
                 >
                   <Edit3 size={13} /> Edit Colors &amp; Settings
+                </button>
+
+                <button
+                  type="button"
+                  onClick={(e) => handleOpenDuplicateModal(sub, e)}
+                  className="admin-action-pill-btn secondary"
+                  style={{ padding: '9px 12px', color: '#0066CC', borderColor: 'rgba(0, 102, 204, 0.35)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}
+                  title={`Duplicate "${sub.displayName}" with all colors & images`}
+                >
+                  <Copy size={13} />
                 </button>
 
                 <button
@@ -3065,16 +4101,32 @@ export const AdminFilamentHub = () => {
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '18px', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '900', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <Layers size={18} color="#0066CC" /> Create New 3D Filament Subcategory
+                  {duplicatingSource ? (
+                    <>
+                      <Copy size={18} color="#0066CC" />
+                      <span>Duplicate Category: {duplicatingSource.displayName}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Layers size={18} color="#0066CC" />
+                      <span>Create New 3D Filament Subcategory</span>
+                    </>
+                  )}
                 </h3>
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  Add a new material formulation to your storefront catalog with custom pricing and technical profiles.
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '3px' }}>
+                  {duplicatingSource ? (
+                    <span style={{ color: '#0066CC', fontWeight: '700' }}>
+                      Cloning {duplicatingSource.colorCount} color variants, images, pricing &amp; specs from {duplicatingSource.displayName}. Rename below and save.
+                    </span>
+                  ) : (
+                    'Add a new material formulation to your storefront catalog with custom pricing and technical profiles.'
+                  )}
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={() => requestGuardedAction(() => setIsCreateModalOpen(false), 'filament-create')}
+                onClick={() => requestGuardedAction(() => { setIsCreateModalOpen(false); setDuplicatingSource(null); }, 'filament-create')}
                 style={{ background: 'none', border: 'none', color: 'var(--text-secondary)', cursor: 'pointer', display: 'flex', padding: '4px' }}
               >
                 <X size={18} />
@@ -3254,30 +4306,20 @@ export const AdminFilamentHub = () => {
                     Home Page Showcase Spool Photo (Shown in "3D Printer Filament Spool Zone")
                   </label>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <div style={{ width: '56px', aspectRatio: '4 / 3', borderRadius: '6px', background: '#FFFFFF', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1px solid var(--border-color)' }}>
-                      <img
-                        src={createForm.image || '/filaments/spool_pla_blue.jpg'}
-                        alt="Preview"
-                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                        onError={(e) => { e.currentTarget.src = '/filaments/spool_pla_blue.jpg'; }}
+                    <div style={{ width: '56px', aspectRatio: '4 / 3', borderRadius: '6px', background: sanitizeFilamentImageUrl(createForm.image) ? '#FFFFFF' : '#0F172A', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, border: '1px solid var(--border-color)' }}>
+                      <DynamicSpoolVisual
+                        colorHex={createForm.accentColor || '#0066CC'}
+                        colorName={createForm.displayName || 'New Material'}
+                        customImage={sanitizeFilamentImageUrl(createForm.image)}
                       />
                     </div>
-                    <select
-                      className="admin-select"
-                      value={createForm.image}
-                      onChange={e => setCreateForm({ ...createForm, image: e.target.value })}
-                      style={{ flex: 1, minWidth: '160px', maxWidth: '100%', fontSize: '12px', height: '36px' }}
-                    >
-                      <option value="">-- Pick from Database Images ({databaseSpoolImages.length}) --</option>
-                      {createForm.image && !databaseSpoolImages.some(pr => pr.url === createForm.image) && (
-                        <option value={createForm.image}>
-                          {createForm.image.startsWith('data:') ? 'Custom / Cropped Photo' : createForm.image}
-                        </option>
-                      )}
-                      {databaseSpoolImages.map(pr => (
-                        <option key={pr.url} value={pr.url}>{pr.label}</option>
-                      ))}
-                    </select>
+                    <CompactLibrarySelect
+                      value={sanitizeFilamentImageUrl(createForm.image)}
+                      options={databaseSpoolImages}
+                      height="36px"
+                      placeholder="Pick from Library"
+                      onChange={(url) => setCreateForm({ ...createForm, image: url })}
+                    />
                     <button
                       type="button"
                       onClick={() => createSubFileInputRef.current?.click()}
@@ -3286,29 +4328,31 @@ export const AdminFilamentHub = () => {
                     >
                       <UploadCloud size={13} /> Upload File
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsCreateCropOpen(prev => !prev)}
-                      className="admin-action-pill-btn secondary"
-                      style={{
-                        fontSize: '11px',
-                        padding: '6px 12px',
-                        height: '36px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                        whiteSpace: 'nowrap',
-                        borderColor: isCreateCropOpen ? 'var(--primary)' : undefined,
-                        color: isCreateCropOpen ? 'var(--primary)' : undefined
-                      }}
-                    >
-                      <Crop size={13} /> {isCreateCropOpen ? 'Hide Crop' : 'Adjust / Crop'}
-                    </button>
+                    {sanitizeFilamentImageUrl(createForm.image) && (
+                      <button
+                        type="button"
+                        onClick={() => setIsCreateCropOpen(prev => !prev)}
+                        className="admin-action-pill-btn secondary"
+                        style={{
+                          fontSize: '11px',
+                          padding: '6px 12px',
+                          height: '36px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          whiteSpace: 'nowrap',
+                          borderColor: isCreateCropOpen ? 'var(--primary)' : undefined,
+                          color: isCreateCropOpen ? 'var(--primary)' : undefined
+                        }}
+                      >
+                        <Crop size={13} /> {isCreateCropOpen ? 'Hide Crop' : 'Adjust / Crop'}
+                      </button>
+                    )}
                   </div>
 
-                  {isCreateCropOpen && (
+                  {isCreateCropOpen && sanitizeFilamentImageUrl(createForm.image) && (
                     <ThumbnailCropEditor
-                      imageSrc={createForm.image || '/filaments/spool_pla_blue.jpg'}
+                      imageSrc={sanitizeFilamentImageUrl(createForm.image)}
                       aspectRatio="4/3"
                       defaultBg="#FFFFFF"
                       sourceTag="Filament"
@@ -3337,25 +4381,65 @@ export const AdminFilamentHub = () => {
                   />
                 </div>
 
-                {/* Published Toggle Checkbox */}
-                <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', gap: '10px', background: 'var(--bg-surface)', padding: '10px 14px', borderRadius: '8px', border: '1px solid var(--border-color)' }}>
-                  <input
-                    type="checkbox"
-                    id="create-sub-published"
-                    checked={createForm.published}
-                    onChange={e => setCreateForm({ ...createForm, published: e.target.checked })}
-                    style={{ width: '18px', height: '18px', cursor: 'pointer' }}
-                  />
-                  <label htmlFor="create-sub-published" style={{ fontSize: '13px', fontWeight: '700', color: 'var(--text-primary)', cursor: 'pointer' }}>
-                    Publish immediately to Storefront (Visible to Customers)
-                  </label>
+                {/* Publish / Unpublish Visibility Toggle */}
+                <div style={{ gridColumn: 'span 2', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', background: 'var(--bg-surface)', padding: '10px 14px', borderRadius: '10px', border: '1px solid var(--border-color)' }}>
+                  <div>
+                    <div style={{ fontSize: '12.5px', fontWeight: '800', color: 'var(--text-primary)' }}>
+                      Storefront Visibility
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+                      {createForm.published
+                        ? 'Customers can view and buy this category immediately.'
+                        : 'Saved as Unpublished (hidden from customers until you publish).'}
+                    </div>
+                  </div>
+                  <div style={{ display: 'inline-flex', gap: '4px', padding: '3px', borderRadius: '999px', background: 'var(--bg-card)', border: '1px solid var(--border-color)' }}>
+                    <button
+                      type="button"
+                      onClick={() => setCreateForm({ ...createForm, published: true })}
+                      style={{
+                        border: 'none',
+                        borderRadius: '999px',
+                        padding: '6px 14px',
+                        fontSize: '12px',
+                        fontWeight: '800',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        background: createForm.published ? '#16A34A' : 'transparent',
+                        color: createForm.published ? '#FFFFFF' : 'var(--text-secondary)'
+                      }}
+                    >
+                      <Eye size={13} /> Publish (Live)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCreateForm({ ...createForm, published: false })}
+                      style={{
+                        border: 'none',
+                        borderRadius: '999px',
+                        padding: '6px 14px',
+                        fontSize: '12px',
+                        fontWeight: '800',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        background: !createForm.published ? '#F59E0B' : 'transparent',
+                        color: !createForm.published ? '#111827' : 'var(--text-secondary)'
+                      }}
+                    >
+                      <EyeOff size={13} /> Unpublish (Draft)
+                    </button>
+                  </div>
                 </div>
               </div>
 
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
                 <button
                   type="button"
-                  onClick={() => requestGuardedAction(() => setIsCreateModalOpen(false), 'filament-create')}
+                  onClick={() => requestGuardedAction(() => { setIsCreateModalOpen(false); setDuplicatingSource(null); }, 'filament-create')}
                   className="admin-action-pill-btn secondary"
                   style={{ padding: '9px 18px', fontSize: '13px' }}
                 >
@@ -3364,10 +4448,19 @@ export const AdminFilamentHub = () => {
 
                 <button
                   type="submit"
+                  disabled={isCreatingSub}
                   className="admin-action-pill-btn primary"
-                  style={{ padding: '9px 24px', fontSize: '13px', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                  style={{ padding: '9px 24px', fontSize: '13px', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px', opacity: isCreatingSub ? 0.7 : 1 }}
                 >
-                  <Plus size={14} /> Create &amp; Open Color Studio
+                  {duplicatingSource ? (
+                    <>
+                      <Copy size={14} /> {isCreatingSub ? 'Duplicating...' : 'Duplicate & Open Studio'}
+                    </>
+                  ) : (
+                    <>
+                      <Plus size={14} /> {isCreatingSub ? 'Creating...' : 'Create & Open Color Studio'}
+                    </>
+                  )}
                 </button>
               </div>
             </form>

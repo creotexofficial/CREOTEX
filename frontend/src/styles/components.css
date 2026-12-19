@@ -3292,3 +3292,205 @@
   animation: cardShake 0.5s ease-in-out !important;
 }
 
+/* ================= FILAMENT HUB DETAIL PAGE: CHRISTMAS THEME, GLASSY & SHINE ================= */
+.filament-customizer-card {
+  position: relative;
+  overflow: hidden;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.02) 38%, transparent 62%),
+    radial-gradient(circle at 88% 14%, rgba(var(--primary-rgb, 230, 41, 46), 0.16) 0%, transparent 52%),
+    linear-gradient(145deg, rgba(24, 24, 34, 0.72) 0%, rgba(14, 14, 20, 0.82) 100%) !important;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-highlight), 0 18px 46px rgba(0, 0, 0, 0.36), 0 0 28px rgba(var(--primary-rgb, 230, 41, 46), 0.1) !important;
+}
+
+[data-theme="light"] .filament-customizer-card {
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 246, 247, 0.78) 58%, rgba(255, 235, 238, 0.74) 100%) !important;
+  box-shadow:
+    var(--glass-highlight),
+    0 14px 36px rgba(var(--primary-rgb, 230, 41, 46), 0.12) !important;
+}
+
+.filament-customizer-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12px;
+  background: var(--card-snow-cap) center top / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 1px 2px rgba(14, 165, 233, 0.24));
+}
+
+.filament-customizer-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -130%;
+  width: 48%;
+  height: 100%;
+  background: var(--glass-shine-sweep);
+  transform: skewX(-18deg);
+  pointer-events: none;
+  z-index: 3;
+  transition: left 0.75s ease;
+}
+
+.filament-customizer-card:hover::after {
+  left: 145%;
+}
+
+.filament-customizer-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+.filament-spool-viewport {
+  position: relative;
+  box-shadow: var(--glass-highlight), 0 12px 30px rgba(0, 0, 0, 0.22);
+}
+
+.filament-spool-viewport::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 11px;
+  background: var(--card-snow-cap) center top / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 4;
+  filter: drop-shadow(0 1px 2px rgba(14, 165, 233, 0.24));
+}
+
+.filament-specs-card {
+  position: relative;
+  overflow: hidden;
+  border-color: var(--glass-border) !important;
+  box-shadow: var(--glass-highlight), var(--shadow-sm) !important;
+}
+
+.filament-specs-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 10px;
+  background: var(--card-snow-cap) center top / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 3;
+  filter: drop-shadow(0 1px 2px rgba(14, 165, 233, 0.2));
+}
+
+.filament-option-pill {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.05) 47%, rgba(255, 255, 255, 0) 49%, rgba(0, 0, 0, 0.14) 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.42), inset 0 -1px 0 rgba(0, 0, 0, 0.16);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, border-color 0.2s ease, filter 0.2s ease;
+}
+
+.filament-option-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: var(--primary) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.5), 0 5px 14px var(--primary-glow);
+}
+
+.filament-option-pill.is-active {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(0, 0, 0, 0.16) 100%), var(--accent-gradient) !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+  color: var(--primary-btn-text, #FFFFFF) !important;
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.46), inset 0 -2px 4px rgba(0, 0, 0, 0.2), 0 6px 16px var(--primary-glow) !important;
+}
+
+.filament-option-pill.is-active::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 6%;
+  width: 88%;
+  height: 5px;
+  background: var(--btn-snow-cap) center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.88;
+}
+
+.filament-swatch-btn {
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.14);
+}
+
+.filament-swatch-btn.is-selected {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18) !important;
+}
+
+.filament-stepper-box {
+  background: var(--glass-bg-elevated) !important;
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.3), var(--shadow-sm);
+}
+
+.filament-add-cart-btn,
+.filament-sticky-cta {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(0, 0, 0, 0.16) 100%), var(--accent-gradient) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26) !important;
+  color: var(--primary-btn-text, #FFFFFF) !important;
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.46), inset 0 -2px 4px rgba(0, 0, 0, 0.22), 0 6px 20px var(--primary-glow) !important;
+}
+
+.filament-add-cart-btn:not(:disabled)::after,
+.filament-sticky-cta:not(:disabled)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 6%;
+  width: 88%;
+  height: 7px;
+  background: var(--btn-snow-cap) center / 100% 100% no-repeat;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0.9;
+}
+
+.filament-add-cart-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -115%;
+  width: 52%;
+  height: 100%;
+  background: linear-gradient(105deg, transparent 15%, rgba(255, 255, 255, 0.32) 50%, transparent 85%);
+  transform: skewX(-18deg);
+  pointer-events: none;
+  transition: left 0.55s ease;
+}
+
+.filament-add-cart-btn:hover:not(:disabled)::before {
+  left: 145%;
+}
+
+.filament-add-cart-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.5), 0 8px 24px var(--primary-glow) !important;
+}
+
+.filament-add-cart-btn:disabled,
+.filament-sticky-cta:disabled {
+  background: #64748B !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+

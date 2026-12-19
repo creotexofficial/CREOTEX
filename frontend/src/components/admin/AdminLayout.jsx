@@ -77,17 +77,20 @@ const AdminLayoutContent = () => {
     return () => clearTimeout(timer);
   }, []);
 
-  const { hasUnsavedChanges, requestGuardedAction } = useAdminUnsaved();
+  const { hasUnsavedChanges, requestGuardedAction, autoSaveAll } = useAdminUnsaved();
   const hasUnsavedRef = useRef(hasUnsavedChanges);
   hasUnsavedRef.current = hasUnsavedChanges;
   const requestGuardedActionRef = useRef(requestGuardedAction);
   requestGuardedActionRef.current = requestGuardedAction;
+  const autoSaveAllRef = useRef(autoSaveAll);
+  autoSaveAllRef.current = autoSaveAll;
 
   useEffect(() => {
     if (!registerAdminExitInterceptor) return undefined;
     return registerAdminExitInterceptor({
       hasUnsaved: () => hasUnsavedRef.current,
-      promptExit: (fn) => requestGuardedActionRef.current(fn)
+      promptExit: (fn) => requestGuardedActionRef.current(fn),
+      autoSaveAll: () => autoSaveAllRef.current()
     });
   }, [registerAdminExitInterceptor]);
 

@@ -2,6 +2,48 @@ import React, { useState, useEffect } from 'react';
 import { X, Sparkles, Truck, ShoppingCart, Tag } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { ProductImage } from '../../data/productImages';
+import { sanitizeFilamentUrl, VectorSpoolSvg } from '../home/FilamentSpoolFallback';
+
+const CartItemThumb = ({ item }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+  const rawImg = sanitizeFilamentUrl(item?.customConfig?.image) || sanitizeFilamentUrl(item?.image);
+  const isFilamentItem = Boolean(
+    item?.category === 'filaments' || item?.customConfig?.colorHex || item?.customConfig?.material
+  );
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [rawImg]);
+
+  if (rawImg && !imgFailed) {
+    return (
+      <img
+        src={rawImg}
+        alt={item?.name || 'Cart item'}
+        onError={() => setImgFailed(true)}
+        style={{
+          width: '100%',
+          height: '100%',
+          objectFit: 'cover',
+          display: 'block',
+          borderRadius: 'inherit'
+        }}
+      />
+    );
+  }
+
+  if (isFilamentItem) {
+    return (
+      <VectorSpoolSvg
+        colorHex={item?.customConfig?.colorHex || '#64748B'}
+        colorName={item?.customConfig?.color || item?.name || 'Filament'}
+        compact
+      />
+    );
+  }
+
+  return <ProductImage type={item?.image} alt={item?.name || 'Product'} className="mini-cart-svg" />;
+};
 
 export const CartDrawer = () => {
   const {
@@ -134,7 +176,7 @@ export const CartDrawer = () => {
             items.map((item) => (
               <div key={item.cartItemId} className="cart-item-row" data-cart-id={item.cartItemId}>
                 <div className="cart-item-thumb">
-                  <ProductImage type={item.image} className="mini-cart-svg" />
+                  <CartItemThumb item={item} />
                 </div>
                 <div className="cart-item-info">
                   <div className="cart-item-name">{item.name}</div>

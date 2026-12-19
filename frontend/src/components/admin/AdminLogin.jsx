@@ -24,6 +24,15 @@ export const AdminLogin = () => {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [autoSaveBanner] = useState(() => {
+    try {
+      return typeof sessionStorage !== 'undefined'
+        ? sessionStorage.getItem('creotex_admin_last_autosave_msg') || ''
+        : '';
+    } catch {
+      return '';
+    }
+  });
   const [isLoading, setIsLoading] = useState(false);
   const [isShaking, setIsShaking] = useState(false);
   const [currentTime, setCurrentTime] = useState('');
@@ -168,6 +177,8 @@ export const AdminLogin = () => {
       }
 
       localStorage.setItem('creotex_auth_token', authResponse.data.token);
+      localStorage.setItem('creotex_admin_session_start', Date.now().toString());
+      try { sessionStorage.removeItem('creotex_admin_last_autosave_msg'); } catch {}
       const res = await login(email, password, authResponse.data);
       if (!res?.success) {
         throw new Error(res?.message || 'Invalid root credentials.');
@@ -495,6 +506,26 @@ export const AdminLogin = () => {
             Root administration node for robotics inventory &amp; operations
           </p>
         </div>
+
+        {/* Auto-Save Session Recovery Notice */}
+        {autoSaveBanner && !errorMessage && (
+          <div style={{
+            background: 'rgba(16, 185, 129, 0.14)',
+            border: '1px solid rgba(16, 185, 129, 0.45)',
+            color: '#6EE7B7',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            fontSize: '0.8rem',
+            lineHeight: 1.4,
+            marginBottom: '18px',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px'
+          }}>
+            <ShieldCheck size={18} color="#10B981" style={{ flexShrink: 0 }} />
+            <span>{autoSaveBanner}</span>
+          </div>
+        )}
 
         {/* Error Alert Box with Glowing Border */}
         {errorMessage && (

@@ -96,6 +96,8 @@ const mapServerAsset = (item) => ({
   sizeBytes: item.sizeBytes || (item.url ? item.url.length : 0),
   mimeType: item.mimeType || 'image/jpeg',
   source: item.source || 'Library',
+  colorName: item.colorName || '',
+  hexCode: item.hexCode || '',
   createdAt: item.createdAt || new Date().toISOString()
 });
 
@@ -200,4 +202,175 @@ export const mediaLibraryService = {
       });
     }
   }
+};
+
+export const normalizeHexCode = (hex) => {
+  if (!hex || typeof hex !== 'string') return '';
+  let clean = hex.trim().toLowerCase();
+  if (!clean) return '';
+  if (!clean.startsWith('#')) clean = `#${clean}`;
+  if (/^#[0-9a-f]{3}$/i.test(clean)) {
+    clean = `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`;
+  }
+  return /^#[0-9a-f]{6}$/i.test(clean) ? clean.toUpperCase() : '';
+};
+
+/**
+ * Extract a #RRGGBB or #RGB hex code embedded inside a filename or title (e.g. "Light Gray #D1D5DB.png").
+ */
+const extractHexFromText = (text) => {
+  if (!text || typeof text !== 'string') return '';
+  const match = text.match(/#([0-9a-f]{6}|[0-9a-f]{3})(?![0-9a-f])/i);
+  return match ? normalizeHexCode(match[0]) : '';
+};
+
+const normalizeNameTokens = (text) =>
+  String(text || '')
+    .replace(/\.[a-z0-9]{2,5}$/i, '')
+    .replace(/#([0-9a-f]{6}|[0-9a-f]{3})(?![0-9a-f])/gi, ' ')
+    .replace(/[_\-()[\]]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const COMMON_FILAMENT_HEX_MAP = {
+  'pitch black': '#111111',
+  black: '#111111',
+  'jet black': '#0F172A',
+  'matte black': '#18181B',
+  'pure white': '#FFFFFF',
+  'vivid white': '#F8FAFC',
+  'bone white': '#F5F0EB',
+  'warm white': '#FAF5EB',
+  white: '#FFFFFF',
+  silver: '#C0C0C0',
+  'metallic silver': '#CBD5E1',
+  'silver gray': '#94A3B8',
+  'silver grey': '#94A3B8',
+  'light gray': '#D1D5DB',
+  'light grey': '#D1D5DB',
+  'dark gray': '#4B5563',
+  'dark grey': '#4B5563',
+  'slate gray': '#64748B',
+  'slate grey': '#64748B',
+  'graphite charcoal': '#374151',
+  charcoal: '#374151',
+  gray: '#6B7280',
+  grey: '#6B7280',
+  'crimson red': '#DC2626',
+  red: '#DC2626',
+  'dark maroon': '#881337',
+  maroon: '#881337',
+  'royal blue': '#1D4ED8',
+  'light blue': '#38BDF8',
+  'sky blue': '#38BDF8',
+  'ocean blue': '#0284C7',
+  'deep navy': '#1E1B4B',
+  'navy blue': '#1E3A8A',
+  blue: '#2563EB',
+  cyan: '#06B6D4',
+  'pacific cyan': '#06B6D4',
+  teal: '#0D9488',
+  'dark teal': '#0F766E',
+  green: '#16A34A',
+  'emerald green': '#047857',
+  'olive green': '#4D7C0F',
+  'army green': '#3F4E3A',
+  'light green': '#4ADE80',
+  'neon green': '#22C55E',
+  yellow: '#EAB308',
+  'lemon yellow': '#FACC15',
+  'sunburst yellow': '#EAB308',
+  orange: '#EA580C',
+  'signal orange': '#EA580C',
+  'rust orange': '#C2410C',
+  pink: '#EC4899',
+  'blush pink': '#F472B6',
+  purple: '#7C3AED',
+  'electric purple': '#7C3AED',
+  violet: '#7C3AED',
+  magenta: '#E11D48',
+  gold: '#D97706',
+  'metallic gold': '#D97706',
+  bronze: '#92400E',
+  'antique bronze': '#713F12',
+  brown: '#78350F',
+  'earth brown': '#92400E',
+  'deep chocolate': '#451A03'
+};
+
+/**
+ * Resolve clean Color Name & Hex Code from a Media Library asset, falling back to
+ * embedded #hex in filename/label, provided category color palette, or standard color map.
+ */
+export const resolveAssetColorMeta = (asset, fallbackColors = []) => {
+  if (!asset) return { colorName: '', hexCode: '' };
+
+  const rawColorName = String(asset.colorName || '').trim();
+  const rawLabel = String(asset.label || asset.name || '').trim();
+  const cleanedName = rawColorName || normalizeNameTokens(rawLabel);
+
+  let hexCode =
+    normalizeHexCode(asset.hexCode) ||
+    extractHexFromText(rawColorName) ||
+    extractHexFromText(rawLabel);
+
+  const lowerName = cleanedName.toLowerCase();
+  if (!hexCode && lowerName && Array.isArray(fallbackColors)) {
+    const palMatch = fallbackColors.find(
+      (c) => String(c?.name || '').trim().toLowerCase() === lowerName
+    );
+    if (palMatch?.hex) hexCode = normalizeHexCode(palMatch.hex);
+  }
+
+  if (!hexCode && lowerName && COMMON_FILAMENT_HEX_MAP[lowerName]) {
+    hexCode = COMMON_FILAMENT_HEX_MAP[lowerName];
+  }
+
+  return { colorName: cleanedName, hexCode };
+};
+
+/**
+ * Find a matching Media Library image asset by Hex Code or Color Name (case-insensitive).
+ * Handles underscores/hyphens and #hex embedded inside image filenames or colorName metadata.
+ */
+export const findMatchingMediaAsset = (colorName, hexCode, assets = []) => {
+  if (!Array.isArray(assets) || assets.length === 0) return null;
+  const normHex = normalizeHexCode(hexCode);
+  const normName = normalizeNameTokens(colorName).toLowerCase();
+
+  if (normHex) {
+    const hexMatch = assets.find((a) => {
+      const aHex =
+        normalizeHexCode(a?.hexCode) ||
+        extractHexFromText(a?.colorName) ||
+        extractHexFromText(a?.label || a?.name);
+      return aHex === normHex;
+    });
+    if (hexMatch) return hexMatch;
+  }
+
+  if (normName) {
+    const exactNameMatch = assets.find(
+      (a) => normalizeNameTokens(a?.colorName).toLowerCase() === normName
+    );
+    if (exactNameMatch) return exactNameMatch;
+
+    const exactLabelMatch = assets.find(
+      (a) => normalizeNameTokens(a?.label || a?.name).toLowerCase() === normName
+    );
+    if (exactLabelMatch) return exactLabelMatch;
+
+    if (normName.length >= 3) {
+      const escaped = normName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const wordRegex = new RegExp(`(^|\\s)${escaped}(\\s|$)`, 'i');
+      const wordMatch = assets.find((a) => {
+        const cStr = normalizeNameTokens(a?.colorName);
+        const lStr = normalizeNameTokens(a?.label || a?.name);
+        return wordRegex.test(cStr) || wordRegex.test(lStr);
+      });
+      if (wordMatch) return wordMatch;
+    }
+  }
+
+  return null;
 };

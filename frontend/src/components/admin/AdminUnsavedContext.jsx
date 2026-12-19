@@ -164,14 +164,38 @@ export const AdminUnsavedProvider = ({ children }) => {
     nextAction?.();
   };
 
+  const autoSaveAll = useCallback(async () => {
+    const dirty = getDirtyGuards();
+    const savedTitles = [];
+    const failedTitles = [];
+    for (const entry of dirty) {
+      if (typeof entry?.onSave !== 'function') {
+        failedTitles.push(entry?.title || 'Admin Editor');
+        continue;
+      }
+      try {
+        const ok = await Promise.resolve(entry.onSave({ skipNavigate: true, isAutoSave: true }));
+        if (ok === false) {
+          failedTitles.push(entry.title || 'Admin Editor');
+        } else {
+          savedTitles.push(entry.title || 'Admin Editor');
+        }
+      } catch {
+        failedTitles.push(entry.title || 'Admin Editor');
+      }
+    }
+    return { savedTitles, failedTitles };
+  }, [getDirtyGuards]);
+
   const contextValue = useMemo(() => ({
     hasUnsavedChanges,
     dirtySummary,
     setGuard,
     removeGuard,
     requestGuardedAction,
+    autoSaveAll,
     requestTwoStepDelete
-  }), [hasUnsavedChanges, dirtySummary, setGuard, removeGuard, requestGuardedAction, requestTwoStepDelete]);
+  }), [hasUnsavedChanges, dirtySummary, setGuard, removeGuard, requestGuardedAction, autoSaveAll, requestTwoStepDelete]);
 
   return (
     <AdminUnsavedContext.Provider value={contextValue}>
